@@ -8,6 +8,8 @@ DayTale is a personal photo journal that turns a scattered camera roll into a ti
 
 V1.0 is a responsive web app built entirely on Cloudflare: React SPA, Hono API, D1, R2, and Better Auth, deployed as a single Worker.
 
+Live: <https://daytale.luckysuxin.top> · images: `https://img.luckysuxin.top/img/...` (signed)
+
 ---
 
 ## Why it exists
@@ -169,45 +171,77 @@ pnpm wrangler secret put R2_SECRET_ACCESS_KEY
 
 ### R2 CORS
 
-Browsers PUT directly to R2, so the bucket needs a CORS policy (`cors.json`):
+Browsers PUT directly to R2, so the bucket needs a CORS policy (`cors.json`, R2's own lowercase format — Wrangler rejects the AWS-style `AllowedOrigins` keys):
 
 ```json
-[
-  {
-    "AllowedOrigins": ["http://localhost:5173", "https://your-domain.com"],
-    "AllowedMethods": ["GET", "PUT", "HEAD"],
-    "AllowedHeaders": ["Content-Type"],
-    "ExposeHeaders": ["ETag"],
-    "MaxAgeSeconds": 3600
-  }
-]
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": ["http://localhost:5173", "https://daytale.luckysuxin.top"],
+        "methods": ["GET", "PUT", "HEAD"],
+        "headers": ["Content-Type"]
+      },
+      "exposeHeaders": ["ETag"],
+      "maxAgeSeconds": 3600
+    }
+  ]
+}
 ```
 
 ```bash
 pnpm wrangler r2 bucket cors set daytale-img --file cors.json
 ```
 
-Never use `"*"` for `AllowedOrigins` in production. The origin is the page that runs the upload — the app domain, not the image domain.
+Never use `"*"` for `origins` in production. The origin is the page that runs the upload — the app domain, not the image domain.
 
-### Custom image domain (`img.luckysuxin.top`)
+### Custom domains
 
-Photos are served by the Worker, not by a public R2 domain — a public bucket would defeat the whole private-photo model. To put them on your own hostname:
+Both hostnames are custom domains on the single `daytale` Worker, declared in `wrangler.jsonc` so `pnpm deploy` creates the DNS records and certificates:
 
-1. Cloudflare Dashboard → **Workers & Pages → `daytale` → Settings → Domains & Routes → Add custom domain** → `img.luckysuxin.top`. The `luckysuxin.top` zone must be on the same account; DNS and the certificate are created automatically.
-2. **Do not** attach a custom domain to the `daytale-img` bucket. That would make every object publicly readable.
-3. Deploy with production values for `APP_BASE_URL` and `IMAGE_BASE_URL` (see the comment in `wrangler.jsonc`).
-4. `run_worker_first` already contains `/img/*`, so image requests never fall through to the SPA.
-5. Optional: `pnpm wrangler secret put IMAGE_URL_SECRET`.
+| Hostname | Role |
+| --- | --- |
+| `daytale.luckysuxin.top` | The app (`APP_BASE_URL`) — also the Better Auth trusted origin |
+| `img.luckysuxin.top` | Private image gateway (`IMAGE_BASE_URL` = `https://img.luckysuxin.top/img`) |
 
-Requests look like:
+```jsonc
+"routes": [
+  { "pattern": "daytale.luckysuxin.top", "custom_domain": true },
+  { "pattern": "img.luckysuxin.top", "custom_domain": true }
+]
+```
+
+Two things must stay true:
+
+1. **No custom domain on the `daytale-img` bucket.** A bucket domain makes every object publicly readable and would squat the hostname so the Worker can't take it.
+   ```bash
+   pnpm wrangler r2 bucket domain list daytale-img      # expect: no custom domains
+   pnpm wrangler r2 bucket domain remove daytale-img --domain img.luckysuxin.top
+   ```
+2. **`APP_BASE_URL` must equal the origin the browser actually visits.** Better Auth compares the request `Origin` against it and answers `403 INVALID_ORIGIN` on a mismatch.
+
+`run_worker_first` is `true`, so the Worker sees every request and hands non-API traffic to `env.ASSETS`. On the image host it only accepts `/img/*`; a bare object key returns `404` instead of the SPA shell, so nothing there ever looks like a public bucket.
+
+Signed image URLs look like:
 
 ```text
 https://img.luckysuxin.top/img/albums/{albumId}/moments/{momentId}/thumbnails/{assetId}.webp?exp=…&sig=…
 ```
 
-The Worker verifies `HMAC(objectKey + expiry)` in constant time, streams the private object, and answers with `Cache-Control: private, max-age=300`. Tampered or expired links return `403`.
+The Worker verifies `HMAC(objectKey + expiry)` in constant time, streams the private object, and answers with `Cache-Control: private, max-age=300`. Tampered or expired links return `403`; a missing signature returns `403`; any path outside `/img/` on that host returns `404`.
 
-If you want URLs without the `/img` prefix (`https://img.luckysuxin.top/albums/...`), run the gateway as a separate tiny Worker bound to that hostname; on a single Worker with static assets, a root-level catch-all would collide with the SPA fallback.
+### Deploying
+
+```bash
+pnpm db:migrate:remote   # first deploy, or after adding a migration
+pnpm deploy              # build + wrangler deploy; creates the Worker on first run
+```
+
+`wrangler deploy` creates or updates the Worker — there is nothing to click in the dashboard. Verify with:
+
+```bash
+curl https://daytale.luckysuxin.top/api/health
+```
 
 ---
 

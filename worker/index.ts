@@ -15,6 +15,22 @@ const app = new Hono<AppEnv>();
 
 app.use("*", requestId);
 
+/**
+ * The image host only ever serves `/img/*`. Anything else (including a bare object key)
+ * gets a 404 instead of the SPA shell, so the bucket can never look publicly readable.
+ */
+app.use("*", async (c, next) => {
+  const imageHost = new URL(c.env.IMAGE_BASE_URL).host;
+  const appHost = new URL(c.env.APP_BASE_URL).host;
+  const host = c.req.header("host") ?? new URL(c.req.url).host;
+
+  if (host === imageHost && imageHost !== appHost && !c.req.path.startsWith("/img/")) {
+    return c.json({ error: { code: "NOT_FOUND", message: "Not found." } }, 404);
+  }
+
+  await next();
+});
+
 app.get("/api/health", (c) =>
   c.json({ data: { ok: true, time: Date.now(), requestId: c.get("requestId") } }),
 );
@@ -29,6 +45,9 @@ app.route("/api/settings", settingsRoutes);
 
 /** Private image gateway — signed URLs only, never a public bucket. */
 app.on(["GET", "HEAD"], "/img/*", imageHandler);
+
+/** Everything else is the SPA: let the assets binding apply its SPA fallback. */
+app.get("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 app.notFound((c) =>
   c.json({ error: { code: "NOT_FOUND", message: "Not found." } }, 404),

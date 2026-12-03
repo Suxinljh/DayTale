@@ -1,4 +1,6 @@
 export interface Env {
+  /** Static assets binding (the built SPA). */
+  ASSETS: Fetcher;
   /** D1 binding for business + auth data. */
   DB: D1Database;
   /** R2 binding used by the Worker for HEAD / GET / DELETE. */

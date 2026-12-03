@@ -5,8 +5,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
+    // Exposed to the Worker as `env.ASSETS` (needed since run_worker_first is on).
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/img/*"]
+    "run_worker_first": true
   },
   "observability": {
     "enabled": true
@@ -15,7 +17,7 @@
     {
       "binding": "DB",
       "database_name": "daytale-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "4f7b30de-fad8-4952-a14d-66ea88a0225f",
       "migrations_dir": "db/migrations"
     }
   ],
@@ -31,10 +33,15 @@
   "triggers": {
     "crons": ["*/10 * * * *"]
   },
+  // Custom domains are created/attached by `wrangler deploy` (DNS + cert handled by Wrangler).
+  "routes": [
+    { "pattern": "daytale.luckysuxin.top", "custom_domain": true },
+    { "pattern": "img.luckysuxin.top", "custom_domain": true }
+  ],
   "vars": {
     // Production values (used by `wrangler deploy`).
     // Local dev overrides both in .dev.vars, so `pnpm dev` still runs on localhost.
-    "APP_BASE_URL": "https://cdn.luckysuxin.top",
+    "APP_BASE_URL": "https://daytale.luckysuxin.top",
     "IMAGE_BASE_URL": "https://img.luckysuxin.top/img",
     "R2_BUCKET_NAME": "daytale-img",
     "MAX_UPLOAD_BYTES": "52428800",
