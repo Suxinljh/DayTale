@@ -1,0 +1,84 @@
+import { Hono } from "hono";
+
+import { createDb } from "@db/client";
+import { createAlbumSchema, updateAlbumSchema } from "@shared/schemas/album";
+import { createMomentSchema } from "@shared/schemas/moment";
+import { parseBody } from "@worker/lib/validate";
+import { requireUser } from "@worker/middleware/auth";
+import {
+  createAlbum,
+  deleteAlbum,
+  getAlbum,
+  listAlbums,
+  setFeaturedAlbum,
+  updateAlbum,
+} from "@worker/services/album.service";
+import { createDraftMoment, listTimeline } from "@worker/services/moment.service";
+import type { AppEnv } from "@worker/types";
+
+export const albumRoutes = new Hono<AppEnv>();
+
+albumRoutes.use("*", requireUser);
+
+albumRoutes.get("/", async (c) => {
+  const db = createDb(c.env.DB);
+  const data = await listAlbums(c.env, db, c.get("user").id);
+  return c.json({ data, meta: { count: data.length } });
+});
+
+albumRoutes.post("/", async (c) => {
+  const db = createDb(c.env.DB);
+  const input = parseBody(createAlbumSchema, await c.req.json());
+  const albumId = await createAlbum(db, c.get("user").id, input);
+  const album = await getAlbum(c.env, db, c.get("user").id, albumId);
+  return c.json({ data: album }, 201);
+});
+
+albumRoutes.get("/:albumId", async (c) => {
+  const db = createDb(c.env.DB);
+  const album = await getAlbum(c.env, db, c.get("user").id, c.req.param("albumId"));
+  return c.json({ data: { ...album, isEmpty: album.momentCount === 0 } });
+});
+
+albumRoutes.patch("/:albumId", async (c) => {
+  const db = createDb(c.env.DB);
+  const input = parseBody(updateAlbumSchema, await c.req.json());
+  await updateAlbum(db, c.get("user").id, c.req.param("albumId"), input);
+  const album = await getAlbum(c.env, db, c.get("user").id, c.req.param("albumId"));
+  return c.json({ data: album });
+});
+
+albumRoutes.delete("/:albumId", async (c) => {
+  const db = createDb(c.env.DB);
+  await deleteAlbum(db, c.get("user").id, c.req.param("albumId"));
+  return c.json({ data: { id: c.req.param("albumId"), deleted: true } });
+});
+
+albumRoutes.post("/:albumId/feature", async (c) => {
+  const db = createDb(c.env.DB);
+  await setFeaturedAlbum(db, c.get("user").id, c.req.param("albumId"));
+  return c.json({ data: { featuredAlbumId: c.req.param("albumId") } });
+});
+
+albumRoutes.get("/:albumId/moments", async (c) => {
+  const db = createDb(c.env.DB);
+  const data = await listTimeline(
+    c.env,
+    db,
+    c.get("user").id,
+    c.req.param("albumId"),
+  );
+  return c.json({ data, meta: { count: data.length } });
+});
+
+albumRoutes.post("/:albumId/moments/drafts", async (c) => {
+  const db = createDb(c.env.DB);
+  const input = parseBody(createMomentSchema, await c.req.json());
+  const momentId = await createDraftMoment(
+    db,
+    c.get("user").id,
+    c.req.param("albumId"),
+    input,
+  );
+  return c.json({ data: { momentId, status: "draft" } }, 201);
+});

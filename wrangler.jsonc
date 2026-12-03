@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daytale",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "daytale-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "db/migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "ALBUM_ASSETS",
+      "bucket_name": "daytale-assets-dev",
+      "preview_bucket_name": "daytale-assets-dev"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/10 * * * *"]
+  },
+  "vars": {
+    "APP_BASE_URL": "http://localhost:5173",
+    "R2_BUCKET_NAME": "daytale-assets-dev",
+    "MAX_UPLOAD_BYTES": "52428800",
+    "MAX_UPLOAD_FILES": "30",
+    "ACCESS_URL_TTL_SECONDS": "300",
+    "UPLOAD_URL_TTL_SECONDS": "900",
+    "DRAFT_RETENTION_DAYS": "7"
+  }
+}

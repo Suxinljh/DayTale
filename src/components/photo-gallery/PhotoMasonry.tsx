@@ -1,0 +1,33 @@
+import type { AssetView } from "@shared/types";
+
+interface PhotoMasonryProps {
+  assets: AssetView[];
+  onOpen: (index: number) => void;
+}
+
+/** Natural-ratio masonry via CSS columns — thumbnails first, originals on open. */
+export function PhotoMasonry({ assets, onOpen }: PhotoMasonryProps) {
+  return (
+    <div className="columns-2 gap-4 sm:columns-3 lg:columns-4 [&>*]:mb-4">
+      {assets.map((asset, index) => (
+        <button
+          key={asset.id}
+          type="button"
+          onClick={() => onOpen(index)}
+          className="block w-full break-inside-avoid overflow-hidden bg-line/40 text-left"
+          aria-label={`Open ${asset.filename}`}
+        >
+          <img
+            src={asset.thumbnailUrl ?? asset.originalUrl ?? ""}
+            alt={asset.filename}
+            width={asset.width ?? undefined}
+            height={asset.height ?? undefined}
+            loading="lazy"
+            decoding="async"
+            className="h-auto w-full object-cover transition-opacity duration-300 hover:opacity-90"
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
