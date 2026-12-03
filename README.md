@@ -89,7 +89,14 @@ cp .dev.vars.example .dev.vars
 openssl rand -base64 32   # paste into BETTER_AUTH_SECRET
 ```
 
-`.dev.vars` is git-ignored. `R2_*` values are only required to actually upload photos — the app, auth, albums and moments work without them.
+`.dev.vars` is git-ignored and, in local dev, overrides the `vars` block in `wrangler.jsonc` — that is how the app runs on `localhost` while `wrangler.jsonc` keeps production domains. `R2_*` values are only required to actually upload photos; everything else works without them.
+
+Local overrides included in the template:
+
+```dotenv
+APP_BASE_URL=http://localhost:5173
+IMAGE_BASE_URL=http://localhost:5173/img
+```
 
 ### 3. Database
 
@@ -138,7 +145,7 @@ Register an account, create an album, then create a moment with photos.
 | `BETTER_AUTH_SECRET` | Session signing secret (Worker secret in production) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | S3 API credentials used only to sign URLs |
 | `R2_BUCKET_NAME` | Bucket name used in signed upload URLs |
-| `IMAGE_BASE_URL` | Image gateway base URL — `http://localhost:5173/img` locally, `https://img.luckysuxin.top/img` in production |
+| `IMAGE_BASE_URL` | Image gateway base URL — production `https://img.luckysuxin.top/img`, overridden to `http://localhost:5173/img` in `.dev.vars` |
 | `IMAGE_URL_SECRET` | Optional dedicated HMAC secret for image URLs; falls back to `BETTER_AUTH_SECRET` |
 | `MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES` | Upload limits enforced server-side |
 | `ACCESS_URL_TTL_SECONDS`, `UPLOAD_URL_TTL_SECONDS` | Signed URL lifetimes |

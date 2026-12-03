@@ -2,6 +2,10 @@
 # Generate with: openssl rand -base64 32
 BETTER_AUTH_SECRET=replace-with-a-32-byte-random-string
 
+# Local overrides (production values are declared in wrangler.jsonc).
+APP_BASE_URL=http://localhost:5173
+IMAGE_BASE_URL=http://localhost:5173/img
+
 # Optional: dedicated HMAC secret for image URLs (defaults to BETTER_AUTH_SECRET).
 # IMAGE_URL_SECRET=
 

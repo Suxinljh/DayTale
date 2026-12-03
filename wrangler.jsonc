@@ -32,11 +32,10 @@
     "crons": ["*/10 * * * *"]
   },
   "vars": {
-    // Local development values. Before `wrangler deploy`, switch to:
-    //   APP_BASE_URL   = https://cdn.luckysuxin.top
-    //   IMAGE_BASE_URL = https://img.luckysuxin.top/img
-    "APP_BASE_URL": "http://localhost:5173",
-    "IMAGE_BASE_URL": "http://localhost:5173/img",
+    // Production values (used by `wrangler deploy`).
+    // Local dev overrides both in .dev.vars, so `pnpm dev` still runs on localhost.
+    "APP_BASE_URL": "https://cdn.luckysuxin.top",
+    "IMAGE_BASE_URL": "https://img.luckysuxin.top/img",
     "R2_BUCKET_NAME": "daytale-img",
     "MAX_UPLOAD_BYTES": "52428800",
     "MAX_UPLOAD_FILES": "30",
