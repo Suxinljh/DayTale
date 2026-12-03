@@ -16,7 +16,7 @@ Photo libraries are optimized for storage, not memory. DayTale organises photos 
 
 - **Timeline over grid.** An album is a horizontal walk through its moments, earliest first.
 - **Moments are manual.** You decide that a set of photos belongs to "a day by the sea". No black-box grouping.
-- **Photos stay private.** The bucket is private; every image is served through a short-lived signed URL after an ownership check.
+- **Photos stay private.** The bucket has no public domain; images are streamed through a signed `/img` gateway after an ownership check.
 - **Nothing is trapped.** Original files are kept intact and can always be downloaded.
 
 ---
@@ -134,10 +134,12 @@ Register an account, create an album, then create a moment with photos.
 | Binding / var | Purpose |
 | --- | --- |
 | `DB` | D1 database (`daytale-db`) |
-| `ALBUM_ASSETS` | R2 bucket (`daytale-assets-dev`), private |
+| `ALBUM_ASSETS` | R2 bucket (`daytale-img`), private; `remote: true` so local dev sees real objects |
 | `BETTER_AUTH_SECRET` | Session signing secret (Worker secret in production) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | S3 API credentials used only to sign URLs |
-| `R2_BUCKET_NAME` | Bucket name used in signed URLs |
+| `R2_BUCKET_NAME` | Bucket name used in signed upload URLs |
+| `IMAGE_BASE_URL` | Image gateway base URL — `http://localhost:5173/img` locally, `https://img.luckysuxin.top/img` in production |
+| `IMAGE_URL_SECRET` | Optional dedicated HMAC secret for image URLs; falls back to `BETTER_AUTH_SECRET` |
 | `MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES` | Upload limits enforced server-side |
 | `ACCESS_URL_TTL_SECONDS`, `UPLOAD_URL_TTL_SECONDS` | Signed URL lifetimes |
 | `DRAFT_RETENTION_DAYS` | How long abandoned drafts are kept |
@@ -146,7 +148,7 @@ Register an account, create an album, then create a moment with photos.
 
 ```bash
 pnpm wrangler d1 create daytale-db
-pnpm wrangler r2 bucket create daytale-assets-dev
+pnpm wrangler r2 bucket create daytale-img
 ```
 
 Copy the returned D1 `database_id` into `wrangler.jsonc`, then:
@@ -175,16 +177,36 @@ Browsers PUT directly to R2, so the bucket needs a CORS policy (`cors.json`):
 ```
 
 ```bash
-pnpm wrangler r2 bucket cors put daytale-assets-dev --file cors.json
+pnpm wrangler r2 bucket cors set daytale-img --file cors.json
 ```
 
-Never use `"*"` for `AllowedOrigins` in production.
+Never use `"*"` for `AllowedOrigins` in production. The origin is the page that runs the upload — the app domain, not the image domain.
+
+### Custom image domain (`img.luckysuxin.top`)
+
+Photos are served by the Worker, not by a public R2 domain — a public bucket would defeat the whole private-photo model. To put them on your own hostname:
+
+1. Cloudflare Dashboard → **Workers & Pages → `daytale` → Settings → Domains & Routes → Add custom domain** → `img.luckysuxin.top`. The `luckysuxin.top` zone must be on the same account; DNS and the certificate are created automatically.
+2. **Do not** attach a custom domain to the `daytale-img` bucket. That would make every object publicly readable.
+3. Deploy with production values for `APP_BASE_URL` and `IMAGE_BASE_URL` (see the comment in `wrangler.jsonc`).
+4. `run_worker_first` already contains `/img/*`, so image requests never fall through to the SPA.
+5. Optional: `pnpm wrangler secret put IMAGE_URL_SECRET`.
+
+Requests look like:
+
+```text
+https://img.luckysuxin.top/img/albums/{albumId}/moments/{momentId}/thumbnails/{assetId}.webp?exp=…&sig=…
+```
+
+The Worker verifies `HMAC(objectKey + expiry)` in constant time, streams the private object, and answers with `Cache-Control: private, max-age=300`. Tampered or expired links return `403`.
+
+If you want URLs without the `/img` prefix (`https://img.luckysuxin.top/albums/...`), run the gateway as a separate tiny Worker bound to that hostname; on a single Worker with static assets, a root-level catch-all would collide with the SPA fallback.
 
 ---
 
 ## How it works
 
-### Photos never pass through the Worker
+### Uploads never pass through the Worker
 
 1. The browser creates a **Draft Moment**.
 2. `POST /api/moments/:id/assets/upload-intents` validates ownership, size and MIME type, creates one pending `asset` per file with a Worker-generated object key, and returns presigned PUT URLs for the original (and an optional browser-generated WebP thumbnail).
@@ -194,11 +216,11 @@ Never use `"*"` for `AllowedOrigins` in production.
 
 ### Private by default
 
-Bucket is private, no public domain. Every image request goes through:
+The bucket is private and has no public domain. Ownership is checked when a URL is signed — the API only signs assets that belong to the session user's album tree — and the URL then authorises that single object until it expires:
 
-`asset → moment → album → user_id = session.user.id`
+`GET https://img.luckysuxin.top/img/albums/.../thumbnails/{assetId}.webp?exp=…&sig=…`
 
-The Worker then returns short-lived signed GET URLs (5 minutes by default). Signed URLs are bearer tokens, so they are never logged or stored in D1.
+Signed URLs are bearer tokens: 5 minutes by default, never logged, never stored in D1. Locally the same path is served from `http://localhost:5173/img/...`.
 
 ### Delete is two-phase
 

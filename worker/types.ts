@@ -7,6 +7,10 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   /** Public base URL of the app (also used as the auth trusted origin). */
   APP_BASE_URL: string;
+  /** Base URL of the image gateway, e.g. `https://img.luckysuxin.top/img`. */
+  IMAGE_BASE_URL: string;
+  /** Optional dedicated HMAC secret for image URLs; falls back to BETTER_AUTH_SECRET. */
+  IMAGE_URL_SECRET?: string;
   /** R2 S3 API credentials — only used server-side to sign URLs. */
   R2_ACCOUNT_ID: string;
   R2_ACCESS_KEY_ID: string;

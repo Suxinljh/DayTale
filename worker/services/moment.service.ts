@@ -11,7 +11,7 @@ import {
   getOwnedAlbum,
   getOwnedMoment,
 } from "@worker/services/permission.service";
-import { createPresignedUrl } from "@worker/storage/presign";
+import { buildImageUrl } from "@worker/storage/image-url";
 import type { Env } from "@worker/types";
 
 type GalleryAsset = {
@@ -24,8 +24,7 @@ type GalleryAsset = {
 async function signKey(env: Env, key: string | null): Promise<string | null> {
   if (!key) return null;
   const ttl = numberFromEnv(env.ACCESS_URL_TTL_SECONDS, 300);
-  const { url } = await createPresignedUrl(env, "GET", key, ttl);
-  return url;
+  return buildImageUrl(env, key, ttl);
 }
 
 async function loadAssetsByMoment(

@@ -6,6 +6,7 @@ import { ApiError, errorResponse } from "@worker/lib/errors";
 import { requestId } from "@worker/middleware/request-id";
 import { albumRoutes } from "@worker/routes/albums";
 import { assetRoutes } from "@worker/routes/assets";
+import { imageHandler } from "@worker/routes/images";
 import { momentRoutes } from "@worker/routes/moments";
 import { settingsRoutes } from "@worker/routes/settings";
 import type { AppEnv, Env } from "@worker/types";
@@ -25,6 +26,9 @@ app.route("/api/albums", albumRoutes);
 app.route("/api/moments", momentRoutes);
 app.route("/api/assets", assetRoutes);
 app.route("/api/settings", settingsRoutes);
+
+/** Private image gateway — signed URLs only, never a public bucket. */
+app.on(["GET", "HEAD"], "/img/*", imageHandler);
 
 app.notFound((c) =>
   c.json({ error: { code: "NOT_FOUND", message: "Not found." } }, 404),

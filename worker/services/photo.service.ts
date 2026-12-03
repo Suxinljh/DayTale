@@ -10,6 +10,7 @@ import { numberFromEnv } from "@worker/lib/validate";
 import { getOwnedAsset, getOwnedMoment } from "@worker/services/permission.service";
 import { buildAssetObjectKeys } from "@worker/storage/object-keys";
 import { createPresignedUrl } from "@worker/storage/presign";
+import { buildImageUrl } from "@worker/storage/image-url";
 import { headObject } from "@worker/storage/r2-client";
 import type { Env } from "@worker/types";
 
@@ -234,8 +235,7 @@ export async function listMomentAssets(
 
 async function signAsset(env: Env, key: string): Promise<string> {
   const ttl = numberFromEnv(env.ACCESS_URL_TTL_SECONDS, 300);
-  const { url } = await createPresignedUrl(env, "GET", key, ttl);
-  return url;
+  return buildImageUrl(env, key, ttl);
 }
 
 export async function createAccessUrls(

@@ -7,7 +7,7 @@ import { runBatch } from "@worker/lib/db-batch";
 
 import { numberFromEnv } from "@worker/lib/validate";
 import { assertAlbumCoverValid, getOwnedAlbum } from "@worker/services/permission.service";
-import { createPresignedUrl } from "@worker/storage/presign";
+import { buildImageUrl } from "@worker/storage/image-url";
 import type { Env } from "@worker/types";
 
 type CoverAsset = { id: string; thumbnailKey: string | null; originalKey: string };
@@ -16,8 +16,7 @@ async function signedCoverUrl(env: Env, asset: CoverAsset | undefined): Promise<
   if (!asset) return null;
   const key = asset.thumbnailKey ?? asset.originalKey;
   const ttl = numberFromEnv(env.ACCESS_URL_TTL_SECONDS, 300);
-  const { url } = await createPresignedUrl(env, "GET", key, ttl);
-  return url;
+  return buildImageUrl(env, key, ttl);
 }
 
 async function loadCoverMap(

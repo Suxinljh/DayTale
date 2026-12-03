@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/img/*"]
   },
   "observability": {
     "enabled": true
@@ -22,16 +22,22 @@
   "r2_buckets": [
     {
       "binding": "ALBUM_ASSETS",
-      "bucket_name": "daytale-assets-dev",
-      "preview_bucket_name": "daytale-assets-dev"
+      "bucket_name": "daytale-img",
+      "preview_bucket_name": "daytale-img",
+      // Local dev reads the real bucket so browser-direct uploads are visible to HEAD/GET.
+      "remote": true
     }
   ],
   "triggers": {
     "crons": ["*/10 * * * *"]
   },
   "vars": {
+    // Local development values. Before `wrangler deploy`, switch to:
+    //   APP_BASE_URL   = https://cdn.luckysuxin.top
+    //   IMAGE_BASE_URL = https://img.luckysuxin.top/img
     "APP_BASE_URL": "http://localhost:5173",
-    "R2_BUCKET_NAME": "daytale-assets-dev",
+    "IMAGE_BASE_URL": "http://localhost:5173/img",
+    "R2_BUCKET_NAME": "daytale-img",
     "MAX_UPLOAD_BYTES": "52428800",
     "MAX_UPLOAD_FILES": "30",
     "ACCESS_URL_TTL_SECONDS": "300",
