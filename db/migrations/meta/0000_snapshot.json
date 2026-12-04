@@ -67,11 +67,7 @@
       "indexes": {
         "idx_albums_user_updated": {
           "name": "idx_albums_user_updated",
-          "columns": [
-            "user_id",
-            "deleted_at",
-            "updated_at"
-          ],
+          "columns": ["user_id", "deleted_at", "updated_at"],
           "isUnique": false
         }
       },
@@ -217,27 +213,17 @@
       "indexes": {
         "assets_original_key_unique": {
           "name": "assets_original_key_unique",
-          "columns": [
-            "original_key"
-          ],
+          "columns": ["original_key"],
           "isUnique": true
         },
         "assets_thumbnail_key_unique": {
           "name": "assets_thumbnail_key_unique",
-          "columns": [
-            "thumbnail_key"
-          ],
+          "columns": ["thumbnail_key"],
           "isUnique": true
         },
         "idx_assets_moment_order": {
           "name": "idx_assets_moment_order",
-          "columns": [
-            "moment_id",
-            "status",
-            "deleted_at",
-            "sort_order",
-            "created_at"
-          ],
+          "columns": ["moment_id", "status", "deleted_at", "sort_order", "created_at"],
           "isUnique": false
         }
       },
@@ -427,24 +413,17 @@
       "indexes": {
         "storage_deletion_jobs_object_key_unique": {
           "name": "storage_deletion_jobs_object_key_unique",
-          "columns": [
-            "object_key"
-          ],
+          "columns": ["object_key"],
           "isUnique": true
         },
         "idx_storage_jobs_due": {
           "name": "idx_storage_jobs_due",
-          "columns": [
-            "status",
-            "next_attempt_at"
-          ],
+          "columns": ["status", "next_attempt_at"],
           "isUnique": false
         },
         "idx_storage_jobs_asset": {
           "name": "idx_storage_jobs_asset",
-          "columns": [
-            "asset_id"
-          ],
+          "columns": ["asset_id"],
           "isUnique": false
         }
       },
@@ -590,9 +569,7 @@
       "indexes": {
         "account_userId_idx": {
           "name": "account_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -601,12 +578,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -679,16 +652,12 @@
       "indexes": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "columns": [
-            "token"
-          ],
+          "columns": ["token"],
           "isUnique": true
         },
         "session_userId_idx": {
           "name": "session_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -697,12 +666,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -770,9 +735,7 @@
       "indexes": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         }
       },
@@ -832,9 +795,7 @@
       "indexes": {
         "verification_identifier_idx": {
           "name": "verification_identifier_idx",
-          "columns": [
-            "identifier"
-          ],
+          "columns": ["identifier"],
           "isUnique": false
         }
       },

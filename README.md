@@ -25,17 +25,17 @@ Photo libraries are optimized for storage, not memory. DayTale organises photos 
 
 ## Stack
 
-| Layer | Choice |
-| --- | --- |
-| UI | React 19, React Router 7, Tailwind CSS 4 |
-| Build | Vite 7 + `@cloudflare/vite-plugin` |
-| Server state | TanStack Query |
-| Forms & validation | React Hook Form, Zod 4 |
-| Runtime | Cloudflare Workers |
-| API | Hono |
-| Database | Cloudflare D1 (SQLite) + Drizzle ORM |
-| Auth | Better Auth (email + password) |
-| Storage | Cloudflare R2, browser-direct uploads via SigV4 presigned URLs |
+| Layer              | Choice                                                         |
+| ------------------ | -------------------------------------------------------------- |
+| UI                 | React 19, React Router 7, Tailwind CSS 4                       |
+| Build              | Vite 7 + `@cloudflare/vite-plugin`                             |
+| Server state       | TanStack Query                                                 |
+| Forms & validation | React Hook Form, Zod 4                                         |
+| Runtime            | Cloudflare Workers                                             |
+| API                | Hono                                                           |
+| Database           | Cloudflare D1 (SQLite) + Drizzle ORM                           |
+| Auth               | Better Auth (email + password)                                 |
+| Storage            | Cloudflare R2, browser-direct uploads via SigV4 presigned URLs |
 
 ---
 
@@ -120,19 +120,19 @@ Register an account, create an album, then create a moment with photos.
 
 ### Scripts
 
-| Script | What it does |
-| --- | --- |
-| `pnpm dev` | Vite dev server with the Worker running in workerd |
-| `pnpm build` | Typecheck all three TS projects, then build client + worker |
-| `pnpm preview` | Preview the production build locally |
-| `pnpm deploy` | Build and `wrangler deploy` |
-| `pnpm typecheck` | App / Worker / config typecheck |
-| `pnpm lint` | ESLint (flat config) |
-| `pnpm test` | Vitest unit tests |
-| `pnpm db:generate` | Generate a Drizzle migration from schema changes |
-| `pnpm db:migrate:local` | Apply migrations to local D1 |
-| `pnpm db:migrate:remote` | Apply migrations to the remote D1 database |
-| `pnpm auth:generate` | Regenerate `db/auth-schema.ts` from Better Auth |
+| Script                   | What it does                                                |
+| ------------------------ | ----------------------------------------------------------- |
+| `pnpm dev`               | Vite dev server with the Worker running in workerd          |
+| `pnpm build`             | Typecheck all three TS projects, then build client + worker |
+| `pnpm preview`           | Preview the production build locally                        |
+| `pnpm deploy`            | Build and `wrangler deploy`                                 |
+| `pnpm typecheck`         | App / Worker / config typecheck                             |
+| `pnpm lint`              | ESLint (flat config)                                        |
+| `pnpm test`              | Vitest unit tests                                           |
+| `pnpm db:generate`       | Generate a Drizzle migration from schema changes            |
+| `pnpm db:migrate:local`  | Apply migrations to local D1                                |
+| `pnpm db:migrate:remote` | Apply migrations to the remote D1 database                  |
+| `pnpm auth:generate`     | Regenerate `db/auth-schema.ts` from Better Auth             |
 
 ---
 
@@ -140,18 +140,18 @@ Register an account, create an album, then create a moment with photos.
 
 `wrangler.jsonc` declares the bindings the Worker expects:
 
-| Binding / var | Purpose |
-| --- | --- |
-| `DB` | D1 database (`daytale-db`) |
-| `ALBUM_ASSETS` | R2 bucket (`daytale-img`), private; `remote: true` so local dev sees real objects |
-| `BETTER_AUTH_SECRET` | Session signing secret (Worker secret in production) |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | S3 API credentials used only to sign URLs |
-| `R2_BUCKET_NAME` | Bucket name used in signed upload URLs |
-| `IMAGE_BASE_URL` | Image gateway base URL — production `https://img.luckysuxin.top/img`, overridden to `http://localhost:5173/img` in `.dev.vars` |
-| `IMAGE_URL_SECRET` | Optional dedicated HMAC secret for image URLs; falls back to `BETTER_AUTH_SECRET` |
-| `MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES` | Upload limits enforced server-side |
-| `ACCESS_URL_TTL_SECONDS`, `UPLOAD_URL_TTL_SECONDS` | Signed URL lifetimes |
-| `DRAFT_RETENTION_DAYS` | How long abandoned drafts are kept |
+| Binding / var                                               | Purpose                                                                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `DB`                                                        | D1 database (`daytale-db`)                                                                                                     |
+| `ALBUM_ASSETS`                                              | R2 bucket (`daytale-img`), private; `remote: true` so local dev sees real objects                                              |
+| `BETTER_AUTH_SECRET`                                        | Session signing secret (Worker secret in production)                                                                           |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | S3 API credentials used only to sign URLs                                                                                      |
+| `R2_BUCKET_NAME`                                            | Bucket name used in signed upload URLs                                                                                         |
+| `IMAGE_BASE_URL`                                            | Image gateway base URL — production `https://img.luckysuxin.top/img`, overridden to `http://localhost:5173/img` in `.dev.vars` |
+| `IMAGE_URL_SECRET`                                          | Optional dedicated HMAC secret for image URLs; falls back to `BETTER_AUTH_SECRET`                                              |
+| `MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES`                      | Upload limits enforced server-side                                                                                             |
+| `ACCESS_URL_TTL_SECONDS`, `UPLOAD_URL_TTL_SECONDS`          | Signed URL lifetimes                                                                                                           |
+| `DRAFT_RETENTION_DAYS`                                      | How long abandoned drafts are kept                                                                                             |
 
 ### Creating Cloudflare resources
 
@@ -199,10 +199,10 @@ Never use `"*"` for `origins` in production. The origin is the page that runs th
 
 Both hostnames are custom domains on the single `daytale` Worker, declared in `wrangler.jsonc` so `pnpm deploy` creates the DNS records and certificates:
 
-| Hostname | Role |
-| --- | --- |
-| `daytale.luckysuxin.top` | The app (`APP_BASE_URL`) — also the Better Auth trusted origin |
-| `img.luckysuxin.top` | Private image gateway (`IMAGE_BASE_URL` = `https://img.luckysuxin.top/img`) |
+| Hostname                 | Role                                                                        |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `daytale.luckysuxin.top` | The app (`APP_BASE_URL`) — also the Better Auth trusted origin              |
+| `img.luckysuxin.top`     | Private image gateway (`IMAGE_BASE_URL` = `https://img.luckysuxin.top/img`) |
 
 ```jsonc
 "routes": [
@@ -277,31 +277,31 @@ Better Auth mounts at `/api/auth/*` and owns its own tables (`user`, `session`, 
 
 All responses use `{ "data": ..., "meta": ... }`; errors use `{ "error": { "code", "message", "details" } }`.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Liveness probe |
-| `ALL` | `/api/auth/*` | Better Auth (sign up, sign in, session) |
-| `GET` | `/api/albums` | List albums with counts + featured flag |
-| `POST` | `/api/albums` | Create album |
-| `GET` | `/api/albums/:albumId` | Album detail |
-| `PATCH` | `/api/albums/:albumId` | Update title / description / cover |
-| `DELETE` | `/api/albums/:albumId` | Soft-delete album + queue R2 cleanup |
-| `POST` | `/api/albums/:albumId/feature` | Set featured album |
-| `GET` | `/api/albums/:albumId/moments` | Timeline (active moments, event date ASC) |
-| `POST` | `/api/albums/:albumId/moments/drafts` | Create Draft Moment |
-| `GET` | `/api/moments/:momentId` | Moment detail |
-| `PATCH` | `/api/moments/:momentId` | Edit moment |
-| `POST` | `/api/moments/:momentId/publish` | Publish (requires ≥ 1 ready asset) |
-| `DELETE` | `/api/moments/:momentId` | Delete moment + photos |
-| `GET` | `/api/moments/:momentId/assets` | Gallery assets with signed URLs |
-| `POST` | `/api/moments/:momentId/assets/upload-intents` | Create upload intents |
-| `POST` | `/api/assets/:assetId/complete` | Verify upload in R2, mark ready |
-| `POST` | `/api/assets/:assetId/retry-upload` | Re-sign an upload URL |
-| `POST` | `/api/assets/access-urls` | Batch signed URLs |
-| `DELETE` | `/api/assets/:assetId` | Delete a single photo |
-| `GET` | `/api/settings` | Preferences + storage usage |
-| `PATCH` | `/api/settings` | Update featured album |
-| `GET` | `/api/settings/storage` | Photo count + bytes used |
+| Method   | Endpoint                                       | Purpose                                   |
+| -------- | ---------------------------------------------- | ----------------------------------------- |
+| `GET`    | `/api/health`                                  | Liveness probe                            |
+| `ALL`    | `/api/auth/*`                                  | Better Auth (sign up, sign in, session)   |
+| `GET`    | `/api/albums`                                  | List albums with counts + featured flag   |
+| `POST`   | `/api/albums`                                  | Create album                              |
+| `GET`    | `/api/albums/:albumId`                         | Album detail                              |
+| `PATCH`  | `/api/albums/:albumId`                         | Update title / description / cover        |
+| `DELETE` | `/api/albums/:albumId`                         | Soft-delete album + queue R2 cleanup      |
+| `POST`   | `/api/albums/:albumId/feature`                 | Set featured album                        |
+| `GET`    | `/api/albums/:albumId/moments`                 | Timeline (active moments, event date ASC) |
+| `POST`   | `/api/albums/:albumId/moments/drafts`          | Create Draft Moment                       |
+| `GET`    | `/api/moments/:momentId`                       | Moment detail                             |
+| `PATCH`  | `/api/moments/:momentId`                       | Edit moment                               |
+| `POST`   | `/api/moments/:momentId/publish`               | Publish (requires ≥ 1 ready asset)        |
+| `DELETE` | `/api/moments/:momentId`                       | Delete moment + photos                    |
+| `GET`    | `/api/moments/:momentId/assets`                | Gallery assets with signed URLs           |
+| `POST`   | `/api/moments/:momentId/assets/upload-intents` | Create upload intents                     |
+| `POST`   | `/api/assets/:assetId/complete`                | Verify upload in R2, mark ready           |
+| `POST`   | `/api/assets/:assetId/retry-upload`            | Re-sign an upload URL                     |
+| `POST`   | `/api/assets/access-urls`                      | Batch signed URLs                         |
+| `DELETE` | `/api/assets/:assetId`                         | Delete a single photo                     |
+| `GET`    | `/api/settings`                                | Preferences + storage usage               |
+| `PATCH`  | `/api/settings`                                | Update featured album                     |
+| `GET`    | `/api/settings/storage`                        | Photo count + bytes used                  |
 
 ---
 

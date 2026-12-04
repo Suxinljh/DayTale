@@ -5,6 +5,15 @@ export interface Env {
   DB: D1Database;
   /** R2 binding used by the Worker for HEAD / GET / DELETE. */
   ALBUM_ASSETS: R2Bucket;
+  /**
+   * Cloudflare Email Service binding for OTP delivery. Optional so local runs
+   * without the binding fall back to logging the code instead of crashing.
+   */
+  EMAIL?: SendEmail;
+  /** Sender address on an onboarded Email Sending domain. */
+  EMAIL_FROM: string;
+  /** Set to "log" in local dev to print the OTP instead of sending real mail. */
+  EMAIL_TRANSPORT?: string;
   /** 32-byte secret used by Better Auth to sign sessions. */
   BETTER_AUTH_SECRET: string;
   /** Public base URL of the app (also used as the auth trusted origin). */

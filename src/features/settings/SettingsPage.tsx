@@ -1,14 +1,37 @@
+import { useState } from "react";
+import { ListBox, Select } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { authClient } from "@/lib/auth-client";
-import { formatBytes, pluralize } from "@/lib/format";
+import { formatBytes, countLabel } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
+
+import { PasswordSection } from "./PasswordSection";
+
+/** Cards are label-left / value-right rows split by hairlines (reference screenshot 3). */
+const cardClass = "overflow-hidden rounded-[20px] border border-line bg-neutral-0/[0.03]";
+const rowClass =
+  "flex min-h-[64px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4";
+const labelClass = "text-[14px] text-neutral-0";
+const valueClass = "text-[14px] text-neutral-450";
+const chipClass =
+  "h-9 shrink-0 rounded-full border border-line bg-neutral-0/[0.06] px-4 text-[13px] text-neutral-0 transition-colors hover:border-neutral-600 hover:bg-neutral-0/[0.1]";
+
+const SECTIONS = [
+  { id: "profile", label: "个人资料" },
+  { id: "preferences", label: "偏好" },
+  { id: "storage", label: "存储" },
+  { id: "security", label: "登录与安全" },
+  { id: "account", label: "账号" },
+] as const;
 
 export function SettingsPage() {
   const { data: session } = authClient.useSession();
   const queryClient = useQueryClient();
+  const [active, setActive] = useState<string>("profile");
 
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: api.settings.get });
   const albumsQuery = useQuery({ queryKey: ["albums"], queryFn: api.albums.list });
@@ -29,7 +52,7 @@ export function SettingsPage() {
   if (settingsQuery.error || !settingsQuery.data) {
     return (
       <ErrorState
-        title="Settings unavailable."
+        title="设置暂时打不开。"
         message={settingsQuery.error?.message}
         onRetry={() => void settingsQuery.refetch()}
       />
@@ -39,83 +62,157 @@ export function SettingsPage() {
   const settings = settingsQuery.data;
   const albums = albumsQuery.data ?? [];
 
+  const jumpTo = (id: string) => {
+    setActive(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <div className="max-w-2xl space-y-14">
+    <div>
       <header>
-        <p className="text-xs tracking-[0.2em] text-muted uppercase">Settings</p>
-        <h1 className="mt-2 text-4xl sm:text-5xl">Your account.</h1>
+        <h1 className="text-[30px] leading-tight font-medium tracking-tight sm:text-[34px]">
+          个人设置
+        </h1>
+        <p className="mt-2 text-[13px] text-neutral-450">账号、偏好与存储都在这里。</p>
       </header>
 
-      <section className="space-y-5">
-        <h2 className="text-2xl">Profile</h2>
-        <dl className="divide-y divide-line border-y border-line text-sm">
-          <div className="flex items-center justify-between gap-6 py-4">
-            <dt className="text-muted">Name</dt>
-            <dd>{session?.user.name}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-6 py-4">
-            <dt className="text-muted">Email</dt>
-            <dd className="truncate">{session?.user.email}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="space-y-5">
-        <h2 className="text-2xl">Preferences</h2>
-        <label className="block text-sm">
-          <span className="text-muted">Featured album</span>
-          <select
-            value={settings.featuredAlbumId ?? ""}
-            onChange={(event) =>
-              updateFeatured.mutate(event.target.value ? event.target.value : null)
-            }
-            disabled={updateFeatured.isPending || albums.length === 0}
-            className="mt-2 h-11 w-full border-b border-line bg-transparent text-sm outline-none focus:border-ink disabled:opacity-50"
-          >
-            <option value="">Automatic — most recently updated</option>
-            {albums.map((album) => (
-              <option key={album.id} value={album.id}>
-                {album.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="text-xs text-muted">
-          The featured album is what you see first when you open DayTale.
-        </p>
-      </section>
-
-      <section className="space-y-5">
-        <h2 className="text-2xl">Storage</h2>
-        <dl className="divide-y divide-line border-y border-line text-sm">
-          <div className="flex items-center justify-between gap-6 py-4">
-            <dt className="text-muted">Photos</dt>
-            <dd>{pluralize(settings.storage.photoCount, "photo")}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-6 py-4">
-            <dt className="text-muted">Used space</dt>
-            <dd>{formatBytes(settings.storage.bytesUsed)}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-6 py-4">
-            <dt className="text-muted">Albums</dt>
-            <dd>{albums.length}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-2xl">Account</h2>
-        <button
-          type="button"
-          onClick={async () => {
-            await authClient.signOut();
-            window.location.assign("/login");
-          }}
-          className="rounded-full border border-line px-5 py-2.5 text-sm text-muted transition-colors hover:border-ink/40 hover:text-ink"
+      <div className="mt-8 grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:items-start">
+        {/* Opaque plate on purpose: the item states below are solid neutral
+            steps, so a translucent panel would make the hover fill read darker
+            than the plate it sits on. */}
+        <nav
+          aria-label="设置分节"
+          className="hidden rounded-[22px] border border-line bg-paper-raised p-2 lg:sticky lg:top-24 lg:block"
         >
-          Sign out
-        </button>
-      </section>
+          {SECTIONS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => jumpTo(id)}
+              aria-current={active === id ? "true" : undefined}
+              className={cn(
+                "flex h-10 w-full items-center rounded-[12px] px-3.5 text-left text-[14px] transition-colors",
+                active === id
+                  ? "bg-neutral-700 text-neutral-0"
+                  : "text-neutral-450 hover:bg-neutral-800 hover:text-neutral-0",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="space-y-5">
+          <section id="profile" className="scroll-mt-24">
+            <h2 className="sr-only">个人资料</h2>
+            <div className={`${cardClass} divide-y divide-line`}>
+              <div className={rowClass}>
+                <span className={labelClass}>昵称</span>
+                <span className={valueClass}>{session?.user.name}</span>
+              </div>
+              <div className={rowClass}>
+                <span className={labelClass}>邮箱</span>
+                <span className={`${valueClass} truncate`}>{session?.user.email}</span>
+              </div>
+            </div>
+          </section>
+
+          <section id="preferences" className="scroll-mt-24">
+            <h2 className="sr-only">偏好</h2>
+            <div className={cardClass}>
+              <div className={rowClass}>
+                <span id="featured-album-label" className={labelClass}>
+                  精选相册
+                </span>
+                <Select
+                  aria-labelledby="featured-album-label"
+                  className="w-full sm:w-[240px]"
+                  value={settings.featuredAlbumId ?? "auto"}
+                  onChange={(key) =>
+                    updateFeatured.mutate(key === "auto" ? null : String(key))
+                  }
+                  isDisabled={updateFeatured.isPending || albums.length === 0}
+                >
+                  <Select.Trigger className="field-surface h-11 w-full rounded-full pr-3 pl-4 text-[13px] text-neutral-0">
+                    <Select.Value />
+                    <Select.Indicator className="text-neutral-450" />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item id="auto" textValue="自动 — 最近更新的一本">
+                        自动 — 最近更新的一本
+                      </ListBox.Item>
+                      {albums.map((album) => (
+                        <ListBox.Item
+                          key={album.id}
+                          id={album.id}
+                          textValue={album.title}
+                        >
+                          {album.title}
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </div>
+              <p className="border-t border-line px-6 py-4 text-[12px] leading-relaxed text-neutral-450">
+                精选相册就是你打开 DayTale 时最先看到的那一本。
+              </p>
+            </div>
+          </section>
+
+          <section id="storage" className="scroll-mt-24">
+            <h2 className="sr-only">存储</h2>
+            <div className={`${cardClass} divide-y divide-line`}>
+              <div className={rowClass}>
+                <span className={labelClass}>照片</span>
+                <span className={valueClass}>
+                  {countLabel(settings.storage.photoCount, "张")}
+                </span>
+              </div>
+              <div className={rowClass}>
+                <span className={labelClass}>已用空间</span>
+                <span className={valueClass}>
+                  {formatBytes(settings.storage.bytesUsed)}
+                </span>
+              </div>
+              <div className={rowClass}>
+                <span className={labelClass}>相册</span>
+                <span className={valueClass}>{albums.length}</span>
+              </div>
+            </div>
+          </section>
+
+          <section id="security" className="scroll-mt-24">
+            <h2 className="sr-only">登录与安全</h2>
+            <PasswordSection />
+          </section>
+
+          <section id="account" className="scroll-mt-24">
+            <h2 className="sr-only">账号</h2>
+            <div className={cardClass}>
+              <div className={rowClass}>
+                <div>
+                  <p className={labelClass}>退出登录</p>
+                  <p className="mt-1 text-[12px] text-neutral-450">
+                    退出后需要重新用邮箱验证码或密码登录。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={chipClass}
+                  onClick={async () => {
+                    await authClient.signOut();
+                    window.location.assign("/login");
+                  }}
+                >
+                  退出登录
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

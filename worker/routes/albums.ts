@@ -62,12 +62,7 @@ albumRoutes.post("/:albumId/feature", async (c) => {
 
 albumRoutes.get("/:albumId/moments", async (c) => {
   const db = createDb(c.env.DB);
-  const data = await listTimeline(
-    c.env,
-    db,
-    c.get("user").id,
-    c.req.param("albumId"),
-  );
+  const data = await listTimeline(c.env, db, c.get("user").id, c.req.param("albumId"));
   return c.json({ data, meta: { count: data.length } });
 });
 

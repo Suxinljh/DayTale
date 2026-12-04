@@ -1,0 +1,30 @@
+/**
+ * Brand primitive tokens — the DayTale violet.
+ *
+ * Source is the HeroUI theme builder preset the product now runs on:
+ *   accent = oklch(0.6405 0.2201 305.6) → #AD5DF4
+ *
+ * 400 is that exact value. 300/500/600 keep the same hue and chroma trajectory
+ * and only move lightness, for text, hover and pressed states. There is one
+ * brand hue and it is violet — no secondary accent is invented.
+ *
+ * Registered as a Tailwind 4 theme layer, so each step also emits utilities
+ * (bg-brand-400, text-brand-300, border-brand-500, …).
+ *
+ * Primitive layer only. The semantic alias (--color-accent / --accent) lives in
+ * src/styles/index.css so Tailwind utilities and HeroUI components read the
+ * same hue.
+ */
+
+@theme static {
+  --color-brand-300: #c18df6; /* L 73.50% · lifted, for text on black */
+  --color-brand-400: #ad5df4; /* L 64.05% · the brand colour */
+  --color-brand-500: #9449d3; /* L 56.50% · hover */
+  --color-brand-600: #7a3aaf; /* L 49.00% · pressed */
+
+  /* Tinted surfaces. Alpha keeps them readable over any photo or gradient.
+     Suffix is per-mille opacity: a140 = 0.14. */
+  --color-brand-a080: rgb(173 93 244 / 0.08);
+  --color-brand-a140: rgb(173 93 244 / 0.14);
+  --color-brand-a240: rgb(173 93 244 / 0.24);
+}

@@ -1,5 +1,12 @@
 import { useEffect } from "react";
-import { ChevronLeft, ChevronRight, Download, Trash2, X } from "lucide-react";
+import {
+  Cancel01FreeIcons,
+  ChevronLeftFreeIcons,
+  ChevronRightFreeIcons,
+  Delete02FreeIcons,
+  Download01FreeIcons,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 
 import { formatBytes, formatEventDate } from "@/lib/format";
 import type { AssetView } from "@shared/types";
@@ -49,12 +56,12 @@ export function PhotoViewer({
       role="dialog"
       aria-modal="true"
       aria-label={asset.filename}
-      className="fixed inset-0 z-50 flex flex-col bg-ink text-paper"
+      className="fixed inset-0 z-50 flex flex-col bg-neutral-1000/95 text-neutral-0 backdrop-blur-xl"
     >
-      <header className="flex items-center justify-between gap-4 px-4 py-3 text-xs text-paper/70 sm:px-6">
+      <header className="flex items-center justify-between gap-4 border-b border-line px-4 py-3 text-xs text-neutral-450 sm:px-6">
         <div className="min-w-0">
           <p className="truncate">{asset.filename}</p>
-          <p className="mt-0.5 text-paper/50">
+          <p className="mt-0.5 text-neutral-600">
             {formatEventDate(momentDate)} · {formatBytes(asset.size)} · {index + 1} /{" "}
             {assets.length}
           </p>
@@ -65,27 +72,27 @@ export function PhotoViewer({
             <a
               href={asset.originalUrl}
               download={asset.filename}
-              className="inline-flex items-center gap-1.5 transition-colors hover:text-paper"
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-neutral-0"
             >
-              <Download aria-hidden className="size-4" />
-              <span className="hidden sm:inline">Download</span>
+              <HugeiconsIcon icon={Download01FreeIcons} aria-hidden className="size-4" />
+              <span className="hidden sm:inline">下载</span>
             </a>
           ) : null}
           <button
             type="button"
             onClick={() => onDelete(asset)}
-            className="inline-flex items-center gap-1.5 transition-colors hover:text-paper"
+            className="inline-flex items-center gap-1.5 transition-colors hover:text-neutral-0"
           >
-            <Trash2 aria-hidden className="size-4" />
-            <span className="hidden sm:inline">Delete</span>
+            <HugeiconsIcon icon={Delete02FreeIcons} aria-hidden className="size-4" />
+            <span className="hidden sm:inline">删除</span>
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close viewer"
-            className="transition-colors hover:text-paper"
+            aria-label="关闭大图"
+            className="transition-colors hover:text-neutral-0"
           >
-            <X aria-hidden className="size-5" />
+            <HugeiconsIcon icon={Cancel01FreeIcons} aria-hidden className="size-5" />
           </button>
         </div>
       </header>
@@ -95,10 +102,10 @@ export function PhotoViewer({
           type="button"
           onClick={() => onNavigate(index - 1)}
           disabled={isFirst}
-          aria-label="Previous photo"
-          className="absolute left-2 z-10 rounded-full bg-ink/50 p-2 transition-opacity hover:bg-ink/70 disabled:opacity-20 sm:left-6"
+          aria-label="上一张"
+          className="absolute left-2 z-10 rounded-full border border-line bg-neutral-0/10 p-2 text-neutral-0 backdrop-blur-md transition-colors hover:bg-neutral-0/20 disabled:opacity-20 sm:left-6"
         >
-          <ChevronLeft aria-hidden className="size-6" />
+          <HugeiconsIcon icon={ChevronLeftFreeIcons} aria-hidden className="size-6" />
         </button>
 
         <img
@@ -111,10 +118,10 @@ export function PhotoViewer({
           type="button"
           onClick={() => onNavigate(index + 1)}
           disabled={isLast}
-          aria-label="Next photo"
-          className="absolute right-2 z-10 rounded-full bg-ink/50 p-2 transition-opacity hover:bg-ink/70 disabled:opacity-20 sm:right-6"
+          aria-label="下一张"
+          className="absolute right-2 z-10 rounded-full border border-line bg-neutral-0/10 p-2 text-neutral-0 backdrop-blur-md transition-colors hover:bg-neutral-0/20 disabled:opacity-20 sm:right-6"
         >
-          <ChevronRight aria-hidden className="size-6" />
+          <HugeiconsIcon icon={ChevronRightFreeIcons} aria-hidden className="size-6" />
         </button>
       </div>
     </div>

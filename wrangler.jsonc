@@ -8,18 +8,18 @@
     // Exposed to the Worker as `env.ASSETS` (needed since run_worker_first is on).
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": true
+    "run_worker_first": true,
   },
   "observability": {
-    "enabled": true
+    "enabled": true,
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "daytale-db",
       "database_id": "4f7b30de-fad8-4952-a14d-66ea88a0225f",
-      "migrations_dir": "db/migrations"
-    }
+      "migrations_dir": "db/migrations",
+    },
   ],
   "r2_buckets": [
     {
@@ -27,16 +27,19 @@
       "bucket_name": "daytale-img",
       "preview_bucket_name": "daytale-img",
       // Local dev reads the real bucket so browser-direct uploads are visible to HEAD/GET.
-      "remote": true
-    }
+      "remote": true,
+    },
   ],
   "triggers": {
-    "crons": ["*/10 * * * *"]
+    "crons": ["*/10 * * * *"],
   },
+  // Cloudflare Email Service — OTP delivery. Sender must sit on an onboarded
+  // sending domain; `wrangler email sending list` shows the enabled ones.
+  "send_email": [{ "name": "EMAIL" }],
   // Custom domains are created/attached by `wrangler deploy` (DNS + cert handled by Wrangler).
   "routes": [
     { "pattern": "daytale.luckysuxin.top", "custom_domain": true },
-    { "pattern": "img.luckysuxin.top", "custom_domain": true }
+    { "pattern": "img.luckysuxin.top", "custom_domain": true },
   ],
   "vars": {
     // Production values (used by `wrangler deploy`).
@@ -44,10 +47,11 @@
     "APP_BASE_URL": "https://daytale.luckysuxin.top",
     "IMAGE_BASE_URL": "https://img.luckysuxin.top/img",
     "R2_BUCKET_NAME": "daytale-img",
+    "EMAIL_FROM": "noreply@bluetful.com",
     "MAX_UPLOAD_BYTES": "52428800",
     "MAX_UPLOAD_FILES": "30",
     "ACCESS_URL_TTL_SECONDS": "300",
     "UPLOAD_URL_TTL_SECONDS": "900",
-    "DRAFT_RETENTION_DAYS": "7"
-  }
+    "DRAFT_RETENTION_DAYS": "7",
+  },
 }

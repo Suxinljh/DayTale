@@ -33,15 +33,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   });
 
-  const payload = (await response.json().catch(() => null)) as
-    | { data?: T; error?: { code?: string; message?: string; details?: unknown } }
-    | null;
+  const payload = (await response.json().catch(() => null)) as {
+    data?: T;
+    error?: { code?: string; message?: string; details?: unknown };
+  } | null;
 
   if (!response.ok) {
     throw new ApiClientError(
       response.status,
       payload?.error?.code ?? "UNKNOWN_ERROR",
-      payload?.error?.message ?? "Something went wrong.",
+      payload?.error?.message ?? "出了点问题。",
       payload?.error?.details,
     );
   }
@@ -87,8 +88,7 @@ export const api = {
       request<{ id: string }>(`/api/moments/${momentId}`, { method: "DELETE" }),
     publish: (momentId: string) =>
       request<MomentDetail>(`/api/moments/${momentId}/publish`, { method: "POST" }),
-    assets: (momentId: string) =>
-      request<AssetView[]>(`/api/moments/${momentId}/assets`),
+    assets: (momentId: string) => request<AssetView[]>(`/api/moments/${momentId}/assets`),
     createUploadIntents: (momentId: string, files: unknown[]) =>
       request<UploadIntent[]>(`/api/moments/${momentId}/assets/upload-intents`, {
         method: "POST",
@@ -113,5 +113,20 @@ export const api = {
     update: (input: { featuredAlbumId: string | null }) =>
       request<SettingsPayload>("/api/settings", { method: "PATCH", body: body(input) }),
     storage: () => request<StorageStats>("/api/settings/storage"),
+    security: () => request<{ passwordSet: boolean }>("/api/settings/security"),
+    setPassword: (input: { newPassword: string }) =>
+      request<{ passwordSet: boolean }>("/api/settings/password", {
+        method: "POST",
+        body: body(input),
+      }),
+    changePassword: (input: {
+      currentPassword: string;
+      newPassword: string;
+      revokeOtherSessions?: boolean;
+    }) =>
+      request<{ passwordSet: boolean }>("/api/settings/password/change", {
+        method: "POST",
+        body: body(input),
+      }),
   },
 };

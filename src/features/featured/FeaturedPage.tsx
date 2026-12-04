@@ -1,27 +1,40 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Plus } from "lucide-react";
+import { Add01FreeIcons, ArrowRight01FreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "react-router";
 
-import { AlbumCard } from "@/components/album/AlbumCard";
-import { Cover } from "@/components/ui/cover";
+import { MomentStrip } from "@/components/timeline/MomentStrip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
-import { formatRelativeTime, pluralize } from "@/lib/format";
+import { countLabel, formatEventDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
+import type { MomentSummary } from "@shared/types";
 
 export function FeaturedPage() {
-  const { data: albums, isPending, error, refetch } = useQuery({
+  const {
+    data: albums,
+    isPending,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["albums"],
     queryFn: api.albums.list,
   });
+
+  // Which album the page is showing. Starts on the featured one (settings, or
+  // the most recently updated) and only changes for this visit.
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
+  const [focusedMoment, setFocusedMoment] = useState<MomentSummary | null>(null);
 
   if (isPending) return <PageSkeleton />;
 
   if (error) {
     return (
       <ErrorState
-        title="We couldn't load your albums."
+        title="相册没能加载出来。"
         message={error.message}
         onRetry={() => void refetch()}
       />
@@ -31,16 +44,16 @@ export function FeaturedPage() {
   if (!albums || albums.length === 0) {
     return (
       <EmptyState
-        eyebrow="Featured"
-        title="Your memories deserve a place."
-        description="Start with your first album. Give a year, a trip, or a season its own timeline — then fill it with the moments you want to remember."
+        eyebrow="精选"
+        title="你的回忆，值得有个归处。"
+        description="先建第一本相册。给某一年、某次旅行或某个季节一条自己的时间线，再把想留住的瞬间放进去。"
         action={
           <Link
             to="/albums/new"
             className="inline-flex h-12 items-center gap-2 rounded-full bg-ink px-6 text-base font-medium text-paper transition-colors hover:bg-ink/85"
           >
-            Create your first album
-            <ArrowRight aria-hidden className="size-4" />
+            创建第一本相册
+            <HugeiconsIcon icon={ArrowRight01FreeIcons} aria-hidden className="size-4" />
           </Link>
         }
       />
@@ -48,68 +61,100 @@ export function FeaturedPage() {
   }
 
   const featured = albums.find((album) => album.featured) ?? albums[0]!;
-  const others = albums.filter((album) => album.id !== featured.id);
+  const active = albums.find((album) => album.id === selectedAlbumId) ?? featured;
+
+  const switchAlbum = (albumId: string) => {
+    setSelectedAlbumId(albumId);
+    setFocusedMoment(null);
+  };
 
   return (
-    <div className="space-y-14">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs tracking-[0.2em] text-muted uppercase">Featured</p>
-          <h1 className="mt-2 text-4xl sm:text-5xl">This is where you left off.</h1>
-        </div>
+    /* Fills the space under the sticky header, so the strip sits in the middle
+       of the screen instead of clinging to the top. */
+    <div className="flex min-h-[calc(100dvh-9rem)] flex-col md:min-h-[calc(100dvh-10.25rem)]">
+      <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
+        {/* Album switcher: plain text, the current one only marked by state. */}
+        <nav
+          aria-label="切换相册"
+          className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1.5"
+        >
+          {albums.map((album) => (
+            <button
+              key={album.id}
+              type="button"
+              onClick={() => switchAlbum(album.id)}
+              aria-current={album.id === active.id ? "true" : undefined}
+              className={cn(
+                "text-[13px] transition-colors",
+                album.id === active.id
+                  ? "text-neutral-0"
+                  : "text-neutral-450 hover:text-neutral-200",
+              )}
+            >
+              {album.title}
+            </button>
+          ))}
+        </nav>
         <Link
           to="/albums/new"
-          className="inline-flex items-center gap-2 text-sm text-muted hover:text-ink"
+          className="border border-bone-a200 bg-neutral-800 transition-colors hover:border-neutral-450 hover:bg-neutral-700 inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] text-neutral-0"
         >
-          <Plus aria-hidden className="size-4" />
-          New album
+          <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+          新建相册
         </Link>
       </header>
 
-      <Link to={`/albums/${featured.id}`} className="group block">
-        <Cover
-          src={featured.coverUrl}
-          alt={featured.coverUrl ? `${featured.title} cover` : ""}
-          seed={featured.id}
-          ratioClassName="aspect-[16/9] sm:aspect-[21/9]"
-        />
-        <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <h2 className="text-3xl sm:text-4xl">{featured.title}</h2>
-            {featured.description ? (
-              <p className="mt-3 text-sm leading-relaxed text-muted">
-                {featured.description}
-              </p>
-            ) : null}
-            <p className="mt-4 text-xs tracking-wide text-muted">
-              {pluralize(featured.momentCount, "moment")} ·{" "}
-              {pluralize(featured.photoCount, "photo")} · updated{" "}
-              {formatRelativeTime(featured.updatedAt)}
+      {/* The album opens as a filmstrip of its moments. The heading tracks the
+          card currently under the centre of the strip. */}
+      <section
+        aria-labelledby="featured-moment"
+        className="flex flex-1 flex-col justify-center pt-10"
+      >
+        <div className="flex flex-col items-center text-center">
+          <h1
+            id="featured-moment"
+            className="min-h-[1.15em] max-w-3xl text-3xl leading-[1.1] sm:text-4xl"
+          >
+            {active.momentCount === 0 ? "还没有瞬间。" : (focusedMoment?.title ?? "")}
+          </h1>
+          {focusedMoment && active.momentCount > 0 ? (
+            <p className="mt-4 text-[11px] tracking-[0.06em] text-neutral-450">
+              {formatEventDate(focusedMoment.eventDate)} ·{" "}
+              {countLabel(focusedMoment.photoCount, "张照片")}
             </p>
-          </div>
-
-          <span className="inline-flex items-center gap-2 self-start rounded-full border border-ink px-6 py-3 text-sm transition-colors group-hover:bg-ink group-hover:text-paper sm:self-auto">
-            Open album
-            <ArrowRight aria-hidden className="size-4" />
-          </span>
+          ) : null}
+          <span aria-hidden className="mt-6 h-8 w-px bg-line" />
         </div>
-      </Link>
 
-      {others.length > 0 ? (
-        <section className="space-y-6">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-2xl">Other albums</h2>
-            <Link to="/albums" className="text-sm text-muted hover:text-ink">
-              View all
+        <MomentStrip
+          key={active.id}
+          albumId={active.id}
+          onFocusMomentChange={setFocusedMoment}
+        />
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {focusedMoment ? (
+            <Link
+              to={`/albums/${active.id}/moments/${focusedMoment.id}`}
+              className="inline-flex items-center gap-2 rounded-full border border-line px-6 py-3 text-[13px] text-neutral-0 transition-colors hover:border-neutral-0 hover:bg-neutral-0 hover:text-neutral-1000"
+            >
+              查看瞬间
+              <HugeiconsIcon
+                icon={ArrowRight01FreeIcons}
+                aria-hidden
+                className="size-4"
+              />
             </Link>
-          </div>
-          <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-            {others.slice(0, 6).map((album) => (
-              <AlbumCard key={album.id} album={album} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+          ) : null}
+          <Link
+            to={`/albums/${active.id}/moments/new`}
+            className="inline-flex items-center gap-2 rounded-full bg-neutral-0 px-6 py-3 text-[13px] font-medium text-neutral-1000 transition-colors hover:bg-neutral-200"
+          >
+            <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+            添加瞬间
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

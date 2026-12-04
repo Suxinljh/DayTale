@@ -1,0 +1,40 @@
+/**
+ * Neutral primitive tokens — extracted from the Basement Studio style reference.
+ * Registered as a Tailwind 4 theme layer, so each step also emits utilities
+ * (bg-neutral-800, text-neutral-100, border-neutral-700, …).
+ *
+ * Scale keys are anchored to measured OKLCH lightness: key = round((1 - L) * 1000 / 50) * 50.
+ * 0 is white, 1000 is pure black. Only steps present in the source are defined;
+ * gaps (50, 150, 250–400, 500–550, 650, 750, 850–950) are undefined, not interpolated.
+ *
+ * Every step is achromatic (OKLCH C = 0) — no warm or cool tint anywhere.
+ *
+ * Primitive layer only. No semantic aliases (bg / text / border) are declared here.
+ */
+
+/* `static` keeps every step in the emitted :root even when no utility uses it yet —
+   this is a primitive token layer, so var(--color-neutral-*) must always resolve. */
+@theme static {
+  /* Drop Tailwind's built-in neutral scale first. Without this, undefined steps
+     such as neutral-300 would silently fall back to Tailwind's #d4d4d4 and mix
+     two different palettes under one name. Nothing in src/ used it. */
+  --color-neutral-*: initial;
+
+  --color-neutral-0: #ffffff; /* Signal White  · L 100.00% */
+  --color-neutral-100: #e6e6e6; /* Bone          · L  92.49% */
+  --color-neutral-200: #c4c4c4; /* Concrete Gray · L  82.03% */
+  --color-neutral-450: #757575; /* Ash Gray      · L  56.24% */
+  --color-neutral-600: #454545; /* Graphite Rule · L  39.04% */
+  --color-neutral-700: #2e2e2e; /* Charcoal Rule · L  30.12% */
+  --color-neutral-800: #1a1a1a; /* Soot Field    · L  21.78% */
+  --color-neutral-1000: #000000; /* Void Black    · L   0.00% */
+
+  /* Alpha ramp. Suffix is per-mille opacity: a200 = 0.2.
+     Hairlines are Bone-based, NOT white-based: rgba(230 230 230 / a) over
+     Void Black resolves exactly to the solid steps below, so rules stay
+     consistent when they cross a non-black surface.
+       a200 on black -> #2e2e2e (neutral-700)
+       a300 on black -> #454545 (neutral-600) */
+  --color-bone-a200: rgb(230 230 230 / 0.2); /* logo cell / media hairline */
+  --color-bone-a300: rgb(230 230 230 / 0.3); /* rule under section headings */
+}

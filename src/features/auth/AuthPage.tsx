@@ -1,162 +1,450 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  AlertCircleFreeIcons,
+  ArrowRight01FreeIcons,
+  Key01FreeIcons,
+  Loading03FreeIcons,
+  LockPasswordFreeIcons,
+  Mail01FreeIcons,
+  Shield01FreeIcons,
+  ViewFreeIcons,
+  ViewOffFreeIcons,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Checkbox } from "@heroui/react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, Link, useLocation, useNavigate } from "react-router";
 
+import { AuthField } from "@/components/auth/AuthField";
+import { AuthBrand, AuthLayout } from "@/components/auth/AuthLayout";
+import { OtpInput } from "@/components/auth/OtpInput";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
-interface AuthPageProps {
-  mode: "login" | "register";
+const RESEND_SECONDS = 60;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type Credential = "otp" | "password";
+type Step = "email" | "code";
+
+/** Maps server codes to user language without leaking which addresses exist. */
+function messageFor(code?: string, fallback?: string): string {
+  switch (code) {
+    case "INVALID_OTP":
+      return "验证码不对，检查一下再试。";
+    case "OTP_EXPIRED":
+      return "验证码已过期，请重新获取。";
+    case "TOO_MANY_REQUESTS":
+    case "RATE_LIMITED":
+      return "操作太频繁了，请稍等一会儿再试。";
+    case "INVALID_EMAIL_OR_PASSWORD":
+      return "邮箱或密码不正确，也可以改用验证码登录。";
+    case "INVALID_EMAIL":
+      return "请输入正确的邮箱地址。";
+    default:
+      return fallback ?? "出了点问题，请再试一次。";
+  }
 }
 
-export function AuthPage({ mode }: AuthPageProps) {
+export function AuthPage() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const [credential, setCredential] = useState<Credential>("otp");
+  const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
 
   const from = (location.state as { from?: string } | null)?.from ?? "/";
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   if (session) {
     return <Navigate to={from} replace />;
   }
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const emailValid = EMAIL_PATTERN.test(email.trim());
+  const onCodeStep = credential === "otp" && step === "code";
+
+  const switchCredential = (next: Credential) => {
+    setCredential(next);
+    setStep("email");
+    setCode("");
+    setPassword("");
+    setShowPassword(false);
     setError(null);
-    setSubmitting(true);
+  };
 
-    const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") ?? "");
-    const password = String(form.get("password") ?? "");
-    const name = String(form.get("name") ?? "");
+  const sendCode = async () => {
+    setBusy(true);
+    setError(null);
+    const { error: failure } = await authClient.emailOtp.sendVerificationOtp({
+      email: email.trim(),
+      type: "sign-in",
+    });
+    setBusy(false);
 
-    const result =
-      mode === "register"
-        ? await authClient.signUp.email({ email, password, name })
-        : await authClient.signIn.email({ email, password });
-
-    setSubmitting(false);
-
-    if (result.error) {
-      setError(result.error.message ?? "Unable to continue. Please try again.");
+    if (failure) {
+      setError(messageFor(failure.code, failure.message));
       return;
     }
+    setStep("code");
+    setCode("");
+    setCooldown(RESEND_SECONDS);
+  };
 
+  const verifyCode = async () => {
+    setBusy(true);
+    setError(null);
+    const { error: failure } = await authClient.signIn.emailOtp({
+      email: email.trim(),
+      otp: code,
+    });
+    setBusy(false);
+
+    if (failure) {
+      setError(messageFor(failure.code, failure.message));
+      return;
+    }
     navigate(from, { replace: true });
   };
 
-  return (
-    <div className="grid min-h-dvh md:grid-cols-[1.1fr_1fr]">
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#cbb9a4] via-[#a98f76] to-[#5d4a3a] p-12 text-paper md:flex">
-        <p className="font-display text-2xl">DayTale</p>
+  const signInWithPassword = async () => {
+    setBusy(true);
+    setError(null);
+    const { error: failure } = await authClient.signIn.email({
+      email: email.trim(),
+      password,
+    });
+    setBusy(false);
 
-        <div className="max-w-md space-y-6">
-          <h1 className="text-5xl leading-[1.05]">
-            Every day
-            <br />
-            has a story.
-          </h1>
-          <p className="text-sm leading-relaxed text-paper/80">
-            A quiet place for the photos you already took. Group them into moments,
-            follow the timeline, and read your year back like a book.
-          </p>
+    if (failure) {
+      setError(messageFor(failure.code, failure.message));
+      return;
+    }
+    navigate(from, { replace: true });
+  };
+
+  /**
+   * The primary action stays enabled and explains itself on click, the way the
+   * reference does it — a disabled white button reads as a broken page. Native
+   * `required`/`minLength` are silenced by `noValidate` so the message lands in
+   * the same alert block as server errors.
+   */
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+
+    if (!emailValid) {
+      setError("请输入正确的邮箱地址。");
+      return;
+    }
+    if (!agreed) {
+      setError("请先阅读并同意用户协议与隐私政策。");
+      return;
+    }
+
+    if (credential === "password") {
+      if (password.length < 8) {
+        setError("密码至少 8 位。");
+        return;
+      }
+      return void signInWithPassword();
+    }
+
+    if (step === "email") return void sendCode();
+    if (code.length !== 6) {
+      setError("请输入 6 位验证码。");
+      return;
+    }
+    return void verifyCode();
+  };
+
+  /** Typing again should clear a stale complaint, not leave it hanging. */
+  const clearError = () => {
+    if (error) setError(null);
+  };
+
+  const heading =
+    credential === "password"
+      ? "欢迎回来。"
+      : step === "code"
+        ? "查收邮件。"
+        : "登录或注册。";
+
+  const subtitle =
+    credential === "password"
+      ? "使用你为这个邮箱设置过的密码。"
+      : step === "code"
+        ? "我们已发送 6 位验证码到"
+        : "只要一个邮箱就够了，不必设置密码。";
+
+  const submitLabel = busy
+    ? "请稍候…"
+    : credential === "password"
+      ? "登录"
+      : step === "code"
+        ? "验证并继续"
+        : "发送验证码";
+
+  return (
+    <AuthLayout>
+      <div className="auth-reveal">
+        <div className="auth-reveal auth-reveal-1">
+          <AuthBrand />
         </div>
 
-        <p className="text-xs tracking-[0.2em] text-paper/60 uppercase">
-          Album → Moment → Photo
+        <h1 className="auth-reveal auth-reveal-2 mt-9 text-[27px] leading-tight font-medium tracking-tight text-neutral-0">
+          {heading}
+        </h1>
+        <p className="auth-reveal auth-reveal-2 mt-2.5 text-[13px] leading-relaxed text-neutral-450">
+          {subtitle}
         </p>
-      </section>
+        {onCodeStep ? (
+          <p className="mt-1.5 text-[13px] break-all text-neutral-200">{email.trim()}</p>
+        ) : null}
 
-      <section className="flex items-center justify-center px-6 py-16">
-        <div className="w-full max-w-sm">
-          <p className="font-display text-2xl md:hidden">DayTale</p>
+        <form
+          className="auth-reveal auth-reveal-3 mt-8 space-y-4"
+          onSubmit={handleSubmit}
+          noValidate
+        >
+          {onCodeStep ? (
+            <>
+              <OtpInput
+                value={code}
+                onChange={(value) => {
+                  setCode(value);
+                  clearError();
+                }}
+                disabled={busy}
+                invalid={Boolean(error)}
+                autoFocus
+              />
 
-          <h2 className="mt-8 text-3xl md:mt-0">
-            {mode === "login" ? "Welcome back." : "Start your first album."}
-          </h2>
-          <p className="mt-2 text-sm text-muted">
-            {mode === "login"
-              ? "Sign in to revisit your moments."
-              : "Create an account to keep your memories in one timeline."}
-          </p>
+              <div className="flex items-center justify-between text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("email");
+                    setCode("");
+                    setError(null);
+                  }}
+                  className="text-neutral-450 underline decoration-neutral-700 underline-offset-4 transition-colors hover:text-neutral-0"
+                >
+                  更换邮箱
+                </button>
 
-          <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
-            {mode === "register" ? (
-              <Field label="Name">
-                <input
-                  name="name"
-                  required
-                  autoComplete="name"
-                  className="h-11 w-full border-b border-line bg-transparent text-sm outline-none focus:border-ink"
-                />
-              </Field>
-            ) : null}
-
-            <Field label="Email">
-              <input
+                <button
+                  type="button"
+                  disabled={cooldown > 0 || busy}
+                  onClick={() => void sendCode()}
+                  className="text-neutral-200 underline decoration-neutral-600 underline-offset-4 transition-colors hover:text-neutral-0 disabled:text-neutral-600 disabled:no-underline"
+                >
+                  {cooldown > 0 ? `${cooldown} 秒后可重发` : "重新发送"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <AuthField
+                label="邮箱"
+                icon={Mail01FreeIcons}
                 name="email"
                 type="email"
-                required
-                autoComplete="email"
-                className="h-11 w-full border-b border-line bg-transparent text-sm outline-none focus:border-ink"
+                value={email}
+                onChange={(value) => {
+                  setEmail(value);
+                  clearError();
+                }}
+                autoComplete="username"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck="false"
+                enterKeyHint={credential === "password" ? "next" : "send"}
+                placeholder="you@example.com"
               />
-            </Field>
 
-            <Field label="Password">
-              <input
-                name="password"
-                type="password"
-                required
-                minLength={8}
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-                className="h-11 w-full border-b border-line bg-transparent text-sm outline-none focus:border-ink"
+              {credential === "password" ? (
+                <AuthField
+                  label="密码"
+                  icon={LockPasswordFreeIcons}
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  minLength={8}
+                  value={password}
+                  onChange={(value) => {
+                    setPassword(value);
+                    clearError();
+                  }}
+                  autoComplete="current-password"
+                  enterKeyHint="go"
+                  placeholder="至少 8 位"
+                  trailing={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      aria-pressed={showPassword}
+                      aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                      className="grid size-10 place-items-center rounded-full text-neutral-450 transition-colors hover:bg-neutral-0/5 hover:text-neutral-0"
+                    >
+                      <HugeiconsIcon
+                        icon={showPassword ? ViewOffFreeIcons : ViewFreeIcons}
+                        size={17}
+                        strokeWidth={1.6}
+                        aria-hidden
+                      />
+                    </button>
+                  }
+                />
+              ) : null}
+
+              {credential === "password" ? (
+                <div className="-mt-1 text-right text-[13px]">
+                  <Link
+                    to="/forgot-password"
+                    className="text-neutral-450 underline decoration-neutral-700 underline-offset-4 transition-colors hover:text-neutral-0"
+                  >
+                    忘记密码？
+                  </Link>
+                </div>
+              ) : null}
+
+              <Checkbox
+                isSelected={agreed}
+                onChange={(value) => {
+                  setAgreed(value);
+                  clearError();
+                }}
+                className="pt-1 text-[12px] leading-relaxed text-neutral-450"
+              >
+                <Checkbox.Content className="flex items-start gap-2.5 text-[12px] leading-relaxed text-neutral-450">
+                  <Checkbox.Control className="mt-px shrink-0 rounded-[6px] border border-bone-a300 bg-neutral-0/5">
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  我已阅读并同意{" "}
+                  <Link
+                    to="/terms"
+                    className="text-neutral-200 underline decoration-neutral-600 underline-offset-2 transition-colors hover:text-neutral-0"
+                  >
+                    用户协议
+                  </Link>{" "}
+                  与{" "}
+                  <Link
+                    to="/privacy"
+                    className="text-neutral-200 underline decoration-neutral-600 underline-offset-2 transition-colors hover:text-neutral-0"
+                  >
+                    隐私政策
+                  </Link>
+                  。
+                </Checkbox.Content>
+              </Checkbox>
+            </>
+          )}
+
+          {error ? (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-2xl border border-red-400/25 bg-red-500/[0.08] px-3.5 py-2.5 text-[13px] leading-relaxed text-red-200"
+            >
+              <HugeiconsIcon
+                icon={AlertCircleFreeIcons}
+                size={15}
+                strokeWidth={1.7}
+                aria-hidden
+                className="mt-0.5 shrink-0 text-red-300"
               />
-            </Field>
+              {error}
+            </p>
+          ) : null}
 
-            {error ? (
-              <p role="alert" className="text-sm text-red-700">
-                {error}
-              </p>
-            ) : null}
-
-            <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-              {submitting
-                ? "Please wait…"
-                : mode === "login"
-                  ? "Sign in"
-                  : "Create account"}
+          {onCodeStep ? (
+            <Button
+              type="submit"
+              variant="inverse"
+              size="xl"
+              className="w-full"
+              disabled={busy}
+            >
+              {busy ? (
+                <HugeiconsIcon
+                  icon={Loading03FreeIcons}
+                  size={17}
+                  strokeWidth={1.8}
+                  aria-hidden
+                  className="animate-spin"
+                />
+              ) : (
+                <HugeiconsIcon
+                  icon={ArrowRight01FreeIcons}
+                  size={17}
+                  strokeWidth={1.8}
+                  aria-hidden
+                />
+              )}
+              {submitLabel}
             </Button>
-          </form>
+          ) : (
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">
+              <Button
+                variant="secondary"
+                size="xl"
+                onClick={() =>
+                  switchCredential(credential === "password" ? "otp" : "password")
+                }
+                className="w-full gap-2 px-5 text-[14px]"
+              >
+                <HugeiconsIcon
+                  icon={credential === "password" ? Mail01FreeIcons : Key01FreeIcons}
+                  size={15}
+                  strokeWidth={1.7}
+                  aria-hidden
+                />
+                {credential === "password" ? "验证码登录" : "密码登录"}
+              </Button>
 
-          <p className="mt-8 text-sm text-muted">
-            {mode === "login" ? (
-              <>
-                New here?{" "}
-                <Link to="/register" className="text-ink underline underline-offset-4">
-                  Create an account
-                </Link>
-              </>
-            ) : (
-              <>
-                Already have an account?{" "}
-                <Link to="/login" className="text-ink underline underline-offset-4">
-                  Sign in
-                </Link>
-              </>
-            )}
-          </p>
+              <Button
+                type="submit"
+                variant="inverse"
+                size="xl"
+                className="w-full gap-2 px-5 text-[15px]"
+                disabled={busy}
+              >
+                {busy ? (
+                  <HugeiconsIcon
+                    icon={Loading03FreeIcons}
+                    size={16}
+                    strokeWidth={1.8}
+                    aria-hidden
+                    className="animate-spin"
+                  />
+                ) : null}
+                {submitLabel}
+              </Button>
+            </div>
+          )}
+        </form>
+
+        <div className="auth-reveal auth-reveal-4 mt-7 flex items-center gap-2 text-[11px] text-neutral-450">
+          <HugeiconsIcon
+            icon={Shield01FreeIcons}
+            size={13}
+            strokeWidth={1.7}
+            aria-hidden
+          />
+          邮箱只用于登录，不会发送营销邮件
         </div>
-      </section>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-xs tracking-[0.14em] text-muted uppercase">{label}</span>
-      {children}
-    </label>
+      </div>
+    </AuthLayout>
   );
 }

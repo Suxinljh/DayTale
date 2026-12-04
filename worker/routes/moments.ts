@@ -11,10 +11,7 @@ import {
   publishMoment,
   updateMoment,
 } from "@worker/services/moment.service";
-import {
-  createUploadIntents,
-  listMomentAssets,
-} from "@worker/services/photo.service";
+import { createUploadIntents, listMomentAssets } from "@worker/services/photo.service";
 import type { AppEnv } from "@worker/types";
 
 export const momentRoutes = new Hono<AppEnv>();

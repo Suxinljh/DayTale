@@ -12,7 +12,11 @@ const MAX_BACKOFF_MS = 6 * 60 * 60 * 1000;
  * Drains due R2 deletion jobs. Idempotent: a missing object counts as success,
  * and failures are retried with exponential backoff instead of being dropped.
  */
-export async function processDeletionJobs(env: Env, db: Database, limit = 25): Promise<void> {
+export async function processDeletionJobs(
+  env: Env,
+  db: Database,
+  limit = 25,
+): Promise<void> {
   const now = Date.now();
   const jobs = await db
     .select()
@@ -53,7 +57,8 @@ export async function processDeletionJobs(env: Env, db: Database, limit = 25): P
           status: "failed",
           attemptCount,
           nextAttemptAt: Date.now() + backoff,
-          lastError: error instanceof Error ? error.message.slice(0, 500) : "Unknown error",
+          lastError:
+            error instanceof Error ? error.message.slice(0, 500) : "Unknown error",
           updatedAt: Date.now(),
         })
         .where(eq(storageDeletionJobs.id, job.id));

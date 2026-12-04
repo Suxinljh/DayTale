@@ -4,6 +4,7 @@ import { createAuth } from "@worker/auth/auth";
 import { runCleanup } from "@worker/jobs/cleanup";
 import { ApiError, errorResponse } from "@worker/lib/errors";
 import { requestId } from "@worker/middleware/request-id";
+import { otpSendQuota } from "@worker/middleware/otp-quota";
 import { albumRoutes } from "@worker/routes/albums";
 import { assetRoutes } from "@worker/routes/assets";
 import { imageHandler } from "@worker/routes/images";
@@ -25,7 +26,7 @@ app.use("*", async (c, next) => {
   const host = c.req.header("host") ?? new URL(c.req.url).host;
 
   if (host === imageHost && imageHost !== appHost && !c.req.path.startsWith("/img/")) {
-    return c.json({ error: { code: "NOT_FOUND", message: "Not found." } }, 404);
+    return c.json({ error: { code: "NOT_FOUND", message: "内容不存在。" } }, 404);
   }
 
   await next();
@@ -36,6 +37,8 @@ app.get("/api/health", (c) =>
 );
 
 /** Better Auth owns everything under /api/auth (sign-in, session, callbacks). */
+app.post("/api/auth/email-otp/send-verification-otp", otpSendQuota);
+app.post("/api/auth/email-otp/request-password-reset", otpSendQuota);
 app.all("/api/auth/*", (c) => createAuth(c.env).handler(c.req.raw));
 
 app.route("/api/albums", albumRoutes);
@@ -50,7 +53,7 @@ app.on(["GET", "HEAD"], "/img/*", imageHandler);
 app.get("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 app.notFound((c) =>
-  c.json({ error: { code: "NOT_FOUND", message: "Not found." } }, 404),
+  c.json({ error: { code: "NOT_FOUND", message: "内容不存在。" } }, 404),
 );
 
 app.onError((err, c) => {
@@ -66,10 +69,7 @@ app.onError((err, c) => {
     }),
   );
 
-  return c.json(
-    { error: { code: "INTERNAL_ERROR", message: "Something went wrong." } },
-    500,
-  );
+  return c.json({ error: { code: "INTERNAL_ERROR", message: "出了点问题。" } }, 500);
 });
 
 export default {

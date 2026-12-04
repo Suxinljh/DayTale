@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatEventDate, pluralize } from "@/lib/format";
+import { countLabel, formatBytes, formatEventDate } from "@/lib/format";
 
 describe("formatEventDate", () => {
   it("does not shift the calendar day across timezones", () => {
-    expect(formatEventDate("2025-10-18")).toBe("Oct 18, 2025");
+    expect(formatEventDate("2025-10-18")).toBe("2025年10月18日");
   });
 });
 
@@ -18,9 +18,9 @@ describe("formatBytes", () => {
   });
 });
 
-describe("pluralize", () => {
-  it("uses the singular form for one item", () => {
-    expect(pluralize(1, "moment")).toBe("1 moment");
-    expect(pluralize(3, "moment")).toBe("3 moments");
+describe("countLabel", () => {
+  it("keeps the same measure word regardless of count", () => {
+    expect(countLabel(1, "个瞬间")).toBe("1 个瞬间");
+    expect(countLabel(3, "个瞬间")).toBe("3 个瞬间");
   });
 });

@@ -1,9 +1,18 @@
 import { Hono } from "hono";
 
 import { createDb } from "@db/client";
-import { updateSettingsSchema } from "@shared/schemas/settings";
+import {
+  changePasswordSchema,
+  setPasswordSchema,
+  updateSettingsSchema,
+} from "@shared/schemas/settings";
 import { parseBody } from "@worker/lib/validate";
 import { requireUser } from "@worker/middleware/auth";
+import {
+  changePassword,
+  hasPassword,
+  setPassword,
+} from "@worker/services/password.service";
 import { getSettings, updateFeaturedAlbum } from "@worker/services/settings.service";
 import type { AppEnv } from "@worker/types";
 
@@ -33,4 +42,23 @@ settingsRoutes.get("/storage", async (c) => {
   const db = createDb(c.env.DB);
   const settings = await getSettings(db, c.get("user").id);
   return c.json({ data: settings.storage });
+});
+
+/** Which password form the settings page should show (Sign PRD §5.5). */
+settingsRoutes.get("/security", async (c) => {
+  const db = createDb(c.env.DB);
+  const passwordSet = await hasPassword(db, c.get("user").id);
+  return c.json({ data: { passwordSet } });
+});
+
+settingsRoutes.post("/password", async (c) => {
+  const input = parseBody(setPasswordSchema, await c.req.json());
+  await setPassword(c.env, c.req.raw.headers, input.newPassword);
+  return c.json({ data: { passwordSet: true } });
+});
+
+settingsRoutes.post("/password/change", async (c) => {
+  const input = parseBody(changePasswordSchema, await c.req.json());
+  await changePassword(c.env, c.req.raw.headers, input);
+  return c.json({ data: { passwordSet: true } });
 });

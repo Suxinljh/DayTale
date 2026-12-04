@@ -3,8 +3,8 @@ import { z } from "zod";
 export const albumTitleSchema = z
   .string()
   .trim()
-  .min(1, "Album title is required.")
-  .max(120, "Album title must be 120 characters or fewer.");
+  .min(1, "请填写相册名称。")
+  .max(120, "相册名称不能超过 120 个字符。");
 
 export const createAlbumSchema = z.object({
   title: albumTitleSchema,
@@ -18,7 +18,7 @@ export const updateAlbumSchema = z
     coverAssetId: z.string().min(1).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
-    message: "Nothing to update.",
+    message: "没有需要更新的内容。",
   });
 
 export type CreateAlbumInput = z.infer<typeof createAlbumSchema>;

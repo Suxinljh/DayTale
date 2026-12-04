@@ -27,10 +27,7 @@ export async function createUploadIntents(
 
   const maxFiles = numberFromEnv(env.MAX_UPLOAD_FILES, 30);
   const maxBytes = numberFromEnv(env.MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
-  const ttl = Math.min(
-    numberFromEnv(env.UPLOAD_URL_TTL_SECONDS, 900),
-    MAX_TTL_SECONDS,
-  );
+  const ttl = Math.min(numberFromEnv(env.UPLOAD_URL_TTL_SECONDS, 900), MAX_TTL_SECONDS);
 
   if (files.length > maxFiles) {
     throw new ApiError(
@@ -107,10 +104,7 @@ export async function retryUpload(
   assetId: string,
 ): Promise<UploadIntent> {
   const { asset } = await getOwnedAsset(db, userId, assetId);
-  const ttl = Math.min(
-    numberFromEnv(env.UPLOAD_URL_TTL_SECONDS, 900),
-    MAX_TTL_SECONDS,
-  );
+  const ttl = Math.min(numberFromEnv(env.UPLOAD_URL_TTL_SECONDS, 900), MAX_TTL_SECONDS);
 
   const original = await createPresignedUrl(env, "PUT", asset.originalKey, ttl);
   const thumbnail = asset.thumbnailKey
@@ -119,7 +113,11 @@ export async function retryUpload(
 
   await db
     .update(assets)
-    .set({ status: "uploading", uploadAttempts: asset.uploadAttempts + 1, updatedAt: Date.now() })
+    .set({
+      status: "uploading",
+      uploadAttempts: asset.uploadAttempts + 1,
+      updatedAt: Date.now(),
+    })
     .where(eq(assets.id, assetId));
 
   return {
@@ -145,11 +143,7 @@ export async function completeAssetUpload(
 
   const original = await headObject(env, asset.originalKey);
   if (!original) {
-    throw new ApiError(
-      422,
-      "INVALID_STATE",
-      "The upload has not reached storage yet. Try uploading again.",
-    );
+    throw new ApiError(422, "INVALID_STATE", "文件还没传到存储，请重新上传。");
   }
 
   const thumbnail = asset.thumbnailKey ? await headObject(env, asset.thumbnailKey) : null;
@@ -246,7 +240,11 @@ export async function createAccessUrls(
   variant: "thumbnail" | "original",
 ): Promise<Record<string, string>> {
   const rows = await db
-    .select({ id: assets.id, originalKey: assets.originalKey, thumbnailKey: assets.thumbnailKey })
+    .select({
+      id: assets.id,
+      originalKey: assets.originalKey,
+      thumbnailKey: assets.thumbnailKey,
+    })
     .from(assets)
     .innerJoin(moments, eq(assets.momentId, moments.id))
     .innerJoin(albums, eq(moments.albumId, albums.id))
@@ -262,12 +260,13 @@ export async function createAccessUrls(
     );
 
   if (rows.length !== new Set(assetIds).size) {
-    throw notFound("One or more photos are not available.");
+    throw notFound("有照片无法访问。");
   }
 
   const result: Record<string, string> = {};
   for (const row of rows) {
-    const key = variant === "thumbnail" ? (row.thumbnailKey ?? row.originalKey) : row.originalKey;
+    const key =
+      variant === "thumbnail" ? (row.thumbnailKey ?? row.originalKey) : row.originalKey;
     result[row.id] = await signAsset(env, key);
   }
 

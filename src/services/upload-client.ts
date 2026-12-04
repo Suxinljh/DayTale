@@ -49,7 +49,9 @@ async function buildThumbnail(file: File): Promise<ThumbnailInfo | null> {
   }
 }
 
-async function readDimensions(file: File): Promise<{ width: number; height: number } | null> {
+async function readDimensions(
+  file: File,
+): Promise<{ width: number; height: number } | null> {
   try {
     const bitmap = await createImageBitmap(file);
     const size = { width: bitmap.width, height: bitmap.height };
@@ -78,8 +80,8 @@ function putWithProgress(
     xhr.onload = () =>
       xhr.status >= 200 && xhr.status < 300
         ? resolve()
-        : reject(new Error(`Upload failed (${xhr.status})`));
-    xhr.onerror = () => reject(new Error("Network error while uploading."));
+        : reject(new Error(`上传失败（${xhr.status}）`));
+    xhr.onerror = () => reject(new Error("上传时网络出错。"));
     xhr.send(payload);
   });
 }
@@ -140,7 +142,11 @@ export async function uploadPhotos(
     const entry = prepared.find((candidate) => candidate.item.id === intent.clientId);
     if (!entry) continue;
 
-    onItemChange(entry.item.id, { status: "uploading", progress: 0, assetId: intent.assetId });
+    onItemChange(entry.item.id, {
+      status: "uploading",
+      progress: 0,
+      assetId: intent.assetId,
+    });
 
     try {
       await putWithProgress(
@@ -166,7 +172,7 @@ export async function uploadPhotos(
       failed += 1;
       onItemChange(entry.item.id, {
         status: "failed",
-        error: error instanceof Error ? error.message : "Upload failed.",
+        error: error instanceof Error ? error.message : "上传失败。",
       });
     }
   }

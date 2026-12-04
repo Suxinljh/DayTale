@@ -19,12 +19,22 @@ type GalleryAsset = {
   momentId: string;
   thumbnailKey: string | null;
   originalKey: string;
+  width: number | null;
+  height: number | null;
 };
+
+/** Photos in a stacked cover — the first three of the moment. */
+const COVER_STACK_SIZE = 3;
 
 async function signKey(env: Env, key: string | null): Promise<string | null> {
   if (!key) return null;
   const ttl = numberFromEnv(env.ACCESS_URL_TTL_SECONDS, 300);
   return buildImageUrl(env, key, ttl);
+}
+
+async function signKeys(env: Env, keys: string[]): Promise<string[]> {
+  const urls = await Promise.all(keys.map((key) => signKey(env, key)));
+  return urls.filter((url): url is string => Boolean(url));
 }
 
 async function loadAssetsByMoment(
@@ -40,6 +50,8 @@ async function loadAssetsByMoment(
       momentId: assets.momentId,
       thumbnailKey: assets.thumbnailKey,
       originalKey: assets.originalKey,
+      width: assets.width,
+      height: assets.height,
     })
     .from(assets)
     .where(
@@ -97,6 +109,10 @@ export async function listTimeline(
       const explicitCover = row.coverAssetId ? covers.get(row.coverAssetId) : undefined;
       const cover = explicitCover ?? list[0];
       const key = cover ? (cover.thumbnailKey ?? cover.originalKey) : null;
+      const coverImages = await signKeys(
+        env,
+        list.slice(0, COVER_STACK_SIZE).map((asset) => asset.thumbnailKey ?? asset.originalKey),
+      );
 
       return {
         id: row.id,
@@ -106,6 +122,9 @@ export async function listTimeline(
         eventDate: row.eventDate,
         coverAssetId: row.coverAssetId,
         coverUrl: await signKey(env, key),
+        coverImages,
+        coverWidth: cover?.width ?? null,
+        coverHeight: cover?.height ?? null,
         photoCount: list.length,
         status: row.status,
         createdAt: row.createdAt,
@@ -128,6 +147,10 @@ export async function getMoment(
     ? list.find((asset) => asset.id === moment.coverAssetId)
     : undefined;
   const cover = explicitCover ?? list[0];
+  const coverImages = await signKeys(
+    env,
+    list.slice(0, COVER_STACK_SIZE).map((asset) => asset.thumbnailKey ?? asset.originalKey),
+  );
 
   return {
     id: moment.id,
@@ -137,7 +160,13 @@ export async function getMoment(
     description: moment.description,
     eventDate: moment.eventDate,
     coverAssetId: moment.coverAssetId,
-    coverUrl: await signKey(env, cover ? (cover.thumbnailKey ?? cover.originalKey) : null),
+    coverUrl: await signKey(
+      env,
+      cover ? (cover.thumbnailKey ?? cover.originalKey) : null,
+    ),
+    coverImages,
+    coverWidth: cover?.width ?? null,
+    coverHeight: cover?.height ?? null,
     photoCount: list.length,
     status: moment.status,
     createdAt: moment.createdAt,
@@ -191,11 +220,7 @@ export async function publishMoment(
     );
 
   if (Number(result?.count ?? 0) === 0) {
-    throw new ApiError(
-      409,
-      "CONFLICT",
-      "Add at least one photo to publish this moment.",
-    );
+    throw new ApiError(409, "CONFLICT", "至少放一张照片，才能发布这个瞬间。");
   }
 
   const now = Date.now();
@@ -271,7 +296,12 @@ export async function deleteMoment(
       db
         .update(assets)
         .set({ deletedAt: now, status: "deleting", updatedAt: now })
-        .where(inArray(assets.id, momentAssets.map((asset) => asset.id))),
+        .where(
+          inArray(
+            assets.id,
+            momentAssets.map((asset) => asset.id),
+          ),
+        ),
     );
 
     for (const asset of momentAssets) {

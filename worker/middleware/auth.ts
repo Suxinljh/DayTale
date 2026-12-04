@@ -13,7 +13,7 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
 
   if (!session?.user) {
-    throw new ApiError(401, "UNAUTHENTICATED", "Please sign in to continue.");
+    throw new ApiError(401, "UNAUTHENTICATED", "请先登录。");
   }
 
   c.set("user", {

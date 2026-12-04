@@ -1,5 +1,6 @@
 import { useRef, type WheelEvent } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight01FreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 
 import { MomentCard } from "@/components/timeline/MomentCard";
 import type { MomentSummary } from "@shared/types";
@@ -32,18 +33,18 @@ export function Timeline({
   };
 
   return (
-    <section aria-label="Album timeline" className="space-y-4">
+    <section aria-label="相册时间线" className="space-y-4">
       <div className="flex items-center justify-between gap-4">
-        <p className="text-xs text-muted">
-          {moments.length} moment{moments.length === 1 ? "" : "s"} · earliest first
+        <p className="text-[11px] text-neutral-450">
+          {moments.length} 个瞬间 · 从最早开始
         </p>
         <button
           type="button"
           onClick={scrollToLatest}
-          className="inline-flex items-center gap-1.5 text-xs text-muted transition-colors hover:text-ink"
+          className="inline-flex items-center gap-1.5 text-[11px] text-neutral-450 transition-colors hover:text-neutral-0"
         >
-          Go to latest
-          <ArrowRight aria-hidden className="size-3.5" />
+          跳到最新
+          <HugeiconsIcon icon={ArrowRight01FreeIcons} aria-hidden className="size-3.5" />
         </button>
       </div>
 
@@ -52,7 +53,7 @@ export function Timeline({
         onWheel={handleWheel}
         className="scrollbar-none relative overflow-x-auto pb-4"
         tabIndex={0}
-        aria-label="Scrollable timeline of moments"
+        aria-label="可横向滚动的瞬间时间线"
       >
         <div className="relative min-w-max">
           <div className="absolute inset-x-0 top-0.5 h-px bg-line" aria-hidden />

@@ -1,3 +1,5 @@
+import { ArrowLeft01FreeIcons, ImageAdd01FreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -9,6 +11,8 @@ import {
   uploadPhotos,
   type UploadItem,
 } from "@/services/upload-client";
+
+const labelClass = "text-[11px] tracking-[0.18em] text-neutral-450 uppercase";
 
 function localToday(): string {
   const now = new Date();
@@ -59,11 +63,11 @@ export function NewMomentPage() {
     setError(null);
 
     if (!title.trim() || !eventDate) {
-      setError("A title and an event date are required.");
+      setError("名称和发生日期都要填。");
       return;
     }
     if (items.length === 0) {
-      setError("Add at least one photo to publish this moment.");
+      setError("至少放一张照片，才能发布这个瞬间。");
       return;
     }
 
@@ -81,8 +85,8 @@ export function NewMomentPage() {
       if (uploaded === 0) {
         setError(
           failed > 0
-            ? "No photos finished uploading. Check the failed files and try again."
-            : "Add at least one photo to publish this moment.",
+            ? "没有照片上传成功。检查失败的文件后再试一次。"
+            : "至少放一张照片，才能发布这个瞬间。",
         );
         return;
       }
@@ -91,7 +95,7 @@ export function NewMomentPage() {
       navigate(`/albums/${albumId}/moments/${momentId}`, { replace: true });
     } catch (submitError) {
       setError(
-        submitError instanceof Error ? submitError.message : "Something went wrong.",
+        submitError instanceof Error ? submitError.message : "出了点问题，请再试一次。",
       );
     } finally {
       setWorking(false);
@@ -100,62 +104,71 @@ export function NewMomentPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link to={`/albums/${albumId}`} className="text-sm text-muted hover:text-ink">
-        ← Back to album
+      <Link
+        to={`/albums/${albumId}`}
+        className="inline-flex items-center gap-1.5 text-[13px] text-neutral-450 transition-colors hover:text-neutral-0"
+      >
+        <HugeiconsIcon icon={ArrowLeft01FreeIcons} aria-hidden className="size-4" />
+        返回相册
       </Link>
 
-      <h1 className="mt-6 text-4xl">A new moment.</h1>
-      <p className="mt-2 text-sm text-muted">
-        One event, one date. The moment joins the timeline as soon as its photos are
-        safely stored.
+      <h1 className="mt-6 text-4xl leading-[1.08]">新建一个瞬间。</h1>
+      <p className="mt-3 text-[13px] leading-relaxed text-neutral-450">
+        一件事，一个日期。照片存好之后，这个瞬间就会出现在时间线上。
       </p>
 
-      <form className="mt-10 space-y-8" onSubmit={handleSubmit}>
+      <form
+        className="mt-9 space-y-6 rounded-[26px] border border-line bg-neutral-0/[0.03] p-6 sm:p-7"
+        onSubmit={handleSubmit}
+      >
         <label className="block">
-          <span className="text-xs tracking-[0.14em] text-muted uppercase">Title</span>
+          <span className={labelClass}>名称</span>
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             required
             maxLength={120}
-            placeholder="A day by the sea"
-            className="mt-2 h-11 w-full border-b border-line bg-transparent text-lg outline-none placeholder:text-line focus:border-ink"
+            placeholder="海边的一天"
+            className="field-surface mt-2.5 h-14 w-full rounded-full px-5 text-[15px] text-neutral-0 outline-none placeholder:text-neutral-450"
           />
         </label>
 
         <label className="block">
-          <span className="text-xs tracking-[0.14em] text-muted uppercase">
-            Event date
-          </span>
+          <span className={labelClass}>发生日期</span>
           <input
             type="date"
             value={eventDate}
             onChange={(event) => setEventDate(event.target.value)}
             required
-            className="mt-2 h-11 w-full border-b border-line bg-transparent text-sm outline-none focus:border-ink"
+            className="field-surface mt-2.5 h-14 w-full rounded-full px-5 text-[15px] text-neutral-0 outline-none"
           />
         </label>
 
         <label className="block">
-          <span className="text-xs tracking-[0.14em] text-muted uppercase">
-            Description · optional
-          </span>
+          <span className={labelClass}>描述 · 选填</span>
           <textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             rows={3}
             maxLength={4000}
-            placeholder="We decided to visit the beach."
-            className="mt-2 w-full resize-none border-b border-line bg-transparent py-2 text-sm leading-relaxed outline-none placeholder:text-line focus:border-ink"
+            placeholder="临时起意，去了趟海边。"
+            className="field-surface mt-2.5 w-full resize-none rounded-[22px] px-5 py-3.5 text-sm leading-relaxed text-neutral-0 outline-none placeholder:text-neutral-450"
           />
         </label>
 
         <div>
-          <span className="text-xs tracking-[0.14em] text-muted uppercase">Photos</span>
-          <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 border border-dashed border-line bg-paper-raised px-6 py-10 text-center transition-colors hover:border-ink/40">
-            <span className="text-sm">Choose photos</span>
-            <span className="text-xs text-muted">
-              JPEG · PNG · WebP · AVIF · HEIC — up to 50 MB each
+          <span className={labelClass}>照片</span>
+          <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-bone-a300 bg-neutral-0/[0.02] px-6 py-10 text-center transition-colors hover:border-neutral-450 hover:bg-neutral-0/[0.04]">
+            <HugeiconsIcon
+              icon={ImageAdd01FreeIcons}
+              size={24}
+              strokeWidth={1.4}
+              aria-hidden
+              className="text-neutral-450"
+            />
+            <span className="text-sm text-neutral-0">选择照片</span>
+            <span className="text-[11px] leading-relaxed text-neutral-450">
+              JPEG · PNG · WebP · AVIF · HEIC，单张不超过 50 MB
             </span>
             <input
               type="file"
@@ -172,29 +185,29 @@ export function NewMomentPage() {
               {items.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center gap-4 border-b border-line pb-3"
+                  className="flex items-center gap-4 rounded-2xl border border-line bg-neutral-0/[0.03] p-2.5 pr-3"
                 >
                   <img
                     src={item.previewUrl}
                     alt=""
-                    className="size-14 shrink-0 object-cover"
+                    className="size-14 shrink-0 rounded-xl object-cover"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm">{item.file.name}</p>
-                    <p className="text-xs text-muted">
+                    <p className="text-[11px] text-neutral-450">
                       {formatBytes(item.file.size)} ·{" "}
                       {item.status === "uploaded"
-                        ? "uploaded"
+                        ? "已上传"
                         : item.status === "failed"
-                          ? (item.error ?? "failed")
+                          ? (item.error ?? "上传失败")
                           : item.status === "uploading"
                             ? `${item.progress}%`
-                            : "queued"}
+                            : "排队中"}
                     </p>
                     {item.status === "uploading" ? (
-                      <div className="mt-2 h-0.5 w-full bg-line">
+                      <div className="mt-2 h-0.5 w-full overflow-hidden rounded-full bg-neutral-0/10">
                         <div
-                          className="h-full bg-accent transition-[width]"
+                          className="h-full bg-neutral-0 transition-[width]"
                           style={{ width: `${item.progress}%` }}
                         />
                       </div>
@@ -209,9 +222,9 @@ export function NewMomentPage() {
                           current.filter((candidate) => candidate.id !== item.id),
                         );
                       }}
-                      className="text-xs text-muted hover:text-ink"
+                      className="text-[11px] text-neutral-450 transition-colors hover:text-neutral-0"
                     >
-                      Remove
+                      移除
                     </button>
                   ) : null}
                 </li>
@@ -221,17 +234,20 @@ export function NewMomentPage() {
         </div>
 
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-[13px] text-red-300">
             {error}
           </p>
         ) : null}
 
         <div className="flex items-center gap-4">
-          <Button type="submit" size="lg" disabled={working}>
-            {working ? "Saving…" : "Publish moment"}
+          <Button type="submit" variant="inverse" size="lg" disabled={working}>
+            {working ? "保存中…" : "发布瞬间"}
           </Button>
-          <Link to={`/albums/${albumId}`} className="text-sm text-muted hover:text-ink">
-            Cancel
+          <Link
+            to={`/albums/${albumId}`}
+            className="text-[13px] text-neutral-450 transition-colors hover:text-neutral-0"
+          >
+            取消
           </Link>
         </div>
       </form>

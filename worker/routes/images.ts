@@ -35,7 +35,7 @@ export const imageHandler: Handler<AppEnv> = async (c) => {
   );
 
   if (!valid) {
-    throw new ApiError(403, "FORBIDDEN", "This image link is invalid or has expired.");
+    throw new ApiError(403, "FORBIDDEN", "图片链接无效或已过期。");
   }
 
   const object = await c.env.ALBUM_ASSETS.get(objectKey);

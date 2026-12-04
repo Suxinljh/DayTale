@@ -19,7 +19,8 @@ export class ApiError extends Error {
   }
 }
 
-export const notFound = (message = "Not found.") => new ApiError(404, "NOT_FOUND", message);
+export const notFound = (message = "内容不存在。") =>
+  new ApiError(404, "NOT_FOUND", message);
 
 export function errorResponse(c: Context<AppEnv>, error: ApiError) {
   return c.json(

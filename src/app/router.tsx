@@ -6,14 +6,20 @@ import { AlbumPage } from "@/features/albums/AlbumPage";
 import { AlbumsPage } from "@/features/albums/AlbumsPage";
 import { NewAlbumPage } from "@/features/albums/NewAlbumPage";
 import { AuthPage } from "@/features/auth/AuthPage";
+import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { FeaturedPage } from "@/features/featured/FeaturedPage";
+import { LegalPage } from "@/features/legal/LegalPage";
 import { MomentPage } from "@/features/moments/MomentPage";
 import { NewMomentPage } from "@/features/moments/NewMomentPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 
 export const router = createBrowserRouter([
-  { path: "/login", element: <AuthPage mode="login" /> },
-  { path: "/register", element: <AuthPage mode="register" /> },
+  { path: "/login", element: <AuthPage /> },
+  // Sign PRD V1.1 merges sign-up into sign-in; the old path stays as an alias.
+  { path: "/register", element: <AuthPage /> },
+  { path: "/forgot-password", element: <ForgotPasswordPage /> },
+  { path: "/terms", element: <LegalPage kind="terms" /> },
+  { path: "/privacy", element: <LegalPage kind="privacy" /> },
   {
     path: "/",
     element: <AppShell />,

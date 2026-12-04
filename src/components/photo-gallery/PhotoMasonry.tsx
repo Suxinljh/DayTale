@@ -14,7 +14,7 @@ export function PhotoMasonry({ assets, onOpen }: PhotoMasonryProps) {
           key={asset.id}
           type="button"
           onClick={() => onOpen(index)}
-          className="block w-full break-inside-avoid overflow-hidden bg-line/40 text-left"
+          className="block w-full break-inside-avoid overflow-hidden rounded-xl bg-neutral-0/[0.06] text-left"
           aria-label={`Open ${asset.filename}`}
         >
           <img

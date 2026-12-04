@@ -1,18 +1,30 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
-import { albums, assets, moments, storageDeletionJobs, userPreferences } from "@db/schema";
+import {
+  albums,
+  assets,
+  moments,
+  storageDeletionJobs,
+  userPreferences,
+} from "@db/schema";
 import type { AlbumSummary } from "@shared/types";
 import { runBatch } from "@worker/lib/db-batch";
 
 import { numberFromEnv } from "@worker/lib/validate";
-import { assertAlbumCoverValid, getOwnedAlbum } from "@worker/services/permission.service";
+import {
+  assertAlbumCoverValid,
+  getOwnedAlbum,
+} from "@worker/services/permission.service";
 import { buildImageUrl } from "@worker/storage/image-url";
 import type { Env } from "@worker/types";
 
 type CoverAsset = { id: string; thumbnailKey: string | null; originalKey: string };
 
-async function signedCoverUrl(env: Env, asset: CoverAsset | undefined): Promise<string | null> {
+async function signedCoverUrl(
+  env: Env,
+  asset: CoverAsset | undefined,
+): Promise<string | null> {
   if (!asset) return null;
   const key = asset.thumbnailKey ?? asset.originalKey;
   const ttl = numberFromEnv(env.ACCESS_URL_TTL_SECONDS, 300);
@@ -45,7 +57,85 @@ async function loadCoverMap(
   return map;
 }
 
-async function countMoments(db: Database, albumIds: string[]): Promise<Map<string, number>> {
+/**
+ * Up to three signed photos per album for the stacked cover: the first photo of
+ * the album's earliest moments, walking forward until three are found.
+ */
+const COVER_STACK_SIZE = 3;
+
+async function loadAlbumCoverStacks(
+  env: Env,
+  db: Database,
+  albumIds: string[],
+): Promise<Map<string, string[]>> {
+  const stacks = new Map<string, string[]>();
+  if (albumIds.length === 0) return stacks;
+
+  const momentRows = await db
+    .select({ id: moments.id, albumId: moments.albumId })
+    .from(moments)
+    .where(
+      and(
+        inArray(moments.albumId, albumIds),
+        eq(moments.status, "active"),
+        isNull(moments.deletedAt),
+      ),
+    )
+    .orderBy(moments.albumId, moments.eventDate, moments.sortOrder, moments.createdAt);
+
+  const momentsByAlbum = new Map<string, string[]>();
+  for (const row of momentRows) {
+    const list = momentsByAlbum.get(row.albumId) ?? [];
+    list.push(row.id);
+    momentsByAlbum.set(row.albumId, list);
+  }
+
+  const momentIds = momentRows.map((row) => row.id);
+  if (momentIds.length === 0) return stacks;
+
+  const assetRows = await db
+    .select({
+      id: assets.id,
+      momentId: assets.momentId,
+      thumbnailKey: assets.thumbnailKey,
+      originalKey: assets.originalKey,
+    })
+    .from(assets)
+    .where(
+      and(
+        inArray(assets.momentId, momentIds),
+        eq(assets.status, "ready"),
+        isNull(assets.deletedAt),
+      ),
+    )
+    .orderBy(assets.momentId, assets.sortOrder, assets.createdAt);
+
+  // Only the leading photo of each moment feeds an album cover.
+  const firstAssetOf = new Map<string, CoverAsset>();
+  for (const row of assetRows) {
+    if (!firstAssetOf.has(row.momentId)) firstAssetOf.set(row.momentId, row);
+  }
+
+  await Promise.all(
+    [...momentsByAlbum.entries()].map(async ([albumId, ids]) => {
+      const photos: string[] = [];
+      for (const momentId of ids) {
+        if (photos.length === COVER_STACK_SIZE) break;
+        const asset = firstAssetOf.get(momentId);
+        const url = asset ? await signedCoverUrl(env, asset) : null;
+        if (url) photos.push(url);
+      }
+      stacks.set(albumId, photos);
+    }),
+  );
+
+  return stacks;
+}
+
+async function countMoments(
+  db: Database,
+  albumIds: string[],
+): Promise<Map<string, number>> {
   if (albumIds.length === 0) return new Map();
 
   const rows = await db
@@ -63,7 +153,10 @@ async function countMoments(db: Database, albumIds: string[]): Promise<Map<strin
   return new Map(rows.map((row) => [row.albumId, Number(row.count)]));
 }
 
-async function countPhotos(db: Database, albumIds: string[]): Promise<Map<string, number>> {
+async function countPhotos(
+  db: Database,
+  albumIds: string[],
+): Promise<Map<string, number>> {
   if (albumIds.length === 0) return new Map();
 
   const rows = await db
@@ -98,7 +191,7 @@ export async function listAlbums(
   if (rows.length === 0) return [];
 
   const albumIds = rows.map((row) => row.id);
-  const [momentCounts, photoCounts, covers, preferences] = await Promise.all([
+  const [momentCounts, photoCounts, covers, coverStacks, preferences] = await Promise.all([
     countMoments(db, albumIds),
     countPhotos(db, albumIds),
     loadCoverMap(
@@ -106,11 +199,8 @@ export async function listAlbums(
       db,
       rows.map((row) => row.coverAssetId),
     ),
-    db
-      .select()
-      .from(userPreferences)
-      .where(eq(userPreferences.userId, userId))
-      .get(),
+    loadAlbumCoverStacks(env, db, albumIds),
+    db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
   ]);
 
   const featuredId =
@@ -124,6 +214,7 @@ export async function listAlbums(
     description: row.description,
     coverAssetId: row.coverAssetId,
     coverUrl: row.coverAssetId ? (covers.get(row.coverAssetId) ?? null) : null,
+    coverImages: coverStacks.get(row.id) ?? [],
     momentCount: momentCounts.get(row.id) ?? 0,
     photoCount: photoCounts.get(row.id) ?? 0,
     createdAt: row.createdAt,
@@ -140,15 +231,12 @@ export async function getAlbum(
 ): Promise<AlbumSummary> {
   const album = await getOwnedAlbum(db, userId, albumId);
 
-  const [momentCounts, photoCounts, covers, preferences] = await Promise.all([
+  const [momentCounts, photoCounts, covers, coverStacks, preferences] = await Promise.all([
     countMoments(db, [albumId]),
     countPhotos(db, [albumId]),
     loadCoverMap(env, db, [album.coverAssetId]),
-    db
-      .select()
-      .from(userPreferences)
-      .where(eq(userPreferences.userId, userId))
-      .get(),
+    loadAlbumCoverStacks(env, db, [albumId]),
+    db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
   ]);
 
   const featuredId = preferences?.featuredAlbumId;
@@ -164,6 +252,7 @@ export async function getAlbum(
     description: album.description,
     coverAssetId: album.coverAssetId,
     coverUrl: album.coverAssetId ? (covers.get(album.coverAssetId) ?? null) : null,
+    coverImages: coverStacks.get(albumId) ?? [],
     momentCount: momentCounts.get(albumId) ?? 0,
     photoCount: photoCounts.get(albumId) ?? 0,
     createdAt: album.createdAt,
@@ -275,7 +364,12 @@ export async function deleteAlbum(
     db
       .update(userPreferences)
       .set({ featuredAlbumId: null, updatedAt: now })
-      .where(and(eq(userPreferences.userId, userId), eq(userPreferences.featuredAlbumId, albumId))),
+      .where(
+        and(
+          eq(userPreferences.userId, userId),
+          eq(userPreferences.featuredAlbumId, albumId),
+        ),
+      ),
   ];
 
   if (momentIds.length > 0) {
@@ -292,7 +386,12 @@ export async function deleteAlbum(
       db
         .update(assets)
         .set({ deletedAt: now, status: "deleting", updatedAt: now })
-        .where(inArray(assets.id, albumAssets.map((asset) => asset.id))),
+        .where(
+          inArray(
+            assets.id,
+            albumAssets.map((asset) => asset.id),
+          ),
+        ),
     );
 
     for (const asset of albumAssets) {
@@ -319,6 +418,11 @@ export async function deleteAlbum(
 
   await runBatch(db, statements);
   console.log(
-    JSON.stringify({ event: "album.deleted", albumId, userId, assets: albumAssets.length }),
+    JSON.stringify({
+      event: "album.deleted",
+      albumId,
+      userId,
+      assets: albumAssets.length,
+    }),
   );
 }

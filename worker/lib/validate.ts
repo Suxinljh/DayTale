@@ -8,7 +8,7 @@ export function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infe
     throw new ApiError(
       400,
       "VALIDATION_ERROR",
-      "Please check the submitted fields.",
+      "请检查填写的内容。",
       result.error.issues,
     );
   }

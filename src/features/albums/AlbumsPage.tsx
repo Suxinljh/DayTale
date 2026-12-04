@@ -1,16 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Add01FreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "react-router";
 
 import { AlbumCard } from "@/components/album/AlbumCard";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
-import { pluralize } from "@/lib/format";
+import { countLabel } from "@/lib/format";
 import { api } from "@/services/api-client";
 
 export function AlbumsPage() {
-  const { data: albums, isPending, error, refetch } = useQuery({
+  const {
+    data: albums,
+    isPending,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["albums"],
     queryFn: api.albums.list,
   });
@@ -20,7 +26,7 @@ export function AlbumsPage() {
   if (error) {
     return (
       <ErrorState
-        title="We couldn't load your albums."
+        title="相册没能加载出来。"
         message={error.message}
         onRetry={() => void refetch()}
       />
@@ -36,45 +42,47 @@ export function AlbumsPage() {
       <header className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <p className="text-xs tracking-[0.2em] text-muted uppercase">Albums</p>
-            <h1 className="mt-2 text-4xl sm:text-5xl">My Albums</h1>
+            <p className="text-[10px] tracking-[0.3em] text-neutral-450 uppercase">
+              相册
+            </p>
+            <h1 className="mt-3 text-4xl leading-[1.06] sm:text-5xl">我的相册</h1>
           </div>
 
           <Link
             to="/albums/new"
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-neutral-0 px-5 text-[13px] font-medium text-neutral-1000 transition-colors hover:bg-neutral-200"
           >
-            <Plus aria-hidden className="size-4" />
-            Create album
+            <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+            创建相册
           </Link>
         </div>
 
-        <dl className="flex flex-wrap gap-x-10 gap-y-3 border-t border-line pt-5 text-sm">
+        <dl className="flex flex-wrap gap-x-10 gap-y-3 border-t border-line pt-5 text-[13px]">
           <div className="flex items-baseline gap-2">
-            <dt className="text-muted">Albums</dt>
-            <dd>{list.length}</dd>
+            <dt className="text-neutral-450">相册</dt>
+            <dd className="tabular-nums">{list.length}</dd>
           </div>
           <div className="flex items-baseline gap-2">
-            <dt className="text-muted">Moments</dt>
-            <dd>{moments}</dd>
+            <dt className="text-neutral-450">瞬间</dt>
+            <dd className="tabular-nums">{moments}</dd>
           </div>
           <div className="flex items-baseline gap-2">
-            <dt className="text-muted">Photos</dt>
-            <dd>{photos}</dd>
+            <dt className="text-neutral-450">照片</dt>
+            <dd className="tabular-nums">{photos}</dd>
           </div>
         </dl>
       </header>
 
       {list.length === 0 ? (
         <EmptyState
-          eyebrow="Nothing here yet"
-          title="A shelf for your years."
-          description="Every album is its own timeline. Create one for a year, a trip, or a chapter of your life — you can always rename it later."
+          eyebrow="这里还空着"
+          title="给你的岁月留一个书架。"
+          description="每本相册都是一条独立的时间线。为某一年、某次旅行或人生的某个章节建一本——名字随时可以改。"
         />
       ) : (
         <>
-          <p className="text-xs text-muted">
-            {pluralize(list.length, "album")} · sorted by last update
+          <p className="text-[11px] text-neutral-450">
+            {countLabel(list.length, "本相册")} · 按最近更新排序
           </p>
           <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((album) => (

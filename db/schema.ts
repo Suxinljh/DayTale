@@ -21,7 +21,9 @@ export const albums = sqliteTable(
     updatedAt: integer("updated_at").notNull(),
     deletedAt: integer("deleted_at"),
   },
-  (table) => [index("idx_albums_user_updated").on(table.userId, table.deletedAt, table.updatedAt)],
+  (table) => [
+    index("idx_albums_user_updated").on(table.userId, table.deletedAt, table.updatedAt),
+  ],
 );
 
 export const moments = sqliteTable(
@@ -123,6 +125,19 @@ export const storageDeletionJobs = sqliteTable(
     index("idx_storage_jobs_asset").on(table.assetId),
   ],
 );
+
+/**
+ * Per-mailbox OTP send counters (Sign PRD §7.2).
+ *
+ * Deliberately NOT Better Auth's `rate_limit` table: that limiter purges rows
+ * older than its longest configured window (60s), which would erase the 15-minute
+ * and 24-hour counters between two sends.
+ */
+export const otpSendQuota = sqliteTable("otp_send_quota", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  windowStart: integer("window_start").notNull(),
+});
 
 export type AlbumRow = typeof albums.$inferSelect;
 export type MomentRow = typeof moments.$inferSelect;

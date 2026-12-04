@@ -23,9 +23,13 @@
     "db:migrate:local": "wrangler d1 migrations apply daytale-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply daytale-db --remote",
     "db:studio": "drizzle-kit studio",
-    "auth:generate": "npx @better-auth/cli@latest generate --config worker/auth/auth.ts --output db/auth-schema.ts"
+    "auth:generate": "npx --yes @better-auth/cli@1.4.21 generate --config auth.cli.ts --output db/auth-schema.ts --yes"
   },
   "dependencies": {
+    "@heroui/react": "^3.2.8",
+    "@heroui/styles": "^3.2.8",
+    "@hugeicons/core-free-icons": "^4.4.0",
+    "@hugeicons/react": "^1.1.10",
     "@tanstack/react-query": "^5.108.4",
     "aws4fetch": "^1.0.20",
     "better-auth": "^1.7.29",
@@ -33,7 +37,6 @@
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
-    "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",

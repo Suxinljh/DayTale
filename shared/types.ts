@@ -4,6 +4,8 @@ export interface AlbumSummary {
   description: string | null;
   coverAssetId: string | null;
   coverUrl: string | null;
+  /** Signed photos for the stacked cover: the first photo of each earliest moment. */
+  coverImages: string[];
   momentCount: number;
   photoCount: number;
   createdAt: number;
@@ -25,6 +27,11 @@ export interface MomentSummary {
   eventDate: string;
   coverAssetId: string | null;
   coverUrl: string | null;
+  /** Signed photos for the stacked cover: the first three of this moment. */
+  coverImages: string[];
+  /** Natural pixel size of the cover asset, so the strip can reserve its ratio. */
+  coverWidth: number | null;
+  coverHeight: number | null;
   photoCount: number;
   status: "draft" | "active" | "deleting";
   createdAt: number;

@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
-import { Cover } from "@/components/ui/cover";
-import { formatEventDate, pluralize } from "@/lib/format";
+import { CoverStack } from "@/components/ui/cover-stack";
+import { formatEventDate, countLabel } from "@/lib/format";
 import type { MomentSummary } from "@shared/types";
 
 export function MomentCard({
@@ -14,26 +14,31 @@ export function MomentCard({
   return (
     <Link
       to={`/albums/${albumId}/moments/${moment.id}`}
+      draggable={false}
+      onDragStart={(event) => event.preventDefault()}
       className="group block w-[15rem] shrink-0 snap-start sm:w-[17rem]"
     >
-      <Cover
-        src={moment.coverUrl}
-        alt={moment.coverUrl ? `${moment.title} cover` : ""}
-        seed={moment.id}
-        ratioClassName="aspect-[4/5]"
+      <CoverStack
+        images={moment.coverImages}
+        alt={`${moment.title} 封面`}
+        ratioClassName="aspect-square"
+        className="rounded-2xl"
+        lockGestures
       />
-      <p className="mt-4 text-[11px] tracking-[0.16em] text-muted uppercase">
+      <p className="mt-4 text-[10px] tracking-[0.24em] text-neutral-450 uppercase">
         {formatEventDate(moment.eventDate)}
       </p>
-      <h3 className="mt-1.5 text-xl leading-snug decoration-line underline-offset-4 group-hover:underline">
+      <h3 className="mt-1.5 text-[19px] leading-snug decoration-line underline-offset-4 group-hover:underline">
         {moment.title}
       </h3>
       {moment.description ? (
-        <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">
+        <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-neutral-450">
           {moment.description}
         </p>
       ) : null}
-      <p className="mt-2 text-xs text-muted">{pluralize(moment.photoCount, "photo")}</p>
+      <p className="mt-2 text-[11px] text-neutral-450">
+        {countLabel(moment.photoCount, "张照片")}
+      </p>
     </Link>
   );
 }

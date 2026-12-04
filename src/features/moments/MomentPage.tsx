@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ArrowLeft01FreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Link, useParams } from "react-router";
 
 import { PhotoMasonry } from "@/components/photo-gallery/PhotoMasonry";
@@ -7,7 +9,7 @@ import { PhotoViewer } from "@/components/photo-viewer/PhotoViewer";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
-import { formatEventDate, pluralize } from "@/lib/format";
+import { formatEventDate, countLabel } from "@/lib/format";
 import { api } from "@/services/api-client";
 import type { AssetView } from "@shared/types";
 
@@ -44,8 +46,8 @@ export function MomentPage() {
   if (momentQuery.error || !momentQuery.data) {
     return (
       <ErrorState
-        title="Moment not found."
-        message="It may have been deleted, or it belongs to another account."
+        title="找不到这个瞬间。"
+        message="它可能已被删除，或属于另一个账号。"
         onRetry={() => void momentQuery.refetch()}
       />
     );
@@ -56,29 +58,33 @@ export function MomentPage() {
 
   return (
     <div className="space-y-10">
-      <Link to={`/albums/${albumId}`} className="text-sm text-muted hover:text-ink">
-        ← {moment.albumTitle}
+      <Link
+        to={`/albums/${albumId}`}
+        className="inline-flex items-center gap-1.5 text-[13px] text-neutral-450 transition-colors hover:text-neutral-0"
+      >
+        <HugeiconsIcon icon={ArrowLeft01FreeIcons} aria-hidden className="size-4" />
+        {moment.albumTitle}
       </Link>
 
       <header className="max-w-3xl space-y-4 border-b border-line pb-8">
-        <p className="text-xs tracking-[0.2em] text-muted uppercase">
+        <p className="text-[10px] tracking-[0.3em] text-neutral-450 uppercase">
           {formatEventDate(moment.eventDate)}
         </p>
-        <h1 className="text-4xl sm:text-5xl">{moment.title}</h1>
+        <h1 className="text-4xl leading-[1.06] sm:text-5xl">{moment.title}</h1>
         {moment.description ? (
-          <p className="text-sm leading-relaxed text-muted">{moment.description}</p>
+          <p className="text-sm leading-relaxed text-neutral-450">{moment.description}</p>
         ) : null}
-        <p className="text-xs text-muted">
-          {pluralize(assets.length, "photo")}
-          {moment.status === "draft" ? " · draft — publish it to add it to the timeline" : ""}
+        <p className="text-[11px] text-neutral-450">
+          {countLabel(assets.length, "张照片")}
+          {moment.status === "draft" ? " · 草稿 — 发布后才会出现在时间线上" : ""}
         </p>
       </header>
 
       {assets.length === 0 ? (
         <EmptyState
-          eyebrow="Nothing developed yet"
-          title="No photos in this moment."
-          description="This moment has no published photos yet. Add photos from the album timeline to bring it to life."
+          eyebrow="还没冲洗出来"
+          title="这个瞬间还没有照片。"
+          description="这个瞬间还没有已发布的照片。从相册时间线添加照片，让它丰满起来。"
         />
       ) : (
         <PhotoMasonry assets={assets} onOpen={setViewerIndex} />

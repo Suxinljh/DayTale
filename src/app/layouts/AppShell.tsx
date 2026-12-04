@@ -1,22 +1,39 @@
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
-import { useState } from "react";
-import { BookOpen, LogOut, Settings, Sparkles } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import { BookOpen01FreeIcons, SparklesFreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
+import { LogoMark } from "@/components/brand/LogoMark";
+import { LiquidGlassFilter } from "@/components/ui/liquid-glass-filter";
 import { PageSkeleton } from "@/components/ui/skeleton";
 
-const NAV_ITEMS = [
-  { to: "/", label: "Featured", icon: Sparkles, end: true },
-  { to: "/albums", label: "Albums", icon: BookOpen, end: false },
-  { to: "/settings", label: "Settings", icon: Settings, end: false },
+import { UserMenu } from "./UserMenu";
+
+const NAV_ITEMS: { to: string; label: string; icon: IconSvgElement; end: boolean }[] = [
+  { to: "/", label: "精选", icon: SparklesFreeIcons, end: true },
+  { to: "/albums", label: "相册", icon: BookOpen01FreeIcons, end: false },
 ];
 
 function Brand() {
   return (
-    <NavLink to="/" className="font-display text-2xl tracking-tight">
-      DayTale
+    <NavLink to="/" className="flex shrink-0 items-center gap-2.5 pr-1 pl-0.5">
+      <LogoMark className="h-6 w-auto shrink-0" />
+      <span className="hidden font-semibold text-lg leading-none tracking-tight sm:block">
+        DayTale
+      </span>
     </NavLink>
+  );
+}
+
+/** Fixed grayscale field behind every signed-in screen. */
+function ShellBackdrop() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
+      <div className="app-canvas absolute inset-0" />
+      <div className="grain absolute inset-0" />
+    </div>
   );
 }
 
@@ -46,70 +63,66 @@ export function AppShell() {
   const initial = session.user.name?.trim()?.[0]?.toUpperCase() ?? "D";
 
   return (
-    <div className="min-h-dvh md:flex">
-      <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-line px-6 py-8 md:flex">
-        <div>
-          <Brand />
-          <p className="mt-1 text-xs text-muted">Every day has a story.</p>
+    <div className="relative min-h-dvh">
+      <ShellBackdrop />
+      <LiquidGlassFilter />
 
-          <nav className="mt-10 flex flex-col gap-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-                    isActive ? "bg-ink text-paper" : "text-muted hover:bg-line/40 hover:text-ink",
-                  )
-                }
-              >
-                <Icon aria-hidden className="size-4" strokeWidth={1.6} />
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-3 border-t border-line pt-5">
-          <span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-sm text-accent">
-            {initial}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm">{session.user.name}</p>
-            <p className="truncate text-xs text-muted">{session.user.email}</p>
-          </div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            disabled={signingOut}
-            aria-label="Sign out"
-            className="text-muted transition-colors hover:text-ink disabled:opacity-40"
+      {/* Top-down layout: two floating pills instead of one bar, brand + sections
+          on the left, settings and the account on the right, content below.
+          No blur band behind the header on purpose: the glass pills need crisp
+          content directly underneath, or their backdrop-filter (and the SVG
+          refraction) has nothing left to refract and reads as flat grey. */}
+      <header className="sticky top-0 z-40 px-3 pt-3 pb-3">
+        <div className="relative mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
+          <div
+            className="liquid-glass h-12 min-w-0 pr-2 pl-4"
+            style={{ "--lg-radius": "999px", gap: "10px" } as CSSProperties}
           >
-            <LogOut aria-hidden className="size-4" strokeWidth={1.6} />
-          </button>
-        </div>
-      </aside>
+            <Brand />
 
-      <header className="flex items-center justify-between border-b border-line px-5 py-4 md:hidden">
-        <Brand />
-        <nav className="flex items-center gap-4 text-xs text-muted">
-          {NAV_ITEMS.map(({ to, label, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) => (isActive ? "text-ink" : "hover:text-ink")}
-            >
-              {label}
-            </NavLink>
-          ))}
-        </nav>
+            <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-line" />
+
+            <nav className="flex items-center gap-0.5" aria-label="主导航">
+              {NAV_ITEMS.map(({ to, label, icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex h-8 items-center gap-2 rounded-full px-3 text-[13px] transition-colors",
+                      isActive
+                        ? "bg-neutral-700 text-neutral-0"
+                        : "text-neutral-450 hover:bg-neutral-800 hover:text-neutral-0",
+                    )
+                  }
+                >
+                  <HugeiconsIcon
+                    icon={icon}
+                    aria-hidden
+                    className="size-4 max-sm:hidden"
+                    strokeWidth={1.6}
+                  />
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+
+          <div className="shrink-0">
+            <UserMenu
+              name={session.user.name}
+              email={session.user.email}
+              initial={initial}
+              signingOut={signingOut}
+              onSignOut={() => void handleSignOut()}
+            />
+          </div>
+        </div>
       </header>
 
-      <main className="min-w-0 flex-1">
-        <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 md:px-10 md:py-14">
+      <main className="min-w-0">
+        <div className="mx-auto w-full max-w-6xl px-5 pt-4 pb-14 sm:px-8 md:px-10 md:pt-7 md:pb-16">
           <Outlet />
         </div>
       </main>

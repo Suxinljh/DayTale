@@ -8,10 +8,12 @@ export async function getOwnedAlbum(db: Database, userId: string, albumId: strin
   const album = await db
     .select()
     .from(albums)
-    .where(and(eq(albums.id, albumId), eq(albums.userId, userId), isNull(albums.deletedAt)))
+    .where(
+      and(eq(albums.id, albumId), eq(albums.userId, userId), isNull(albums.deletedAt)),
+    )
     .get();
 
-  if (!album) throw notFound("Album not found.");
+  if (!album) throw notFound("相册不存在。");
   return album;
 }
 
@@ -30,7 +32,7 @@ export async function getOwnedMoment(db: Database, userId: string, momentId: str
     )
     .get();
 
-  if (!row) throw notFound("Moment not found.");
+  if (!row) throw notFound("瞬间不存在。");
   return row;
 }
 
@@ -51,7 +53,7 @@ export async function getOwnedAsset(db: Database, userId: string, assetId: strin
     )
     .get();
 
-  if (!row) throw notFound("Photo not found.");
+  if (!row) throw notFound("照片不存在。");
   return row;
 }
 
@@ -76,7 +78,7 @@ export async function assertAlbumCoverValid(
     )
     .get();
 
-  if (!row) throw notFound("Cover photo not found in this album.");
+  if (!row) throw notFound("这张封面照片不在该相册中。");
 }
 
 /** A moment cover must be a ready asset of that same moment. */
@@ -98,5 +100,5 @@ export async function assertMomentCoverValid(
     )
     .get();
 
-  if (!row) throw notFound("Cover photo not found in this moment.");
+  if (!row) throw notFound("这张封面照片不在该瞬间中。");
 }

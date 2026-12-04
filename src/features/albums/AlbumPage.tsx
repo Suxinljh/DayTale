@@ -1,13 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Star } from "lucide-react";
+import {
+  Add01FreeIcons,
+  ArrowLeft01FreeIcons,
+  StarFreeIcons,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Link, useParams } from "react-router";
 
 import { Timeline } from "@/components/timeline/Timeline";
-import { Cover } from "@/components/ui/cover";
+import { CoverStack } from "@/components/ui/cover-stack";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
-import { formatRelativeTime, pluralize } from "@/lib/format";
+import { formatRelativeTime, countLabel } from "@/lib/format";
 import { api } from "@/services/api-client";
 
 export function AlbumPage() {
@@ -39,8 +44,8 @@ export function AlbumPage() {
   if (albumQuery.error || !albumQuery.data) {
     return (
       <ErrorState
-        title="Album not found."
-        message="It may have been deleted, or it belongs to another account."
+        title="找不到这本相册。"
+        message="它可能已被删除，或属于另一个账号。"
         onRetry={() => void albumQuery.refetch()}
       />
     );
@@ -51,35 +56,39 @@ export function AlbumPage() {
 
   return (
     <div className="space-y-12">
-      <Link to="/albums" className="text-sm text-muted hover:text-ink">
-        ← All albums
+      <Link
+        to="/albums"
+        className="inline-flex items-center gap-1.5 text-[13px] text-neutral-450 transition-colors hover:text-neutral-0"
+      >
+        <HugeiconsIcon icon={ArrowLeft01FreeIcons} aria-hidden className="size-4" />
+        全部相册
       </Link>
 
       <header className="grid gap-8 sm:grid-cols-[minmax(0,1fr)_18rem] sm:items-end">
         <div>
-          <p className="text-xs tracking-[0.2em] text-muted uppercase">
-            Album · created {formatRelativeTime(album.createdAt)}
+          <p className="text-[10px] tracking-[0.3em] text-neutral-450 uppercase">
+            相册 · 创建于 {formatRelativeTime(album.createdAt)}
           </p>
-          <h1 className="mt-3 text-4xl sm:text-5xl">{album.title}</h1>
+          <h1 className="mt-3 text-4xl leading-[1.06] sm:text-5xl">{album.title}</h1>
           {album.description ? (
-            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted">
+            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-neutral-450">
               {album.description}
             </p>
           ) : null}
 
-          <p className="mt-5 text-xs text-muted">
-            {pluralize(album.momentCount, "moment")} ·{" "}
-            {pluralize(album.photoCount, "photo")} · updated{" "}
+          <p className="mt-5 text-[11px] text-neutral-450">
+            {countLabel(album.momentCount, "个瞬间")} ·{" "}
+            {countLabel(album.photoCount, "张照片")} · 更新于{" "}
             {formatRelativeTime(album.updatedAt)}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               to={`/albums/${album.id}/moments/new`}
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-neutral-0 px-5 text-[13px] font-medium text-neutral-1000 transition-colors hover:bg-neutral-200"
             >
-              <Plus aria-hidden className="size-4" />
-              Create moment
+              <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+              创建瞬间
             </Link>
 
             {!album.featured ? (
@@ -87,40 +96,40 @@ export function AlbumPage() {
                 type="button"
                 onClick={() => featureMutation.mutate()}
                 disabled={featureMutation.isPending}
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-5 text-sm text-muted transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-50"
+                className="border border-bone-a200 bg-neutral-800 transition-colors hover:border-neutral-450 hover:bg-neutral-700 inline-flex h-10 items-center gap-2 rounded-full px-5 text-[13px] text-neutral-200 disabled:opacity-50"
               >
-                <Star aria-hidden className="size-4" />
-                Set as featured
+                <HugeiconsIcon icon={StarFreeIcons} aria-hidden className="size-4" />
+                设为精选
               </button>
             ) : (
-              <span className="inline-flex items-center gap-2 text-xs tracking-[0.12em] text-accent uppercase">
-                <Star aria-hidden className="size-3.5" />
-                Featured album
+              <span className="inline-flex items-center gap-2 text-[10px] tracking-[0.18em] text-neutral-200 uppercase">
+                <HugeiconsIcon icon={StarFreeIcons} aria-hidden className="size-3.5" />
+                精选相册
               </span>
             )}
           </div>
         </div>
 
-        <Cover
-          src={album.coverUrl}
-          alt={album.coverUrl ? `${album.title} cover` : ""}
-          seed={album.id}
-          ratioClassName="aspect-[4/3]"
+        <CoverStack
+          images={album.coverImages}
+          alt={`${album.title} 封面`}
+          ratioClassName="aspect-square"
+          className="rounded-2xl"
         />
       </header>
 
       {moments.length === 0 ? (
         <EmptyState
-          eyebrow="No moments yet"
-          title="Your story starts here."
-          description="A moment is one event — a day at the sea, a birthday, a walk with no particular plan. Add photos and a date, and it takes its place on the timeline."
+          eyebrow="还没有瞬间"
+          title="你的故事从这里开始。"
+          description="一个瞬间就是一件事——海边的一天、一次生日、一场没有目的的散步。放上照片、选个日期，它就会落到时间线上。"
           action={
             <Link
               to={`/albums/${album.id}/moments/new`}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-neutral-0 px-6 text-[13px] font-medium text-neutral-1000 transition-colors hover:bg-neutral-200"
             >
-              <Plus aria-hidden className="size-4" />
-              Create your first moment
+              <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+              创建第一个瞬间
             </Link>
           }
         />

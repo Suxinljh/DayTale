@@ -7,18 +7,10 @@
           "https://daytale.luckysuxin.top",
           "https://cdn.luckysuxin.top"
         ],
-        "methods": [
-          "GET",
-          "PUT",
-          "HEAD"
-        ],
-        "headers": [
-          "Content-Type"
-        ]
+        "methods": ["GET", "PUT", "HEAD"],
+        "headers": ["Content-Type"]
       },
-      "exposeHeaders": [
-        "ETag"
-      ],
+      "exposeHeaders": ["ETag"],
       "maxAgeSeconds": 3600
     }
   ]
