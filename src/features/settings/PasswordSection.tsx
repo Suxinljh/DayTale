@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
-import { Checkbox } from "@heroui/react";
+import { Checkbox, Spinner } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 
@@ -193,9 +193,18 @@ export function PasswordSection() {
               <button
                 type="submit"
                 disabled={disabled}
-                className="border border-bone-a200 bg-neutral-800 transition-colors hover:border-neutral-450 hover:bg-neutral-700 h-10 rounded-full px-5 text-[13px] text-neutral-0 disabled:opacity-45"
+                className="border border-bone-a200 bg-neutral-800 transition-colors hover:border-neutral-450 hover:bg-neutral-700 inline-flex h-10 items-center gap-2 rounded-full px-5 text-[13px] text-neutral-0 disabled:opacity-45"
               >
-                {mutation.isPending ? "请稍候…" : passwordSet ? "确认修改" : "确认设置"}
+                {mutation.isPending ? (
+                  <>
+                    <Spinner size="sm" color="current" aria-hidden />
+                    请稍候…
+                  </>
+                ) : passwordSet ? (
+                  "确认修改"
+                ) : (
+                  "确认设置"
+                )}
               </button>
               <p className="text-[11px] text-neutral-450">至少 8 位。</p>
             </div>

@@ -2,16 +2,14 @@ import {
   AlertCircleFreeIcons,
   ArrowRight01FreeIcons,
   Key01FreeIcons,
-  Loading03FreeIcons,
   LockPasswordFreeIcons,
   Mail01FreeIcons,
-  Shield01FreeIcons,
   ViewFreeIcons,
   ViewOffFreeIcons,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Checkbox } from "@heroui/react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Checkbox, Spinner } from "@heroui/react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, Link, useLocation, useNavigate } from "react-router";
 
 import { AuthField } from "@/components/auth/AuthField";
@@ -19,6 +17,7 @@ import { AuthBrand, AuthLayout } from "@/components/auth/AuthLayout";
 import { OtpInput } from "@/components/auth/OtpInput";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { playRise } from "@/lib/motion";
 
 const RESEND_SECONDS = 60;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -62,6 +61,23 @@ export function AuthPage() {
   const [cooldown, setCooldown] = useState(0);
 
   const from = (location.state as { from?: string } | null)?.from ?? "/";
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const enteredRef = useRef(false);
+
+  /**
+   * Switching between password and code swaps most of the form; a short fade
+   * makes that read as one form changing rather than fields teleporting. A
+   * layout effect keeps the new fields from flashing before the fade starts,
+   * and the first run is skipped — the page has its own staggered entrance.
+   */
+  useLayoutEffect(() => {
+    if (!enteredRef.current) {
+      enteredRef.current = true;
+      return;
+    }
+    if (formRef.current) playRise(formRef.current, 140);
+  }, [credential, step]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -184,7 +200,7 @@ export function AuthPage() {
 
   const subtitle =
     credential === "password"
-      ? "使用你为这个邮箱设置过的密码。"
+      ? ""
       : step === "code"
         ? "我们已发送 6 位验证码到"
         : "只要一个邮箱就够了，不必设置密码。";
@@ -207,14 +223,17 @@ export function AuthPage() {
         <h1 className="auth-reveal auth-reveal-2 mt-9 text-[27px] leading-tight font-medium tracking-tight text-neutral-0">
           {heading}
         </h1>
-        <p className="auth-reveal auth-reveal-2 mt-2.5 text-[13px] leading-relaxed text-neutral-450">
-          {subtitle}
-        </p>
+        {subtitle ? (
+          <p className="auth-reveal auth-reveal-2 mt-2.5 text-[13px] leading-relaxed text-neutral-450">
+            {subtitle}
+          </p>
+        ) : null}
         {onCodeStep ? (
           <p className="mt-1.5 text-[13px] break-all text-neutral-200">{email.trim()}</p>
         ) : null}
 
         <form
+          ref={formRef}
           className="auth-reveal auth-reveal-3 mt-8 space-y-4"
           onSubmit={handleSubmit}
           noValidate
@@ -377,13 +396,7 @@ export function AuthPage() {
               disabled={busy}
             >
               {busy ? (
-                <HugeiconsIcon
-                  icon={Loading03FreeIcons}
-                  size={17}
-                  strokeWidth={1.8}
-                  aria-hidden
-                  className="animate-spin"
-                />
+                <Spinner size="sm" color="current" aria-hidden />
               ) : (
                 <HugeiconsIcon
                   icon={ArrowRight01FreeIcons}
@@ -420,30 +433,12 @@ export function AuthPage() {
                 className="w-full gap-2 px-5 text-[15px]"
                 disabled={busy}
               >
-                {busy ? (
-                  <HugeiconsIcon
-                    icon={Loading03FreeIcons}
-                    size={16}
-                    strokeWidth={1.8}
-                    aria-hidden
-                    className="animate-spin"
-                  />
-                ) : null}
+                {busy ? <Spinner size="sm" color="current" aria-hidden /> : null}
                 {submitLabel}
               </Button>
             </div>
           )}
         </form>
-
-        <div className="auth-reveal auth-reveal-4 mt-7 flex items-center gap-2 text-[11px] text-neutral-450">
-          <HugeiconsIcon
-            icon={Shield01FreeIcons}
-            size={13}
-            strokeWidth={1.7}
-            aria-hidden
-          />
-          邮箱只用于登录，不会发送营销邮件
-        </div>
       </div>
     </AuthLayout>
   );

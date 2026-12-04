@@ -1,9 +1,21 @@
-import { cn } from "@/lib/utils";
+import { Skeleton as HeroSkeleton } from "@heroui/react";
+import type { CSSProperties } from "react";
 
-export function Skeleton({ className }: { className?: string }) {
-  return (
-    <div className={cn("animate-pulse rounded-xl bg-neutral-0/[0.06]", className)} />
-  );
+/**
+ * HeroUI Skeleton, wrapped so every call site keeps passing only layout
+ * classes (`h-4 w-24`, `aspect-[16/7]`). Colour, radius and the breathing
+ * curve are set once in `styles/index.css`: the component's own classes are
+ * unlayered, so they beat Tailwind utilities and cannot be adjusted per call
+ * site — the radius travels through inline `--skeleton-radius` instead.
+ */
+export function Skeleton({
+  className,
+  style,
+}: {
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return <HeroSkeleton className={className} style={style} />;
 }
 
 export function PageSkeleton() {

@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,19 +11,32 @@ import { Link } from "react-router";
 import { Add01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
+import { FadeImage } from "@/components/ui/fade-image";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
 import type { MomentSummary } from "@shared/types";
 
-/** Distance from the centre, in px, at which a card is fully "parked". */
-const FALLOFF = 420;
-/** Scale and opacity of a fully parked card. */
-const MIN_SCALE = 0.82;
-const MIN_OPACITY = 0.55;
-/** Must match `gap-6` on the scroller — the gutters are shortened by one gap. */
-const GAP = 24;
+/**
+ * Exponential distance falloff, in px. A card one `REACH` away keeps ~37% of
+ * the full-size delta, so every frame further out is visibly smaller than the
+ * one before it instead of all parking at the same size after a single step.
+ */
+const REACH = 2500;
+/**
+ * Size and opacity of a card far from the centre. The strip is a filmstrip, so
+ * the frames either side should read as receding depth, not as equal peers.
+ */
+const MIN_SCALE = 0.58;
+const MIN_OPACITY = 0.42;
+/**
+ * Must match `gap-3` on the scroller — the gutters are shortened by one gap.
+ * Kept tight: the scale falloff already opens air between frames, so the
+ * layout gutter only has to cover the seams between equally sized cards.
+ */
+const GAP = 12;
 /** Shared card height; width comes from each cover's own ratio. */
-const HEIGHT_CLASS = "[--moment-h:clamp(240px,46vh,540px)]";
+const HEIGHT_CLASS = "[--moment-h:clamp(190px,33vh,400px)]";
 /**
  * Escape the shell's `max-w-6xl` column: the strip runs the full width of the
  * viewport so the frames either side of the focus stay visible.
@@ -97,7 +111,6 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     const scroller = scrollerRef.current;
     if (!scroller) return;
 
-    // Rects, not offsets: offsetLeft is relative to the offsetParent, not the scroller.
     const view = scroller.getBoundingClientRect();
     const middle = view.left + view.width / 2;
 
@@ -106,16 +119,25 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
 
     cardsRef.current.forEach((card, index) => {
       if (!card) return;
-      const rect = card.getBoundingClientRect();
-      const centre = rect.left + rect.width / 2;
+      // Untransformed centre: `scale`/`translate` never move layout, so the
+      // distance below stays stable while a card is being resized.
+      const centre = view.left + card.offsetLeft - scroller.scrollLeft + card.offsetWidth / 2;
       const offset = Math.abs(centre - middle);
-      const distance = Math.min(1, offset / FALLOFF);
-      const near = 1 - distance;
+      // Exponential, not clamped: the decay keeps going past the neighbours, so
+      // the third and fourth frames are still smaller than the second.
+      const near = Math.exp(-offset / REACH);
+      const scale = MIN_SCALE + (1 - MIN_SCALE) * near;
 
-      card.style.scale = (MIN_SCALE + (1 - MIN_SCALE) * near).toFixed(3);
+      card.style.scale = scale.toFixed(3);
+      // Expressed as a pull toward the focus instead of a transform-origin flip:
+      // shrinking around the centre would open half the shrink as air on both
+      // sides, so the gap beside the focus card would keep growing with every
+      // frame. Pulling by exactly that half keeps the inner gutters at GAP.
+      const pull = ((1 - scale) * card.offsetWidth) / 2;
+      card.style.translate = `${(centre < middle ? pull : -pull).toFixed(1)}px`;
       card.style.opacity = (MIN_OPACITY + (1 - MIN_OPACITY) * near).toFixed(3);
       // The centred card catches the light, as the "current" frame does.
-      card.style.borderColor = `rgb(255 255 255 / ${(0.12 + 0.46 * near).toFixed(3)})`;
+      card.style.borderColor = `rgb(255 255 255 / ${(0.1 + 0.48 * near).toFixed(3)})`;
 
       if (offset < closestDistance) {
         closestDistance = offset;
@@ -135,11 +157,10 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     const card = cardsRef.current[index];
     if (!scroller || !card) return;
 
-    const view = scroller.getBoundingClientRect();
-    const rect = card.getBoundingClientRect();
+    // Layout target, not the painted rect: a pulled card's painted centre is
+    // already offset, and scrolling to that would leave it short of centre.
     scroller.scrollTo({
-      left:
-        scroller.scrollLeft + rect.left + rect.width / 2 - (view.left + view.width / 2),
+      left: card.offsetLeft + card.offsetWidth / 2 - scroller.clientWidth / 2,
       behavior: "smooth",
     });
   }, []);
@@ -195,12 +216,13 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
       // Settle on whichever frame ended up nearest the centre.
       const view = scroller.getBoundingClientRect();
       const middle = view.left + view.width / 2;
+      const scrollLeft = scroller.scrollLeft;
       let nearest = 0;
       let best = Number.POSITIVE_INFINITY;
       cardsRef.current.forEach((card, index) => {
         if (!card) return;
-        const rect = card.getBoundingClientRect();
-        const offset = Math.abs(rect.left + rect.width / 2 - middle);
+        const centre = view.left + card.offsetLeft - scrollLeft + card.offsetWidth / 2;
+        const offset = Math.abs(centre - middle);
         if (offset < best) {
           best = offset;
           nearest = index;
@@ -243,9 +265,8 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     const count = moments?.length ?? 0;
     const start = cardsRef.current[Math.floor((count - 1) / 2)];
     if (start) {
-      const view = scroller.getBoundingClientRect();
-      const rect = start.getBoundingClientRect();
-      scroller.scrollLeft += rect.left + rect.width / 2 - (view.left + view.width / 2);
+      scroller.scrollLeft +=
+        start.offsetLeft + start.offsetWidth / 2 - scroller.clientWidth / 2;
     }
 
     layout();
@@ -270,7 +291,10 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
           BLEED_CLASS,
         )}
       >
-        <div className="h-[var(--moment-h)] aspect-[3/4] animate-pulse rounded-[24px] bg-neutral-0/[0.06]" />
+        <Skeleton
+          className="h-[var(--moment-h)] aspect-[3/4] rounded-[24px]"
+          style={{ "--skeleton-radius": "24px" } as CSSProperties}
+        />
       </div>
     );
   }
@@ -300,7 +324,7 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         className={cn(
-          "scrollbar-none flex snap-x snap-mandatory items-center gap-6 overflow-x-auto py-6",
+          "scrollbar-none flex snap-x snap-mandatory items-center gap-3 overflow-x-auto py-6",
           isDragging ? "cursor-grabbing select-none" : "cursor-grab",
         )}
         style={{
@@ -326,11 +350,11 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
             style={{
               // No cropping: width follows the cover's own aspect ratio.
               aspectRatio: `${moment.coverWidth ?? 4} / ${moment.coverHeight ?? 3}`,
-              willChange: "scale, opacity",
+              willChange: "scale, translate, opacity",
             }}
           >
             {moment.coverUrl ? (
-              <img
+              <FadeImage
                 src={moment.coverUrl}
                 alt={`${moment.title} 封面`}
                 loading="lazy"

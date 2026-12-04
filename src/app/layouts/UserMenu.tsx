@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation } from "react-router";
-import { Avatar } from "@heroui/react";
+import { Avatar, Spinner } from "@heroui/react";
 import { Logout01FreeIcons, Settings01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
@@ -19,23 +19,38 @@ interface UserMenuProps {
  * pill, with the account card dropping out of it. Signing out lives here because
  * the rail no longer carries the account block.
  */
+/** Closing keeps the card mounted for one short fade — see `motion-out`. */
+type Phase = "closed" | "open" | "closing";
+
 export function UserMenu({ name, email, initial, signingOut, onSignOut }: UserMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase>("closed");
   const rootRef = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
+  const open = phase === "open";
+
+  const closeMenu = useCallback(() => {
+    setPhase((current) => (current === "open" ? "closing" : current));
+  }, []);
+
+  // Route changes dismiss the card immediately: it belongs to the old page.
+  useEffect(() => {
+    closeMenu();
+  }, [pathname, closeMenu]);
 
   useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
+    if (phase !== "closing") return;
+    const timer = window.setTimeout(() => setPhase("closed"), 140);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
 
   useEffect(() => {
-    if (!open) return;
+    if (phase !== "open") return;
 
     const handlePointer = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) closeMenu();
     };
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") closeMenu();
     };
 
     document.addEventListener("pointerdown", handlePointer);
@@ -44,7 +59,7 @@ export function UserMenu({ name, email, initial, signingOut, onSignOut }: UserMe
       document.removeEventListener("pointerdown", handlePointer);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [open]);
+  }, [phase, closeMenu]);
 
   const onSettings = pathname === "/settings";
 
@@ -74,7 +89,7 @@ export function UserMenu({ name, email, initial, signingOut, onSignOut }: UserMe
 
         <button
           type="button"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => setPhase((current) => (current === "open" ? "closing" : "open"))}
           aria-expanded={open}
           aria-haspopup="menu"
           aria-label="账号"
@@ -88,10 +103,13 @@ export function UserMenu({ name, email, initial, signingOut, onSignOut }: UserMe
         </button>
       </div>
 
-      {open ? (
+      {phase !== "closed" ? (
         <div
           role="menu"
-          className="absolute top-[calc(100%+12px)] right-0 z-50 w-[300px] overflow-hidden rounded-[22px] border border-line bg-[#141414] shadow-[0_36px_90px_-30px_rgba(0,0,0,0.98)]"
+          className={cn(
+            "absolute top-[calc(100%+12px)] right-0 z-50 w-[300px] overflow-hidden rounded-[22px] border border-line bg-[#141414] shadow-[0_36px_90px_-30px_rgba(0,0,0,0.98)]",
+            phase === "open" ? "motion-pop" : "motion-out pointer-events-none",
+          )}
         >
           <div className="flex items-center gap-3.5 px-5 py-5">
             <Avatar className="size-14">
@@ -121,7 +139,14 @@ export function UserMenu({ name, email, initial, signingOut, onSignOut }: UserMe
                 strokeWidth={1.6}
                 aria-hidden
               />
-              {signingOut ? "正在退出…" : "退出登录"}
+              {signingOut ? (
+                <>
+                  <Spinner size="sm" color="current" aria-hidden />
+                  正在退出…
+                </>
+              ) : (
+                "退出登录"
+              )}
             </button>
           </div>
         </div>

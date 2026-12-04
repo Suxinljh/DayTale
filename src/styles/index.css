@@ -399,3 +399,173 @@
     transition: none;
   }
 }
+
+/* =========================================================================
+   Motion — one restrained vocabulary for the whole app.
+
+   Only three moments move: switching (content/layer replaced), loading
+   (data from nothing to something), and replacing (a state marker changes).
+   Buttons and icons never animate; `transition-colors` stays because it is
+   state visibility, not decoration.
+
+   Rules baked into every class below: opacity first, displacement <= 4px,
+   no springy easing, no staggered delays. Anything louder than this needs a
+   new entry in Animation-PRD.md rather than a one-off utility here.
+   ========================================================================= */
+:root {
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+  --motion-slow: 280ms;
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes motion-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The viewer photo settles a hair larger than it starts, so opening a frame
+   reads as it coming forward rather than the page being covered. */
+@keyframes motion-image {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@layer components {
+  /* Page / route entrance. 4px is the whole travel distance on purpose. */
+  .motion-rise {
+    animation: motion-rise var(--motion-base) var(--ease-soft) both;
+  }
+
+  /* A list row or marker appearing inside an already-rendered page. */
+  .motion-rise-sm {
+    animation: motion-rise 120ms var(--ease-soft) both;
+  }
+
+  .motion-fade {
+    animation: motion-fade var(--motion-base) var(--ease-soft) both;
+  }
+
+  /* Swapped content: album switch, viewer backdrop, one photo replacing another. */
+  .motion-fade-fast {
+    animation: motion-fade 160ms var(--ease-soft) both;
+  }
+
+  /* Small state markers (the featured chip). */
+  .motion-fade-quick {
+    animation: motion-fade 120ms var(--ease-soft) both;
+  }
+
+  /* Floating layer (the account menu). */
+  .motion-pop {
+    animation: motion-pop var(--motion-fast) var(--ease-soft) both;
+  }
+
+  .motion-image {
+    animation: motion-image var(--motion-slow) var(--ease-soft) both;
+  }
+
+  /* Exit is always shorter than entry, and the caller unmounts afterwards. */
+  .motion-out {
+    animation: motion-out var(--motion-fast) ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-rise,
+  .motion-rise-sm,
+  .motion-fade,
+  .motion-fade-fast,
+  .motion-fade-quick,
+  .motion-pop,
+  .motion-image,
+  .motion-out {
+    animation: none;
+  }
+}
+
+/* =========================================================================
+   HeroUI Skeleton / Spinner overrides.
+
+   Unlayered on purpose: HeroUI ships these component styles unlayered, so a
+   rule inside `@layer components` would lose to them (same reason as the
+   checkbox override above). Keep new rules here, after the theme import.
+
+   Skeleton: pulse rather than the default shimmer — a travelling highlight
+   reads as decoration, a slow opacity breath reads as "still loading". The
+   breathing is deliberately shallow (0.55–0.85 over 2.4s) so a page with six
+   placeholders does not throb.
+   ========================================================================= */
+:root {
+  --skeleton-animation: pulse;
+}
+
+.skeleton {
+  /* Radius is per call site (cards, the filmstrip placeholder); the variant
+     class wins over Tailwind utilities, so it travels through a variable. */
+  --skeleton-radius: 0.75rem;
+  border-radius: var(--skeleton-radius);
+  background-color: color-mix(in oklab, var(--color-neutral-0) 6%, transparent);
+}
+
+.skeleton--pulse {
+  animation: skeleton-breathe 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes skeleton-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton--pulse {
+    animation: none;
+    opacity: 0.7;
+  }
+}

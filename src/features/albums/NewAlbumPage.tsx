@@ -1,5 +1,6 @@
 import { ArrowLeft01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Spinner } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
@@ -86,7 +87,14 @@ export function NewAlbumPage() {
             size="lg"
             disabled={createAlbum.isPending || !title.trim()}
           >
-            {createAlbum.isPending ? "创建中…" : "创建相册"}
+            {createAlbum.isPending ? (
+              <>
+                <Spinner size="sm" color="current" aria-hidden />
+                创建中…
+              </>
+            ) : (
+              "创建相册"
+            )}
           </Button>
           <Link
             to="/albums"

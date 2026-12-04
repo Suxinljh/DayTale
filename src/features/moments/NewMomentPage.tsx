@@ -1,5 +1,6 @@
 import { ArrowLeft01FreeIcons, ImageAdd01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Spinner } from "@heroui/react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -185,7 +186,7 @@ export function NewMomentPage() {
               {items.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center gap-4 rounded-2xl border border-line bg-neutral-0/[0.03] p-2.5 pr-3"
+                  className="motion-rise-sm flex items-center gap-4 rounded-2xl border border-line bg-neutral-0/[0.03] p-2.5 pr-3"
                 >
                   <img
                     src={item.previewUrl}
@@ -207,7 +208,7 @@ export function NewMomentPage() {
                     {item.status === "uploading" ? (
                       <div className="mt-2 h-0.5 w-full overflow-hidden rounded-full bg-neutral-0/10">
                         <div
-                          className="h-full bg-neutral-0 transition-[width]"
+                          className="h-full bg-neutral-0 transition-[width] duration-150 ease-linear motion-reduce:transition-none"
                           style={{ width: `${item.progress}%` }}
                         />
                       </div>
@@ -241,7 +242,14 @@ export function NewMomentPage() {
 
         <div className="flex items-center gap-4">
           <Button type="submit" variant="inverse" size="lg" disabled={working}>
-            {working ? "保存中…" : "发布瞬间"}
+            {working ? (
+              <>
+                <Spinner size="sm" color="current" aria-hidden />
+                保存中…
+              </>
+            ) : (
+              "发布瞬间"
+            )}
           </Button>
           <Link
             to={`/albums/${albumId}`}

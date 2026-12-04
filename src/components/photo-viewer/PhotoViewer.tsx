@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState, type AnimationEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   Cancel01FreeIcons,
   ChevronLeftFreeIcons,
@@ -7,8 +8,11 @@ import {
   Download01FreeIcons,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Spinner } from "@heroui/react";
 
+import { FadeImage } from "@/components/ui/fade-image";
 import { formatBytes, formatEventDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { AssetView } from "@shared/types";
 
 interface PhotoViewerProps {
@@ -32,9 +36,31 @@ export function PhotoViewer({
   const isFirst = index === 0;
   const isLast = index === assets.length - 1;
 
+  /** The exit has to play before the parent unmounts the dialog. */
+  const [closing, setClosing] = useState(false);
+  /** Which asset has finished decoding — keeps the spinner per-photo, never stale. */
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const loaded = loadedId === asset?.id;
+
+  const requestClose = useCallback(() => {
+    if (closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+  }, [closing, onClose]);
+
+  /** The dialog's own 140ms fade ends the visit. */
+  const handleAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
+    if (!closing || event.target !== event.currentTarget) return;
+    onClose();
+  };
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (closing) return;
+      if (event.key === "Escape") requestClose();
       if (event.key === "ArrowLeft" && !isFirst) onNavigate(index - 1);
       if (event.key === "ArrowRight" && !isLast) onNavigate(index + 1);
     };
@@ -47,16 +73,26 @@ export function PhotoViewer({
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [index, isFirst, isLast, onClose, onNavigate]);
+  }, [index, isFirst, isLast, closing, requestClose, onNavigate]);
 
   if (!asset) return null;
 
-  return (
+  const src = asset.originalUrl ?? asset.thumbnailUrl ?? "";
+
+  /* Portalled to <body>: the route container is animated on entry, and any
+     ancestor that keeps a transform or opacity<1 becomes the containing block
+     for `position: fixed` plus its own stacking context — which traps the
+     dialog under the sticky app nav instead of over it. */
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={asset.filename}
-      className="fixed inset-0 z-50 flex flex-col bg-neutral-1000/95 text-neutral-0 backdrop-blur-xl"
+      onAnimationEnd={handleAnimationEnd}
+      className={cn(
+        "fixed inset-0 z-50 flex flex-col bg-neutral-1000/95 text-neutral-0 backdrop-blur-xl",
+        closing ? "motion-out pointer-events-none" : "motion-fade-fast",
+      )}
     >
       <header className="flex items-center justify-between gap-4 border-b border-line px-4 py-3 text-xs text-neutral-450 sm:px-6">
         <div className="min-w-0">
@@ -88,7 +124,7 @@ export function PhotoViewer({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="关闭大图"
             className="transition-colors hover:text-neutral-0"
           >
@@ -108,11 +144,30 @@ export function PhotoViewer({
           <HugeiconsIcon icon={ChevronLeftFreeIcons} aria-hidden className="size-6" />
         </button>
 
-        <img
-          src={asset.originalUrl ?? asset.thumbnailUrl ?? ""}
-          alt={asset.filename}
-          className="max-h-full max-w-full object-contain"
-        />
+        {/* Two layers on purpose: the chamber settles forward once when the
+            dialog opens, while the keyed inner frame replays a plain fade on
+            every 上一张/下一张. Photos never slide. */}
+        <div className="motion-image relative flex h-full w-full items-center justify-center">
+          <div
+            key={asset.id}
+            className="motion-fade-fast relative flex h-full w-full items-center justify-center"
+          >
+            {!loaded ? (
+              <Spinner
+                size="md"
+                color="current"
+                aria-hidden
+                className="absolute text-neutral-450"
+              />
+            ) : null}
+            <FadeImage
+              src={src}
+              alt={asset.filename}
+              onReady={() => setLoadedId(asset.id)}
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
+        </div>
 
         <button
           type="button"
@@ -124,6 +179,7 @@ export function PhotoViewer({
           <HugeiconsIcon icon={ChevronRightFreeIcons} aria-hidden className="size-6" />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

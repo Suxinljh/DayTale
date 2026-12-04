@@ -55,7 +55,7 @@ export function AlbumPage() {
   const moments = timelineQuery.data ?? [];
 
   return (
-    <div className="space-y-12">
+    <div className="motion-fade space-y-12">
       <Link
         to="/albums"
         className="inline-flex items-center gap-1.5 text-[13px] text-neutral-450 transition-colors hover:text-neutral-0"
@@ -66,10 +66,7 @@ export function AlbumPage() {
 
       <header className="grid gap-8 sm:grid-cols-[minmax(0,1fr)_18rem] sm:items-end">
         <div>
-          <p className="text-[10px] tracking-[0.3em] text-neutral-450 uppercase">
-            相册 · 创建于 {formatRelativeTime(album.createdAt)}
-          </p>
-          <h1 className="mt-3 text-4xl leading-[1.06] sm:text-5xl">{album.title}</h1>
+          <h1 className="text-4xl leading-[1.06] sm:text-5xl">{album.title}</h1>
           {album.description ? (
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-neutral-450">
               {album.description}
@@ -79,7 +76,8 @@ export function AlbumPage() {
           <p className="mt-5 text-[11px] text-neutral-450">
             {countLabel(album.momentCount, "个瞬间")} ·{" "}
             {countLabel(album.photoCount, "张照片")} · 更新于{" "}
-            {formatRelativeTime(album.updatedAt)}
+            {formatRelativeTime(album.updatedAt)} · 创建于{" "}
+            {formatRelativeTime(album.createdAt)}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -102,7 +100,7 @@ export function AlbumPage() {
                 设为精选
               </button>
             ) : (
-              <span className="inline-flex items-center gap-2 text-[10px] tracking-[0.18em] text-neutral-200 uppercase">
+              <span className="motion-fade-quick inline-flex items-center gap-2 text-[10px] tracking-[0.18em] text-neutral-200 uppercase">
                 <HugeiconsIcon icon={StarFreeIcons} aria-hidden className="size-3.5" />
                 精选相册
               </span>

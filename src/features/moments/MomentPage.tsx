@@ -57,7 +57,7 @@ export function MomentPage() {
   const assets = assetsQuery.data ?? [];
 
   return (
-    <div className="space-y-10">
+    <div className="motion-fade space-y-10">
       <Link
         to={`/albums/${albumId}`}
         className="inline-flex items-center gap-1.5 text-[13px] text-neutral-450 transition-colors hover:text-neutral-0"
@@ -67,15 +67,12 @@ export function MomentPage() {
       </Link>
 
       <header className="max-w-3xl space-y-4 border-b border-line pb-8">
-        <p className="text-[10px] tracking-[0.3em] text-neutral-450 uppercase">
-          {formatEventDate(moment.eventDate)}
-        </p>
         <h1 className="text-4xl leading-[1.06] sm:text-5xl">{moment.title}</h1>
         {moment.description ? (
           <p className="text-sm leading-relaxed text-neutral-450">{moment.description}</p>
         ) : null}
         <p className="text-[11px] text-neutral-450">
-          {countLabel(assets.length, "张照片")}
+          {countLabel(assets.length, "张照片")} · {formatEventDate(moment.eventDate)}
           {moment.status === "draft" ? " · 草稿 — 发布后才会出现在时间线上" : ""}
         </p>
       </header>

@@ -68,7 +68,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div>
+    <div className="motion-fade">
       <header>
         <h1 className="text-[30px] leading-tight font-medium tracking-tight sm:text-[34px]">
           个人设置
@@ -155,9 +155,6 @@ export function SettingsPage() {
                   </Select.Popover>
                 </Select>
               </div>
-              <p className="border-t border-line px-6 py-4 text-[12px] leading-relaxed text-neutral-450">
-                精选相册就是你打开 DayTale 时最先看到的那一本。
-              </p>
             </div>
           </section>
 

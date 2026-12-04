@@ -18,7 +18,7 @@ export function AlbumCard({ album }: { album: AlbumSummary }) {
           {album.title}
         </h3>
         {album.featured ? (
-          <span className="shrink-0 rounded-full border border-brand-a240 bg-brand-a140 px-2 py-0.5 text-[9px] tracking-[0.16em] text-brand-300 uppercase">
+          <span className="motion-fade-quick shrink-0 rounded-full border border-brand-a240 bg-brand-a140 px-2 py-0.5 text-[9px] tracking-[0.16em] text-brand-300 uppercase">
             精选
           </span>
         ) : null}

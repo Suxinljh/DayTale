@@ -54,25 +54,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       <div className="relative z-10 mx-auto grid min-h-dvh w-full max-w-[1360px] lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
         <aside className="hidden flex-col justify-center px-10 py-24 lg:flex xl:px-16">
           <div className="max-w-[520px]">
-            <div className="flex items-center gap-3 text-[10px] tracking-[0.3em] text-neutral-450 uppercase">
-              <span className="h-px w-8 bg-bone-a300" />
-              Est. 2026
-            </div>
-
-            <h1 className="mt-10 font-display text-[clamp(3.2rem,4.6vw,4.5rem)] leading-[1.02] font-light tracking-[-0.03em]">
+            <h1 className="font-display text-[clamp(3.2rem,4.6vw,4.5rem)] leading-[1.02] font-light tracking-[-0.03em]">
               每一天，
               <br />
               <span className="text-neutral-450">都有故事。</span>
             </h1>
-
-            <p className="mt-9 max-w-[350px] text-[13px] leading-[1.9] text-neutral-450">
-              一个安静的地方，安放你已经拍下的照片。把它们归入一个个瞬间，沿着时间线回看，像读一本书那样读完这一年。
-            </p>
-
-            <div className="mt-14 flex items-center gap-4 text-[10px] tracking-[0.3em] text-neutral-450 uppercase">
-              <span className="h-px w-10 bg-bone-a300" />
-              Archive · Revisit
-            </div>
           </div>
         </aside>
 

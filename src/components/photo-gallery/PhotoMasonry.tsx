@@ -1,3 +1,5 @@
+import { FadeImage } from "@/components/ui/fade-image";
+
 import type { AssetView } from "@shared/types";
 
 interface PhotoMasonryProps {
@@ -17,14 +19,14 @@ export function PhotoMasonry({ assets, onOpen }: PhotoMasonryProps) {
           className="block w-full break-inside-avoid overflow-hidden rounded-xl bg-neutral-0/[0.06] text-left"
           aria-label={`Open ${asset.filename}`}
         >
-          <img
+          <FadeImage
             src={asset.thumbnailUrl ?? asset.originalUrl ?? ""}
             alt={asset.filename}
             width={asset.width ?? undefined}
             height={asset.height ?? undefined}
             loading="lazy"
             decoding="async"
-            className="h-auto w-full object-cover transition-opacity duration-300 hover:opacity-90"
+            className="h-auto w-full object-cover hover:opacity-90"
           />
         </button>
       ))}

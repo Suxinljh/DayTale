@@ -38,7 +38,7 @@ export function AlbumsPage() {
   const photos = list.reduce((total, album) => total + album.photoCount, 0);
 
   return (
-    <div className="space-y-12">
+    <div className="motion-fade space-y-12">
       <header className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>

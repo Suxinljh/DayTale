@@ -1,9 +1,10 @@
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
-import { useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { BookOpen01FreeIcons, SparklesFreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 import { authClient } from "@/lib/auth-client";
+import { playRise } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { LogoMark } from "@/components/brand/LogoMark";
 import { LiquidGlassFilter } from "@/components/ui/liquid-glass-filter";
@@ -41,6 +42,19 @@ export function AppShell() {
   const { data: session, isPending } = authClient.useSession();
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const signedIn = Boolean(session);
+
+  /**
+   * Enter-only route transition. Replaying the animation on this container is
+   * intentional: keying the Outlet subtree would remount every route, refetch
+   * its queries and drop form state. A layout effect starts it before paint,
+   * so the new page never flashes at full opacity first. Skipped entirely when
+   * the user asks for reduced motion (see `playRise`).
+   */
+  useLayoutEffect(() => {
+    if (contentRef.current) playRise(contentRef.current);
+  }, [location.pathname, signedIn]);
 
   if (isPending) {
     return (
@@ -122,7 +136,10 @@ export function AppShell() {
       </header>
 
       <main className="min-w-0">
-        <div className="mx-auto w-full max-w-6xl px-5 pt-4 pb-14 sm:px-8 md:px-10 md:pt-7 md:pb-16">
+        <div
+          ref={contentRef}
+          className="mx-auto w-full max-w-6xl px-5 pt-4 pb-14 sm:px-8 md:px-10 md:pt-7 md:pb-16"
+        >
           <Outlet />
         </div>
       </main>

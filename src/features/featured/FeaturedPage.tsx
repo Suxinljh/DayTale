@@ -71,7 +71,7 @@ export function FeaturedPage() {
   return (
     /* Fills the space under the sticky header, so the strip sits in the middle
        of the screen instead of clinging to the top. */
-    <div className="flex min-h-[calc(100dvh-9rem)] flex-col md:min-h-[calc(100dvh-10.25rem)]">
+    <div className="motion-fade flex min-h-[calc(100dvh-9rem)] flex-col md:min-h-[calc(100dvh-10.25rem)]">
       <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
         {/* Album switcher: plain text, the current one only marked by state. */}
         <nav
@@ -105,10 +105,13 @@ export function FeaturedPage() {
       </header>
 
       {/* The album opens as a filmstrip of its moments. The heading tracks the
-          card currently under the centre of the strip. */}
+          card currently under the centre of the strip. Keyed on the album so a
+          switch replays the entrance — the strip already remounts for the new
+          album, and the title must not animate per scrolled frame. */}
       <section
+        key={active.id}
         aria-labelledby="featured-moment"
-        className="flex flex-1 flex-col justify-center pt-10"
+        className="motion-fade-fast flex flex-1 flex-col justify-center pt-10"
       >
         <div className="flex flex-col items-center text-center">
           <h1

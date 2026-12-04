@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { FadeImage } from "@/components/ui/fade-image";
 import { cn } from "@/lib/utils";
 
 /**
@@ -79,7 +80,7 @@ export function CoverStack({
               SLOTS[index],
             )}
           >
-            <img
+            <FadeImage
               src={src}
               alt={isFront ? alt : ""}
               aria-hidden={isFront ? undefined : true}

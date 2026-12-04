@@ -3,12 +3,12 @@ import {
   ArrowLeft01FreeIcons,
   ArrowRight01FreeIcons,
   CheckmarkCircle01FreeIcons,
-  Loading03FreeIcons,
   LockPasswordFreeIcons,
   Mail01FreeIcons,
   Shield01FreeIcons,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Spinner } from "@heroui/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
@@ -306,13 +306,7 @@ export function ForgotPasswordPage() {
                 disabled={busy}
               >
                 {busy ? (
-                  <HugeiconsIcon
-                    icon={Loading03FreeIcons}
-                    size={16}
-                    strokeWidth={1.8}
-                    aria-hidden
-                    className="animate-spin"
-                  />
+                  <Spinner size="sm" color="current" aria-hidden />
                 ) : (
                   <HugeiconsIcon
                     icon={ArrowRight01FreeIcons}
