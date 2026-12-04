@@ -4,6 +4,7 @@ import { createDb } from "@db/client";
 import { accessUrlsSchema } from "@shared/schemas/asset";
 import { parseBody } from "@worker/lib/validate";
 import { requireUser } from "@worker/middleware/auth";
+import { businessRateLimit } from "@worker/middleware/rate-limit";
 import {
   completeAssetUpload,
   createAccessUrls,
@@ -14,7 +15,7 @@ import type { AppEnv } from "@worker/types";
 
 export const assetRoutes = new Hono<AppEnv>();
 
-assetRoutes.use("*", requireUser);
+assetRoutes.use("*", requireUser, businessRateLimit);
 
 assetRoutes.post("/access-urls", async (c) => {
   const db = createDb(c.env.DB);

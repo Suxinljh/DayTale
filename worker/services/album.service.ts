@@ -1,14 +1,9 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
-import {
-  albums,
-  assets,
-  moments,
-  storageDeletionJobs,
-  userPreferences,
-} from "@db/schema";
+import { albums, assets, moments, userPreferences } from "@db/schema";
 import type { AlbumSummary } from "@shared/types";
+import { chunk, selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
 
 import { numberFromEnv } from "@worker/lib/validate";
@@ -16,6 +11,8 @@ import {
   assertAlbumCoverValid,
   getOwnedAlbum,
 } from "@worker/services/permission.service";
+import { assertCanCreateAlbum } from "@worker/services/quota.service";
+import { enqueueAssetDeletionJobs } from "@worker/storage/deletion-jobs";
 import { buildImageUrl } from "@worker/storage/image-url";
 import type { Env } from "@worker/types";
 
@@ -39,14 +36,16 @@ async function loadCoverMap(
   const ids = [...new Set(coverAssetIds.filter((id): id is string => Boolean(id)))];
   if (ids.length === 0) return new Map();
 
-  const rows = await db
-    .select({
-      id: assets.id,
-      thumbnailKey: assets.thumbnailKey,
-      originalKey: assets.originalKey,
-    })
-    .from(assets)
-    .where(and(inArray(assets.id, ids), isNull(assets.deletedAt)));
+  const rows = await selectInChunks(ids, (chunkIds) =>
+    db
+      .select({
+        id: assets.id,
+        thumbnailKey: assets.thumbnailKey,
+        originalKey: assets.originalKey,
+      })
+      .from(assets)
+      .where(and(inArray(assets.id, chunkIds), isNull(assets.deletedAt))),
+  );
 
   const map = new Map<string, string>();
   for (const row of rows) {
@@ -71,17 +70,19 @@ async function loadAlbumCoverStacks(
   const stacks = new Map<string, string[]>();
   if (albumIds.length === 0) return stacks;
 
-  const momentRows = await db
-    .select({ id: moments.id, albumId: moments.albumId })
-    .from(moments)
-    .where(
-      and(
-        inArray(moments.albumId, albumIds),
-        eq(moments.status, "active"),
-        isNull(moments.deletedAt),
-      ),
-    )
-    .orderBy(moments.albumId, moments.eventDate, moments.sortOrder, moments.createdAt);
+  const momentRows = await selectInChunks(albumIds, (chunkIds) =>
+    db
+      .select({ id: moments.id, albumId: moments.albumId })
+      .from(moments)
+      .where(
+        and(
+          inArray(moments.albumId, chunkIds),
+          eq(moments.status, "active"),
+          isNull(moments.deletedAt),
+        ),
+      )
+      .orderBy(moments.albumId, moments.eventDate, moments.sortOrder, moments.createdAt),
+  );
 
   const momentsByAlbum = new Map<string, string[]>();
   for (const row of momentRows) {
@@ -90,25 +91,34 @@ async function loadAlbumCoverStacks(
     momentsByAlbum.set(row.albumId, list);
   }
 
-  const momentIds = momentRows.map((row) => row.id);
-  if (momentIds.length === 0) return stacks;
+  // A cover stack is three photos, so only the first three moments of each album
+  // can contribute one. Querying every moment of every album would read the
+  // user's whole library just to build a thumbnail strip.
+  const contributingMomentIds: string[] = [];
+  for (const ids of momentsByAlbum.values()) {
+    contributingMomentIds.push(...ids.slice(0, COVER_STACK_SIZE));
+  }
 
-  const assetRows = await db
-    .select({
-      id: assets.id,
-      momentId: assets.momentId,
-      thumbnailKey: assets.thumbnailKey,
-      originalKey: assets.originalKey,
-    })
-    .from(assets)
-    .where(
-      and(
-        inArray(assets.momentId, momentIds),
-        eq(assets.status, "ready"),
-        isNull(assets.deletedAt),
-      ),
-    )
-    .orderBy(assets.momentId, assets.sortOrder, assets.createdAt);
+  if (contributingMomentIds.length === 0) return stacks;
+
+  const assetRows = await selectInChunks(contributingMomentIds, (chunkIds) =>
+    db
+      .select({
+        id: assets.id,
+        momentId: assets.momentId,
+        thumbnailKey: assets.thumbnailKey,
+        originalKey: assets.originalKey,
+      })
+      .from(assets)
+      .where(
+        and(
+          inArray(assets.momentId, chunkIds),
+          eq(assets.status, "ready"),
+          isNull(assets.deletedAt),
+        ),
+      )
+      .orderBy(assets.momentId, assets.sortOrder, assets.createdAt),
+  );
 
   // Only the leading photo of each moment feeds an album cover.
   const firstAssetOf = new Map<string, CoverAsset>();
@@ -138,17 +148,19 @@ async function countMoments(
 ): Promise<Map<string, number>> {
   if (albumIds.length === 0) return new Map();
 
-  const rows = await db
-    .select({ albumId: moments.albumId, count: sql<number>`count(*)` })
-    .from(moments)
-    .where(
-      and(
-        inArray(moments.albumId, albumIds),
-        isNull(moments.deletedAt),
-        eq(moments.status, "active"),
-      ),
-    )
-    .groupBy(moments.albumId);
+  const rows = await selectInChunks(albumIds, (chunkIds) =>
+    db
+      .select({ albumId: moments.albumId, count: sql<number>`count(*)` })
+      .from(moments)
+      .where(
+        and(
+          inArray(moments.albumId, chunkIds),
+          isNull(moments.deletedAt),
+          eq(moments.status, "active"),
+        ),
+      )
+      .groupBy(moments.albumId),
+  );
 
   return new Map(rows.map((row) => [row.albumId, Number(row.count)]));
 }
@@ -159,20 +171,22 @@ async function countPhotos(
 ): Promise<Map<string, number>> {
   if (albumIds.length === 0) return new Map();
 
-  const rows = await db
-    .select({ albumId: moments.albumId, count: sql<number>`count(*)` })
-    .from(assets)
-    .innerJoin(moments, eq(assets.momentId, moments.id))
-    .where(
-      and(
-        inArray(moments.albumId, albumIds),
-        isNull(moments.deletedAt),
-        eq(moments.status, "active"),
-        isNull(assets.deletedAt),
-        eq(assets.status, "ready"),
-      ),
-    )
-    .groupBy(moments.albumId);
+  const rows = await selectInChunks(albumIds, (chunkIds) =>
+    db
+      .select({ albumId: moments.albumId, count: sql<number>`count(*)` })
+      .from(assets)
+      .innerJoin(moments, eq(assets.momentId, moments.id))
+      .where(
+        and(
+          inArray(moments.albumId, chunkIds),
+          isNull(moments.deletedAt),
+          eq(moments.status, "active"),
+          isNull(assets.deletedAt),
+          eq(assets.status, "ready"),
+        ),
+      )
+      .groupBy(moments.albumId),
+  );
 
   return new Map(rows.map((row) => [row.albumId, Number(row.count)]));
 }
@@ -262,10 +276,13 @@ export async function getAlbum(
 }
 
 export async function createAlbum(
+  env: Env,
   db: Database,
   userId: string,
   input: { title: string; description?: string },
 ): Promise<string> {
+  await assertCanCreateAlbum(env, db, userId);
+
   const now = Date.now();
   const albumId = crypto.randomUUID();
 
@@ -330,6 +347,10 @@ export async function setFeaturedAlbum(
 /**
  * Logical delete first, R2 cleanup later. D1 and R2 share no transaction, so
  * every object key becomes a `storage_deletion_jobs` row for the cron worker.
+ *
+ * Chunked statements mean a partial failure can leave assets un-flagged; the
+ * cleanup cron reconciles those (see `reconcileDeletedContainers`), which is why
+ * the album is soft-deleted first and cleanup follows, never the reverse.
  */
 export async function deleteAlbum(
   db: Database,
@@ -346,14 +367,16 @@ export async function deleteAlbum(
 
   const momentIds = albumMoments.map((row) => row.id);
   const albumAssets = momentIds.length
-    ? await db
-        .select({
-          id: assets.id,
-          originalKey: assets.originalKey,
-          thumbnailKey: assets.thumbnailKey,
-        })
-        .from(assets)
-        .where(inArray(assets.momentId, momentIds))
+    ? await selectInChunks(momentIds, (chunkIds) =>
+        db
+          .select({
+            id: assets.id,
+            originalKey: assets.originalKey,
+            thumbnailKey: assets.thumbnailKey,
+          })
+          .from(assets)
+          .where(inArray(assets.momentId, chunkIds)),
+      )
     : [];
 
   const statements: unknown[] = [
@@ -372,48 +395,27 @@ export async function deleteAlbum(
       ),
   ];
 
-  if (momentIds.length > 0) {
+  // 90 ids + 3 SET values stays under D1's 100 bound parameters.
+  for (const ids of chunk(momentIds)) {
     statements.push(
       db
         .update(moments)
         .set({ deletedAt: now, status: "deleting", updatedAt: now })
-        .where(inArray(moments.id, momentIds)),
+        .where(inArray(moments.id, ids)),
     );
   }
 
-  if (albumAssets.length > 0) {
+  for (const ids of chunk(albumAssets.map((asset) => asset.id))) {
     statements.push(
       db
         .update(assets)
         .set({ deletedAt: now, status: "deleting", updatedAt: now })
-        .where(
-          inArray(
-            assets.id,
-            albumAssets.map((asset) => asset.id),
-          ),
-        ),
+        .where(inArray(assets.id, ids)),
     );
+  }
 
-    for (const asset of albumAssets) {
-      for (const key of [asset.originalKey, asset.thumbnailKey]) {
-        if (!key) continue;
-        statements.push(
-          db
-            .insert(storageDeletionJobs)
-            .values({
-              id: crypto.randomUUID(),
-              objectKey: key,
-              assetId: asset.id,
-              status: "pending",
-              attemptCount: 0,
-              nextAttemptAt: now,
-              createdAt: now,
-              updatedAt: now,
-            })
-            .onConflictDoNothing(),
-        );
-      }
-    }
+  for (const asset of albumAssets) {
+    statements.push(...enqueueAssetDeletionJobs(db, asset, now));
   }
 
   await runBatch(db, statements);

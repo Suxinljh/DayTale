@@ -57,6 +57,27 @@ export async function getOwnedAsset(db: Database, userId: string, assetId: strin
   return row;
 }
 
+/**
+ * Same ownership chain as `getOwnedAsset`, but also returns retired assets.
+ *
+ * Only meant for explaining a failure after `getOwnedAsset` already said 404 —
+ * it must never be used to serve or mutate a deleted asset. Ownership is still
+ * proven, so telling the owner *why* their own photo vanished leaks nothing.
+ */
+export async function findOwnedAssetIncludingDeleted(
+  db: Database,
+  userId: string,
+  assetId: string,
+) {
+  return db
+    .select({ asset: assets, moment: moments, album: albums })
+    .from(assets)
+    .innerJoin(moments, eq(assets.momentId, moments.id))
+    .innerJoin(albums, eq(moments.albumId, albums.id))
+    .where(and(eq(assets.id, assetId), eq(albums.userId, userId)))
+    .get();
+}
+
 /** A cover must be a ready asset inside the album it belongs to. */
 export async function assertAlbumCoverValid(
   db: Database,

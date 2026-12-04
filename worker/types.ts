@@ -30,9 +30,27 @@ export interface Env {
   /** Upload limits / URL lifetimes, expressed as strings in `wrangler.jsonc`. */
   MAX_UPLOAD_BYTES: string;
   MAX_UPLOAD_FILES: string;
+  /** How many times one asset may re-request a PUT before it must be re-picked. */
+  MAX_UPLOAD_ATTEMPTS?: string;
+  /** Hours after which a never-completed upload is reclaimed by the cron. */
+  UPLOAD_ABANDON_HOURS?: string;
+  /** Service-wide OTP sends allowed per rolling hour (defaults to 100). */
+  OTP_SEND_GLOBAL_PER_HOUR?: string;
   ACCESS_URL_TTL_SECONDS: string;
   UPLOAD_URL_TTL_SECONDS: string;
   DRAFT_RETENTION_DAYS: string;
+  /** Per-user capacity ceilings; defaults live in `quota.service.ts`. */
+  MAX_ALBUMS_PER_USER?: string;
+  MAX_MOMENTS_PER_ALBUM?: string;
+  MAX_PHOTOS_PER_USER?: string;
+  MAX_BYTES_PER_USER?: string;
+  /**
+   * Edge rate limiters (`ratelimits` in wrangler.jsonc). Optional so a local
+   * runtime without the binding still boots — the middleware then no-ops.
+   */
+  RATE_LIMIT_READ?: RateLimit;
+  RATE_LIMIT_WRITE?: RateLimit;
+  RATE_LIMIT_UPLOAD?: RateLimit;
 }
 
 export interface AuthUser {

@@ -1,20 +1,48 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import type { Database } from "@db/client";
-import { albums, assets, moments, storageDeletionJobs } from "@db/schema";
+import { albums, assets, moments } from "@db/schema";
 import type { AssetView, UploadIntent } from "@shared/types";
 import type { UploadFileInput } from "@shared/schemas/asset";
+import { selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
 import { ApiError, notFound } from "@worker/lib/errors";
 import { numberFromEnv } from "@worker/lib/validate";
-import { getOwnedAsset, getOwnedMoment } from "@worker/services/permission.service";
+import { getOwnedAsset, getOwnedMoment, findOwnedAssetIncludingDeleted } from "@worker/services/permission.service";
+import { assertWithinQuota } from "@worker/services/quota.service";
+import {
+  enqueueAssetDeletionJobs,
+  enqueueDeletionJob,
+} from "@worker/storage/deletion-jobs";
+import { matchesDeclaredImageType } from "@worker/storage/image-signature";
 import { buildAssetObjectKeys } from "@worker/storage/object-keys";
 import { createPresignedUrl } from "@worker/storage/presign";
 import { buildImageUrl } from "@worker/storage/image-url";
-import { headObject } from "@worker/storage/r2-client";
+import { headObject, readObjectPrefix } from "@worker/storage/r2-client";
 import type { Env } from "@worker/types";
 
 const MAX_TTL_SECONDS = 3600;
+
+/** Only these states may still receive bytes; `ready` is immutable. */
+const UPLOADABLE_STATUSES = new Set(["pending", "uploading", "failed"]);
+
+function toAssetView(
+  asset: typeof assets.$inferSelect,
+  size: number,
+): AssetView {
+  return {
+    id: asset.id,
+    momentId: asset.momentId,
+    filename: asset.filename,
+    mimeType: asset.mimeType,
+    size,
+    width: asset.width,
+    height: asset.height,
+    takenAt: asset.takenAt,
+    thumbnailUrl: null,
+    originalUrl: null,
+  };
+}
 
 export async function createUploadIntents(
   env: Env,
@@ -46,6 +74,11 @@ export async function createUploadIntents(
       );
     }
   }
+
+  await assertWithinQuota(env, db, userId, {
+    photos: files.length,
+    bytes: files.reduce((total, file) => total + file.size, 0),
+  });
 
   const now = Date.now();
   const statements: unknown[] = [];
@@ -97,13 +130,60 @@ export async function createUploadIntents(
   return intents;
 }
 
+/**
+ * `getOwnedAsset` hides retired rows behind a 404, which is the wrong answer for
+ * a retry: "photo does not exist" neither explains what happened nor tells the
+ * user what to do. A rejected or deleted asset becomes an actionable 409.
+ */
+async function resolveOwnedAssetForRetry(
+  db: Database,
+  userId: string,
+  assetId: string,
+) {
+  try {
+    return await getOwnedAsset(db, userId, assetId);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+
+    const retired = await findOwnedAssetIncludingDeleted(db, userId, assetId);
+    // Deleted album or moment: the photo really is gone, keep the 404.
+    if (!retired || retired.moment.deletedAt || retired.album.deletedAt) throw error;
+
+    if (retired.asset.deletedAt) {
+      // `lastError` is only written when the Worker rejected the bytes; a plain
+      // delete leaves it null, so the two cases stay distinguishable.
+      throw new ApiError(
+        409,
+        "CONFLICT",
+        retired.asset.lastError
+          ? "这张照片已被拒绝，请重新选择文件。"
+          : "这张照片已被删除，不能再上传。",
+      );
+    }
+
+    throw error;
+  }
+}
+
 export async function retryUpload(
   env: Env,
   db: Database,
   userId: string,
   assetId: string,
 ): Promise<UploadIntent> {
-  const { asset } = await getOwnedAsset(db, userId, assetId);
+  const { asset } = await resolveOwnedAssetForRetry(db, userId, assetId);
+
+  // A ready asset is already on a published timeline. Re-signing a PUT for it
+  // would silently replace the photo users see, so the state must be rejected.
+  if (!UPLOADABLE_STATUSES.has(asset.status)) {
+    throw new ApiError(409, "CONFLICT", "照片已上传完成，不能重新上传。");
+  }
+
+  const maxAttempts = numberFromEnv(env.MAX_UPLOAD_ATTEMPTS, 5);
+  if (asset.uploadAttempts >= maxAttempts) {
+    throw new ApiError(429, "RATE_LIMITED", "重试次数过多，请重新选择这张照片。");
+  }
+
   const ttl = Math.min(numberFromEnv(env.UPLOAD_URL_TTL_SECONDS, 900), MAX_TTL_SECONDS);
 
   const original = await createPresignedUrl(env, "PUT", asset.originalKey, ttl);
@@ -130,8 +210,34 @@ export async function retryUpload(
 }
 
 /**
- * Uploading the bytes is not enough — the Worker HEADs the object before the
- * asset becomes `ready`, so a forged client callback cannot create photos.
+ * Rejects a byte stream that lies about its size or type: the objects are
+ * queued for deletion and the row is retired immediately, so a rejected upload
+ * neither shows up again nor keeps counting against the user's quota.
+ */
+async function rejectUpload(
+  db: Database,
+  asset: { id: string; originalKey: string; thumbnailKey: string | null },
+  reason: string,
+): Promise<void> {
+  const now = Date.now();
+  await runBatch(db, [
+    db
+      .update(assets)
+      .set({
+        status: "deleting",
+        deletedAt: now,
+        lastError: reason,
+        updatedAt: now,
+      })
+      .where(eq(assets.id, asset.id)),
+    ...enqueueAssetDeletionJobs(db, asset, now),
+  ]);
+}
+
+/**
+ * Uploading the bytes is not enough — the Worker HEADs the object and reads its
+ * magic number before the asset becomes `ready`, so a forged client callback
+ * cannot create photos and an oversized or mistyped body never goes live.
  */
 export async function completeAssetUpload(
   env: Env,
@@ -141,46 +247,80 @@ export async function completeAssetUpload(
 ): Promise<AssetView> {
   const { asset, moment, album } = await getOwnedAsset(db, userId, assetId);
 
+  if (!UPLOADABLE_STATUSES.has(asset.status)) {
+    if (asset.status === "ready") return toAssetView(asset, asset.size);
+    throw new ApiError(409, "CONFLICT", "这张照片正在删除，无法完成上传。");
+  }
+
+  const maxBytes = numberFromEnv(env.MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
   const original = await headObject(env, asset.originalKey);
   if (!original) {
     throw new ApiError(422, "INVALID_STATE", "文件还没传到存储，请重新上传。");
   }
 
-  const thumbnail = asset.thumbnailKey ? await headObject(env, asset.thumbnailKey) : null;
-  const now = Date.now();
+  // The presigned PUT does not cover Content-Length, so the declared size is
+  // only a hint — the stored object size decides.
+  if (original.size > maxBytes) {
+    await rejectUpload(db, asset, `too_large:${original.size}`);
+    throw new ApiError(
+      413,
+      "FILE_TOO_LARGE",
+      `照片超过 ${Math.round(maxBytes / 1024 / 1024)} MB 上限。`,
+    );
+  }
 
-  await runBatch(db, [
+  // Allow a small re-encode margin, but not "declare 1 KB, store 40 MB".
+  const declaredCeiling = Math.max(asset.size * 1.25, asset.size + 4096);
+  if (original.size > declaredCeiling) {
+    await rejectUpload(db, asset, `size_mismatch:${asset.size}/${original.size}`);
+    throw new ApiError(422, "INVALID_STATE", "文件大小与声明不符，请重新上传。");
+  }
+
+  const originalPrefix = await readObjectPrefix(env, asset.originalKey);
+  if (!originalPrefix || !matchesDeclaredImageType(originalPrefix, asset.mimeType)) {
+    await rejectUpload(db, asset, `mime_mismatch:${asset.mimeType}`);
+    throw new ApiError(422, "INVALID_STATE", "文件内容与图片类型不符，请重新上传。");
+  }
+
+  const now = Date.now();
+  const statements: unknown[] = [
+    db.update(moments).set({ updatedAt: now }).where(eq(moments.id, moment.id)),
+    db.update(albums).set({ updatedAt: now }).where(eq(albums.id, album.id)),
+  ];
+
+  let thumbnailStatus: "ready" | "failed" | "unavailable" = "unavailable";
+  if (asset.thumbnailKey) {
+    thumbnailStatus = "failed";
+    const thumbnail = await headObject(env, asset.thumbnailKey);
+    if (thumbnail) {
+      const prefix = await readObjectPrefix(env, asset.thumbnailKey);
+      // Thumbnails are always re-encoded to WebP in the browser.
+      if (prefix && matchesDeclaredImageType(prefix, "image/webp")) {
+        thumbnailStatus = "ready";
+      }
+    }
+
+    if (thumbnailStatus === "failed") {
+      statements.push(enqueueDeletionJob(db, asset.thumbnailKey, asset.id, now));
+    }
+  }
+
+  statements.push(
     db
       .update(assets)
       .set({
         status: "ready",
         size: original.size,
-        width: asset.width,
-        height: asset.height,
-        thumbnailStatus: asset.thumbnailKey
-          ? thumbnail
-            ? "ready"
-            : "failed"
-          : "unavailable",
+        lastError: null,
+        thumbnailStatus,
         updatedAt: now,
       })
       .where(eq(assets.id, assetId)),
-    db.update(moments).set({ updatedAt: now }).where(eq(moments.id, moment.id)),
-    db.update(albums).set({ updatedAt: now }).where(eq(albums.id, album.id)),
-  ]);
+  );
 
-  return {
-    id: asset.id,
-    momentId: asset.momentId,
-    filename: asset.filename,
-    mimeType: asset.mimeType,
-    size: original.size,
-    width: asset.width,
-    height: asset.height,
-    takenAt: asset.takenAt,
-    thumbnailUrl: null,
-    originalUrl: null,
-  };
+  await runBatch(db, statements);
+
+  return toAssetView(asset, original.size);
 }
 
 export async function listMomentAssets(
@@ -239,27 +379,32 @@ export async function createAccessUrls(
   assetIds: string[],
   variant: "thumbnail" | "original",
 ): Promise<Record<string, string>> {
-  const rows = await db
-    .select({
-      id: assets.id,
-      originalKey: assets.originalKey,
-      thumbnailKey: assets.thumbnailKey,
-    })
-    .from(assets)
-    .innerJoin(moments, eq(assets.momentId, moments.id))
-    .innerJoin(albums, eq(moments.albumId, albums.id))
-    .where(
-      and(
-        inArray(assets.id, assetIds),
-        eq(albums.userId, userId),
-        eq(assets.status, "ready"),
-        isNull(assets.deletedAt),
-        isNull(moments.deletedAt),
-        isNull(albums.deletedAt),
-      ),
-    );
+  // The schema allows 200 ids, which is twice D1's per-query bind ceiling.
+  const uniqueIds = [...new Set(assetIds)];
 
-  if (rows.length !== new Set(assetIds).size) {
+  const rows = await selectInChunks(uniqueIds, (ids) =>
+    db
+      .select({
+        id: assets.id,
+        originalKey: assets.originalKey,
+        thumbnailKey: assets.thumbnailKey,
+      })
+      .from(assets)
+      .innerJoin(moments, eq(assets.momentId, moments.id))
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(
+        and(
+          inArray(assets.id, ids),
+          eq(albums.userId, userId),
+          eq(assets.status, "ready"),
+          isNull(assets.deletedAt),
+          isNull(moments.deletedAt),
+          isNull(albums.deletedAt),
+        ),
+      ),
+  );
+
+  if (rows.length !== uniqueIds.length) {
     throw notFound("有照片无法访问。");
   }
 
@@ -301,24 +446,7 @@ export async function deleteAsset(
     );
   }
 
-  for (const key of [asset.originalKey, asset.thumbnailKey]) {
-    if (!key) continue;
-    statements.push(
-      db
-        .insert(storageDeletionJobs)
-        .values({
-          id: crypto.randomUUID(),
-          objectKey: key,
-          assetId,
-          status: "pending",
-          attemptCount: 0,
-          nextAttemptAt: now,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoNothing(),
-    );
-  }
+  statements.push(...enqueueAssetDeletionJobs(db, asset, now));
 
   await runBatch(db, statements);
 }

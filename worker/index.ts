@@ -1,9 +1,11 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 
 import { createAuth } from "@worker/auth/auth";
 import { runCleanup } from "@worker/jobs/cleanup";
 import { ApiError, errorResponse } from "@worker/lib/errors";
 import { requestId } from "@worker/middleware/request-id";
+import { securityHeaders } from "@worker/middleware/security-headers";
 import { otpSendQuota } from "@worker/middleware/otp-quota";
 import { albumRoutes } from "@worker/routes/albums";
 import { assetRoutes } from "@worker/routes/assets";
@@ -15,6 +17,29 @@ import type { AppEnv, Env } from "@worker/types";
 const app = new Hono<AppEnv>();
 
 app.use("*", requestId);
+app.use("*", securityHeaders);
+
+/**
+ * JSON bodies are small by construction (30 file descriptors ≈ a few KB), so
+ * anything larger is rejected at the edge instead of being buffered whole.
+ */
+app.use(
+  "/api/*",
+  bodyLimit({
+    maxSize: 64 * 1024,
+    onError: (c) =>
+      c.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "请求内容过大。",
+            details: [],
+          },
+        },
+        413,
+      ),
+  }),
+);
 
 /**
  * The image host only ever serves `/img/*`. Anything else (including a bare object key)

@@ -22,13 +22,26 @@ export class ApiError extends Error {
 export const notFound = (message = "内容不存在。") =>
   new ApiError(404, "NOT_FOUND", message);
 
+/** Local runs may echo schema issues; production must not describe the schema. */
+function isLocalDeployment(env: AppEnv["Bindings"]): boolean {
+  try {
+    const host = new URL(env.APP_BASE_URL).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0";
+  } catch {
+    return false;
+  }
+}
+
 export function errorResponse(c: Context<AppEnv>, error: ApiError) {
+  const details =
+    error.details !== undefined && isLocalDeployment(c.env) ? error.details : [];
+
   return c.json(
     {
       error: {
         code: error.code,
         message: error.message,
-        details: error.details ?? [],
+        details,
       },
     },
     error.status,

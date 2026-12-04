@@ -12,6 +12,21 @@ const OTP_TTL_MINUTES = 10;
 
 export type OtpPurpose = "sign-in" | "forget-password";
 
+function isLocalDeployment(env: Env): boolean {
+  const host = new URL(env.APP_BASE_URL).hostname;
+  return host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0";
+}
+
+/**
+ * True when this deployment can actually deliver mail. Logging the code instead
+ * is a local-development affordance only: in production it would write a usable
+ * one-time code into the log stream while telling the user "sent".
+ */
+export function emailTransportReady(env: Env): boolean {
+  if (env.EMAIL && env.EMAIL_TRANSPORT !== "log") return true;
+  return isLocalDeployment(env);
+}
+
 export function otpEmailContent(otp: string, purpose: OtpPurpose = "sign-in") {
   const reset = purpose === "forget-password";
   const subject = reset ? "DayTale 重置密码验证码" : "DayTale 登录验证码";
@@ -72,6 +87,14 @@ export async function sendOtpEmail(
   const { subject, text, html } = otpEmailContent(otp, purpose);
 
   if (!env.EMAIL || env.EMAIL_TRANSPORT === "log") {
+    // Never log a live code outside local development.
+    if (!isLocalDeployment(env)) {
+      console.error(
+        JSON.stringify({ event: "auth.otp.transport_missing", to: maskEmail(email) }),
+      );
+      throw new Error("Email transport is not configured for this deployment.");
+    }
+
     console.log(
       JSON.stringify({
         event: "auth.otp.dev_delivery",

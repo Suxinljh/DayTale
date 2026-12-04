@@ -8,6 +8,7 @@ import {
 } from "@shared/schemas/settings";
 import { parseBody } from "@worker/lib/validate";
 import { requireUser } from "@worker/middleware/auth";
+import { businessRateLimit } from "@worker/middleware/rate-limit";
 import {
   changePassword,
   hasPassword,
@@ -18,7 +19,7 @@ import type { AppEnv } from "@worker/types";
 
 export const settingsRoutes = new Hono<AppEnv>();
 
-settingsRoutes.use("*", requireUser);
+settingsRoutes.use("*", requireUser, businessRateLimit);
 
 settingsRoutes.get("/", async (c) => {
   const db = createDb(c.env.DB);

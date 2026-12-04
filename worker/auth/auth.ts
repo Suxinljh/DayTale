@@ -4,6 +4,7 @@ import { emailOTP } from "better-auth/plugins";
 
 import { createDb, type Database } from "@db/client";
 import { sendOtpEmail } from "@worker/lib/email";
+import { recordSend } from "@worker/lib/otp-quota";
 
 import type { Env } from "@worker/types";
 
@@ -30,6 +31,10 @@ export function createAuth(env: Env, db: Database = createDb(env.DB)) {
       autoSignIn: true,
       minPasswordLength: 8,
     },
+    // OTP is the only sign-up entry (Sign PRD V1.1): an unknown address registers
+    // on its first successful code. `/sign-up/email` would let anyone claim an
+    // unverified address with a password they chose, so the route is closed.
+    disabledPaths: ["/sign-up/email"],
     plugins: [
       emailOTP({
         otpLength: 6,
@@ -45,14 +50,16 @@ export function createAuth(env: Env, db: Database = createDb(env.DB)) {
         // does not lock the user out; the 60s resend floor is a customRule below.
         rateLimit: { window: 60, max: 5 },
         sendVerificationOTP: async ({ email, otp, type }) => {
-          // Quota is enforced in worker/middleware/otp-quota.ts before this runs;
-          // throws here would be swallowed by runInBackgroundOrAwait.
+          // Quota is checked in worker/middleware/otp-quota.ts before this runs;
+          // throws here would be swallowed by runInBackgroundOrAwait, so this
+          // callback only records what was actually delivered.
           await sendOtpEmail(
             env,
             email,
             otp,
             type === "forget-password" ? "forget-password" : "sign-in",
           );
+          await recordSend(env, db, email);
         },
       }),
     ],

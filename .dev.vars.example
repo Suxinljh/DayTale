@@ -16,3 +16,12 @@ R2_SECRET_ACCESS_KEY=replace-with-r2-secret-access-key
 
 # Local only: set to "log" to print the OTP instead of sending real mail.
 EMAIL_TRANSPORT=log
+
+# Optional tuning — every value below has a code default (see the services).
+# MAX_UPLOAD_ATTEMPTS=5
+# UPLOAD_ABANDON_HOURS=48
+# OTP_SEND_GLOBAL_PER_HOUR=100
+# MAX_ALBUMS_PER_USER=50
+# MAX_MOMENTS_PER_ALBUM=500
+# MAX_PHOTOS_PER_USER=5000
+# MAX_BYTES_PER_USER=5368709120

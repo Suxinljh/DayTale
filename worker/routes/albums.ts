@@ -5,6 +5,7 @@ import { createAlbumSchema, updateAlbumSchema } from "@shared/schemas/album";
 import { createMomentSchema } from "@shared/schemas/moment";
 import { parseBody } from "@worker/lib/validate";
 import { requireUser } from "@worker/middleware/auth";
+import { businessRateLimit } from "@worker/middleware/rate-limit";
 import {
   createAlbum,
   deleteAlbum,
@@ -18,7 +19,7 @@ import type { AppEnv } from "@worker/types";
 
 export const albumRoutes = new Hono<AppEnv>();
 
-albumRoutes.use("*", requireUser);
+albumRoutes.use("*", requireUser, businessRateLimit);
 
 albumRoutes.get("/", async (c) => {
   const db = createDb(c.env.DB);
@@ -29,7 +30,7 @@ albumRoutes.get("/", async (c) => {
 albumRoutes.post("/", async (c) => {
   const db = createDb(c.env.DB);
   const input = parseBody(createAlbumSchema, await c.req.json());
-  const albumId = await createAlbum(db, c.get("user").id, input);
+  const albumId = await createAlbum(c.env, db, c.get("user").id, input);
   const album = await getAlbum(c.env, db, c.get("user").id, albumId);
   return c.json({ data: album }, 201);
 });
@@ -70,6 +71,7 @@ albumRoutes.post("/:albumId/moments/drafts", async (c) => {
   const db = createDb(c.env.DB);
   const input = parseBody(createMomentSchema, await c.req.json());
   const momentId = await createDraftMoment(
+    c.env,
     db,
     c.get("user").id,
     c.req.param("albumId"),

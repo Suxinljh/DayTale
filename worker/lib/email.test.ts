@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { maskEmail, otpEmailContent } from "@worker/lib/email";
+import { emailTransportReady, maskEmail, otpEmailContent } from "@worker/lib/email";
+import type { Env } from "@worker/types";
+
+const productionEnv = (patch: Partial<Env> = {}) =>
+  ({ APP_BASE_URL: "https://daytale.luckysuxin.top", ...patch }) as Env;
 
 describe("maskEmail", () => {
   it("keeps only the first character of the local part", () => {
@@ -54,5 +58,27 @@ describe("otpEmailContent for password reset", () => {
   it("carries the code", () => {
     expect(text).toContain("654321");
     expect(html).toContain("654321");
+  });
+});
+
+describe("emailTransportReady", () => {
+  it("refuses to log codes in production without a binding", () => {
+    expect(emailTransportReady(productionEnv())).toBe(false);
+  });
+
+  it("accepts a configured binding", () => {
+    expect(emailTransportReady(productionEnv({ EMAIL: {} as never }))).toBe(true);
+  });
+
+  it("refuses a log-only transport in production", () => {
+    expect(
+      emailTransportReady(productionEnv({ EMAIL: {} as never, EMAIL_TRANSPORT: "log" })),
+    ).toBe(false);
+  });
+
+  it("allows the log fallback on localhost", () => {
+    expect(
+      emailTransportReady({ APP_BASE_URL: "http://localhost:5173" } as Env),
+    ).toBe(true);
   });
 });

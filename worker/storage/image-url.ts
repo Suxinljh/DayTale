@@ -15,14 +15,29 @@ function toBase64Url(buffer: ArrayBuffer): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function sign(secret: string, payload: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
+/**
+ * `importKey` is not free and every signed URL needs it. An isolate signs
+ * hundreds of URLs per list request, so the derived key is cached per secret.
+ */
+const keyCache = new Map<string, Promise<CryptoKey>>();
+
+function hmacKey(secret: string): Promise<CryptoKey> {
+  const cached = keyCache.get(secret);
+  if (cached) return cached;
+
+  const imported = crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
+  keyCache.set(secret, imported);
+  return imported;
+}
+
+async function sign(secret: string, payload: string): Promise<string> {
+  const key = await hmacKey(secret);
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
   return toBase64Url(signature);
 }

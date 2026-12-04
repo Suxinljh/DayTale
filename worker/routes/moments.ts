@@ -5,6 +5,7 @@ import { uploadIntentsSchema } from "@shared/schemas/asset";
 import { updateMomentSchema } from "@shared/schemas/moment";
 import { parseBody } from "@worker/lib/validate";
 import { requireUser } from "@worker/middleware/auth";
+import { businessRateLimit } from "@worker/middleware/rate-limit";
 import {
   deleteMoment,
   getMoment,
@@ -16,7 +17,7 @@ import type { AppEnv } from "@worker/types";
 
 export const momentRoutes = new Hono<AppEnv>();
 
-momentRoutes.use("*", requireUser);
+momentRoutes.use("*", requireUser, businessRateLimit);
 
 momentRoutes.get("/:momentId", async (c) => {
   const db = createDb(c.env.DB);

@@ -1,8 +1,9 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
-import { albums, assets, moments, storageDeletionJobs } from "@db/schema";
+import { albums, assets, moments } from "@db/schema";
 import type { MomentDetail, MomentSummary } from "@shared/types";
+import { chunk, selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
 import { ApiError } from "@worker/lib/errors";
 import { numberFromEnv } from "@worker/lib/validate";
@@ -11,6 +12,8 @@ import {
   getOwnedAlbum,
   getOwnedMoment,
 } from "@worker/services/permission.service";
+import { assertCanCreateMoment } from "@worker/services/quota.service";
+import { enqueueAssetDeletionJobs } from "@worker/storage/deletion-jobs";
 import { buildImageUrl } from "@worker/storage/image-url";
 import type { Env } from "@worker/types";
 
@@ -44,24 +47,26 @@ async function loadAssetsByMoment(
   const grouped = new Map<string, GalleryAsset[]>();
   if (momentIds.length === 0) return grouped;
 
-  const rows = await db
-    .select({
-      id: assets.id,
-      momentId: assets.momentId,
-      thumbnailKey: assets.thumbnailKey,
-      originalKey: assets.originalKey,
-      width: assets.width,
-      height: assets.height,
-    })
-    .from(assets)
-    .where(
-      and(
-        inArray(assets.momentId, momentIds),
-        eq(assets.status, "ready"),
-        isNull(assets.deletedAt),
-      ),
-    )
-    .orderBy(assets.sortOrder, assets.createdAt);
+  const rows = await selectInChunks(momentIds, (chunkIds) =>
+    db
+      .select({
+        id: assets.id,
+        momentId: assets.momentId,
+        thumbnailKey: assets.thumbnailKey,
+        originalKey: assets.originalKey,
+        width: assets.width,
+        height: assets.height,
+      })
+      .from(assets)
+      .where(
+        and(
+          inArray(assets.momentId, chunkIds),
+          eq(assets.status, "ready"),
+          isNull(assets.deletedAt),
+        ),
+      )
+      .orderBy(assets.sortOrder, assets.createdAt),
+  );
 
   for (const row of rows) {
     const list = grouped.get(row.momentId) ?? [];
@@ -175,12 +180,15 @@ export async function getMoment(
 }
 
 export async function createDraftMoment(
+  env: Env,
   db: Database,
   userId: string,
   albumId: string,
   input: { title: string; eventDate: string; description?: string },
 ): Promise<string> {
   await getOwnedAlbum(db, userId, albumId);
+  await assertCanCreateMoment(env, db, albumId);
+
   const now = Date.now();
   const momentId = crypto.randomUUID();
 
@@ -271,7 +279,7 @@ export async function deleteMoment(
   userId: string,
   momentId: string,
 ): Promise<void> {
-  const { moment } = await getOwnedMoment(db, userId, momentId);
+  const { moment, album } = await getOwnedMoment(db, userId, momentId);
   const now = Date.now();
 
   const momentAssets = await db
@@ -291,39 +299,32 @@ export async function deleteMoment(
     db.update(albums).set({ updatedAt: now }).where(eq(albums.id, moment.albumId)),
   ];
 
-  if (momentAssets.length > 0) {
+  // Deleting a moment must not leave the album cover pointing at a photo that
+  // is about to disappear (same cleanup `deleteAsset` performs).
+  if (
+    album.coverAssetId &&
+    momentAssets.some((asset) => asset.id === album.coverAssetId)
+  ) {
+    statements.push(
+      db
+        .update(albums)
+        .set({ coverAssetId: null, updatedAt: now })
+        .where(eq(albums.id, album.id)),
+    );
+  }
+
+  // 90 ids + 3 SET values stays under D1's 100 bound parameters.
+  for (const ids of chunk(momentAssets.map((asset) => asset.id))) {
     statements.push(
       db
         .update(assets)
         .set({ deletedAt: now, status: "deleting", updatedAt: now })
-        .where(
-          inArray(
-            assets.id,
-            momentAssets.map((asset) => asset.id),
-          ),
-        ),
+        .where(inArray(assets.id, ids)),
     );
+  }
 
-    for (const asset of momentAssets) {
-      for (const key of [asset.originalKey, asset.thumbnailKey]) {
-        if (!key) continue;
-        statements.push(
-          db
-            .insert(storageDeletionJobs)
-            .values({
-              id: crypto.randomUUID(),
-              objectKey: key,
-              assetId: asset.id,
-              status: "pending",
-              attemptCount: 0,
-              nextAttemptAt: now,
-              createdAt: now,
-              updatedAt: now,
-            })
-            .onConflictDoNothing(),
-        );
-      }
-    }
+  for (const asset of momentAssets) {
+    statements.push(...enqueueAssetDeletionJobs(db, asset, now));
   }
 
   await runBatch(db, statements);

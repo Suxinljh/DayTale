@@ -1,69 +1,198 @@
-import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
-import { assets, moments, storageDeletionJobs } from "@db/schema";
+import { albums, assets, moments, otpSendQuota, storageDeletionJobs } from "@db/schema";
+import { runBatch } from "@worker/lib/db-batch";
 import { numberFromEnv } from "@worker/lib/validate";
-import { deleteObject } from "@worker/storage/r2-client";
+import { enqueueAssetDeletionJobs } from "@worker/storage/deletion-jobs";
+import { deleteObjects } from "@worker/storage/r2-client";
 import type { Env } from "@worker/types";
 
 const MAX_BACKOFF_MS = 6 * 60 * 60 * 1000;
 
+/** A job stuck in `processing` for longer than this is assumed abandoned. */
+const PROCESSING_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** R2 accepts up to 1000 keys per delete call; one batch of jobs per tick. */
+const JOB_BATCH_SIZE = 100;
+
 /**
  * Drains due R2 deletion jobs. Idempotent: a missing object counts as success,
  * and failures are retried with exponential backoff instead of being dropped.
+ *
+ * Jobs are deleted with one batched R2 call instead of one subrequest per
+ * object, and the whole batch is claimed in a single D1 batch, so a tick costs a
+ * handful of subrequests rather than `3 × limit`.
  */
 export async function processDeletionJobs(
   env: Env,
   db: Database,
-  limit = 25,
+  limit = JOB_BATCH_SIZE,
 ): Promise<void> {
   const now = Date.now();
   const jobs = await db
     .select()
     .from(storageDeletionJobs)
     .where(
-      and(
-        inArray(storageDeletionJobs.status, ["pending", "failed"]),
-        lte(storageDeletionJobs.nextAttemptAt, now),
+      or(
+        and(
+          inArray(storageDeletionJobs.status, ["pending", "failed"]),
+          lte(storageDeletionJobs.nextAttemptAt, now),
+        ),
+        // A worker killed between "claim" and "write result" leaves the row in
+        // `processing` forever unless it is re-claimable after a timeout.
+        and(
+          eq(storageDeletionJobs.status, "processing"),
+          lte(storageDeletionJobs.updatedAt, now - PROCESSING_TIMEOUT_MS),
+        ),
       ),
     )
     .limit(limit);
 
-  for (const job of jobs) {
-    await db
-      .update(storageDeletionJobs)
-      .set({ status: "processing", updatedAt: Date.now() })
-      .where(eq(storageDeletionJobs.id, job.id));
+  if (jobs.length === 0) return;
 
-    try {
-      await deleteObject(env, job.objectKey);
-      const doneAt = Date.now();
-      await db
+  await runBatch(
+    db,
+    jobs.map((job) =>
+      db
         .update(storageDeletionJobs)
-        .set({
-          status: "done",
-          completedAt: doneAt,
-          updatedAt: doneAt,
-          attemptCount: job.attemptCount + 1,
-          lastError: null,
-        })
-        .where(eq(storageDeletionJobs.id, job.id));
-    } catch (error) {
-      const attemptCount = job.attemptCount + 1;
-      const backoff = Math.min(2 ** attemptCount * 60_000, MAX_BACKOFF_MS);
-      await db
-        .update(storageDeletionJobs)
-        .set({
-          status: "failed",
-          attemptCount,
-          nextAttemptAt: Date.now() + backoff,
-          lastError:
-            error instanceof Error ? error.message.slice(0, 500) : "Unknown error",
-          updatedAt: Date.now(),
-        })
-        .where(eq(storageDeletionJobs.id, job.id));
-    }
+        .set({ status: "processing", updatedAt: Date.now() })
+        .where(eq(storageDeletionJobs.id, job.id)),
+    ),
+  );
+
+  try {
+    await deleteObjects(
+      env,
+      jobs.map((job) => job.objectKey),
+    );
+    const doneAt = Date.now();
+    await runBatch(
+      db,
+      jobs.map((job) =>
+        db
+          .update(storageDeletionJobs)
+          .set({
+            status: "done",
+            completedAt: doneAt,
+            updatedAt: doneAt,
+            attemptCount: job.attemptCount + 1,
+            lastError: null,
+          })
+          .where(eq(storageDeletionJobs.id, job.id)),
+      ),
+    );
+  } catch (error) {
+    // The batch delete is all-or-nothing, so every job in it backs off together.
+    const message = error instanceof Error ? error.message.slice(0, 500) : "Unknown error";
+    await runBatch(
+      db,
+      jobs.map((job) => {
+        const attemptCount = job.attemptCount + 1;
+        const backoff = Math.min(2 ** attemptCount * 60_000, MAX_BACKOFF_MS);
+        return db
+          .update(storageDeletionJobs)
+          .set({
+            status: "failed",
+            attemptCount,
+            nextAttemptAt: Date.now() + backoff,
+            lastError: message,
+            updatedAt: Date.now(),
+          })
+          .where(eq(storageDeletionJobs.id, job.id));
+      }),
+    );
   }
+}
+
+/**
+ * Reclaims uploads that never became ready: an intent was issued, maybe bytes
+ * were PUT, but `complete` never ran. Nothing else deletes those rows or their
+ * objects, so without this the bucket grows silently.
+ */
+export async function cleanupAbandonedAssets(env: Env, db: Database): Promise<void> {
+  const hours = numberFromEnv(env.UPLOAD_ABANDON_HOURS, 48);
+  const cutoff = Date.now() - hours * 60 * 60 * 1000;
+
+  const stale = await db
+    .select({
+      id: assets.id,
+      originalKey: assets.originalKey,
+      thumbnailKey: assets.thumbnailKey,
+    })
+    .from(assets)
+    .where(
+      and(
+        inArray(assets.status, ["pending", "uploading", "failed"]),
+        isNull(assets.deletedAt),
+        lte(assets.createdAt, cutoff),
+      ),
+    )
+    .limit(50);
+
+  if (stale.length === 0) return;
+
+  const now = Date.now();
+  const statements: unknown[] = [];
+  for (const asset of stale) {
+    statements.push(
+      db
+        .update(assets)
+        .set({ deletedAt: now, status: "deleting", updatedAt: now })
+        .where(eq(assets.id, asset.id)),
+      ...enqueueAssetDeletionJobs(db, asset, now),
+    );
+  }
+
+  await runBatch(db, statements);
+  console.log(JSON.stringify({ event: "assets.abandoned", count: stale.length }));
+}
+
+/**
+ * Finishes deletions that a chunked batch could not complete: an album or
+ * moment is soft-deleted but some of its assets were never flagged, because the
+ * Worker failed partway through `deleteAlbum` / `deleteMoment`. Those assets are
+ * unreachable through the API yet still occupy R2 forever without this pass.
+ */
+export async function reconcileDeletedContainers(
+  db: Database,
+  limit = 100,
+): Promise<void> {
+  const orphans = await db
+    .select({
+      id: assets.id,
+      originalKey: assets.originalKey,
+      thumbnailKey: assets.thumbnailKey,
+    })
+    .from(assets)
+    .innerJoin(moments, eq(assets.momentId, moments.id))
+    .innerJoin(albums, eq(moments.albumId, albums.id))
+    .where(
+      and(
+        isNull(assets.deletedAt),
+        or(isNotNull(moments.deletedAt), isNotNull(albums.deletedAt)),
+      ),
+    )
+    .limit(limit);
+
+  if (orphans.length === 0) return;
+
+  const now = Date.now();
+  const statements: unknown[] = [];
+  for (const asset of orphans) {
+    statements.push(
+      db
+        .update(assets)
+        .set({ deletedAt: now, status: "deleting", updatedAt: now })
+        .where(eq(assets.id, asset.id)),
+      ...enqueueAssetDeletionJobs(db, asset, now),
+    );
+  }
+
+  await runBatch(db, statements);
+  console.log(
+    JSON.stringify({ event: "assets.reconciled", count: orphans.length }),
+  );
 }
 
 /**
@@ -95,4 +224,22 @@ export async function cleanupStaleDrafts(env: Env, db: Database): Promise<void> 
   if (stale.length > 0) {
     console.log(JSON.stringify({ event: "drafts.cleaned", count: stale.length }));
   }
+}
+
+/** Bounds D1 growth: finished jobs and stale OTP counters have no further use. */
+export async function purgeExpiredRows(db: Database): Promise<void> {
+  const now = Date.now();
+
+  await db
+    .delete(storageDeletionJobs)
+    .where(
+      and(
+        eq(storageDeletionJobs.status, "done"),
+        lt(storageDeletionJobs.completedAt, now - 7 * 24 * 60 * 60 * 1000),
+      ),
+    );
+
+  await db
+    .delete(otpSendQuota)
+    .where(lt(otpSendQuota.windowStart, now - 24 * 60 * 60 * 1000));
 }
