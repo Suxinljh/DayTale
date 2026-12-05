@@ -3,27 +3,36 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ArrowLeft01FreeIcons } from "@hugeicons/core-free-icons";
+import { ArrowLeft01FreeIcons, Delete02FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { PhotoMasonry } from "@/components/photo-gallery/PhotoMasonry";
 import { PhotoViewer } from "@/components/photo-viewer/PhotoViewer";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadMoreSentinel } from "@/components/ui/load-more";
+import { MoreMenu } from "@/components/ui/more-menu";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { notify } from "@/components/ui/toast";
 import { formatEventDate, countLabel } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/services/api-client";
-import type { AssetView } from "@shared/types";
+import { imageCache } from "@/features/image-cache/core/cache-manager";
+import { useImageCache } from "@/features/image-cache/react/image-cache-context";
+import type { AlbumDetail, AssetView, MomentSummary, Page } from "@shared/types";
 
 export function MomentPage() {
   const { albumId = "", momentId = "" } = useParams();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { accountId } = useImageCache();
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const momentQuery = useQuery({
     queryKey: queryKeys.moment(momentId),
@@ -42,10 +51,86 @@ export function MomentPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (asset: AssetView) => api.assets.remove(asset.id),
-    onSuccess: async () => {
+    onSuccess: async (_result, asset) => {
       setViewerIndex(null);
+      // The server deleted the bytes, so the local copy must not outlive them.
+      if (accountId) {
+        await imageCache.purgeAsset(accountId, asset.id).catch(() => undefined);
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.moment(momentId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.album(albumId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.albumTimeline(albumId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.albums }),
+      ]);
+    },
+  });
+
+  /**
+   * Optimistic: the timeline row and the album's counters drop the moment
+   * before the request lands, so the page behind the dialog is already correct
+   * when we navigate back. A failed delete puts both caches back.
+   */
+  const deleteMomentMutation = useMutation({
+    mutationFn: (moment: MomentSummary) => api.moments.remove(moment.id),
+    onMutate: async (moment) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: queryKeys.albumTimeline(albumId) }),
+        queryClient.cancelQueries({ queryKey: queryKeys.album(albumId) }),
+      ]);
+
+      const previousTimeline = queryClient.getQueryData<
+        InfiniteData<Page<MomentSummary>>
+      >(queryKeys.albumTimeline(albumId));
+      const previousAlbum = queryClient.getQueryData<AlbumDetail>(
+        queryKeys.album(albumId),
+      );
+
+      queryClient.setQueryData<InfiniteData<Page<MomentSummary>>>(
+        queryKeys.albumTimeline(albumId),
+        (current) =>
+          current && {
+            ...current,
+            pages: current.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((item) => item.id !== moment.id),
+            })),
+          },
+      );
+      queryClient.setQueryData<AlbumDetail>(queryKeys.album(albumId), (current) =>
+        current
+          ? {
+              ...current,
+              momentCount: Math.max(0, current.momentCount - 1),
+              photoCount: Math.max(0, current.photoCount - moment.photoCount),
+              updatedAt: Date.now(),
+            }
+          : current,
+      );
+
+      navigate(`/albums/${albumId}`, { replace: true });
+      return { previousTimeline, previousAlbum };
+    },
+    onError: (_error, _moment, context) => {
+      if (context?.previousTimeline) {
+        queryClient.setQueryData(
+          queryKeys.albumTimeline(albumId),
+          context.previousTimeline,
+        );
+      }
+      if (context?.previousAlbum) {
+        queryClient.setQueryData(queryKeys.album(albumId), context.previousAlbum);
+      }
+      notify("删除瞬间失败，已恢复。");
+    },
+    onSuccess: async (_result, moment) => {
+      // The server is dropping the bytes, so the local copies must not outlive them.
+      if (accountId) {
+        await imageCache.purgeMoment(accountId, moment.id).catch(() => undefined);
+      }
+      queryClient.removeQueries({ queryKey: queryKeys.moment(moment.id) });
+      queryClient.removeQueries({ queryKey: queryKeys.momentAssets(moment.id) });
+      await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.album(albumId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.albumTimeline(albumId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.albums }),
@@ -94,7 +179,21 @@ export function MomentPage() {
       </Link>
 
       <header className="max-w-3xl space-y-4 border-b border-line pb-8">
-        <h1 className="text-4xl leading-[1.06] sm:text-5xl">{moment.title}</h1>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="min-w-0 text-4xl leading-[1.06] sm:text-5xl">{moment.title}</h1>
+          <MoreMenu
+            label="瞬间操作"
+            className="mt-1.5"
+            actions={[
+              {
+                key: "delete",
+                label: "删除瞬间",
+                icon: Delete02FreeIcons,
+                onSelect: () => setConfirmingDelete(true),
+              },
+            ]}
+          />
+        </div>
         {moment.description ? (
           <p className="text-sm leading-relaxed text-neutral-450">{moment.description}</p>
         ) : null}
@@ -131,6 +230,22 @@ export function MomentPage() {
           onDelete={(asset) => deleteMutation.mutate(asset)}
         />
       ) : null}
+
+      <ConfirmDialog
+        isOpen={confirmingDelete}
+        title={`删除「${moment.title}」？`}
+        body={
+          <>
+            这个瞬间和其中的 {countLabel(moment.photoCount, "张照片")}
+            会一起移除。删除后无法恢复。
+          </>
+        }
+        confirmLabel="删除瞬间"
+        pendingLabel="正在删除…"
+        isPending={deleteMomentMutation.isPending}
+        onCancel={() => setConfirmingDelete(false)}
+        onConfirm={() => deleteMomentMutation.mutate(moment)}
+      />
     </div>
   );
 }

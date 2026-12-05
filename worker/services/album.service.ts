@@ -320,13 +320,10 @@ export async function listAlbums(
       cursor ? Promise.resolve(null) : loadLibraryTotals(db, userId),
     ]);
 
-  // The fallback "most recently updated" album only exists on the first page —
-  // later pages must not mark their own first row as featured.
-  const featuredId = preferences?.featuredAlbumId
-    ? preferences.featuredAlbumId
-    : cursor
-      ? null
-      : (pageRows[0]?.id ?? null);
+  // `featured` is the album the user pinned, nothing more: with no pin the
+  // featured page falls back to the most recently updated album on its own, and
+  // a badge on a card must never claim a choice the user did not make.
+  const featuredId = preferences?.featuredAlbumId ?? null;
 
   const items = pageRows.map((row) => ({
     id: row.id,
@@ -363,13 +360,6 @@ export async function getAlbum(
     ],
   );
 
-  const featuredId = preferences?.featuredAlbumId;
-  const fallback = await db
-    .select({ id: albums.id })
-    .from(albums)
-    .where(and(eq(albums.userId, userId), isNull(albums.deletedAt)))
-    .orderBy(desc(albums.updatedAt))
-    .get();
   return {
     id: album.id,
     title: album.title,
@@ -381,7 +371,7 @@ export async function getAlbum(
     photoCount: photoCounts.get(albumId) ?? 0,
     createdAt: album.createdAt,
     updatedAt: album.updatedAt,
-    featured: (featuredId ?? fallback?.id) === albumId,
+    featured: preferences?.featuredAlbumId === albumId,
   };
 }
 

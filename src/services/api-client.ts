@@ -122,6 +122,10 @@ export const api = {
       request<{ featuredAlbumId: string }>(`/api/albums/${albumId}/feature`, {
         method: "POST",
       }),
+    unfeature: (albumId: string) =>
+      request<{ featuredAlbumId: null }>(`/api/albums/${albumId}/feature`, {
+        method: "DELETE",
+      }),
     timeline: (albumId: string, options: PageOptions = {}) =>
       requestPage<MomentSummary>(withQuery(`/api/albums/${albumId}/moments`, options), {
         signal: options.signal,

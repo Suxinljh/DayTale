@@ -15,6 +15,7 @@ import {
   updateAlbum,
 } from "@worker/services/album.service";
 import { createDraftMoment, listTimeline } from "@worker/services/moment.service";
+import { clearFeaturedAlbum } from "@worker/services/settings.service";
 import type { AppEnv } from "@worker/types";
 
 export const albumRoutes = new Hono<AppEnv>();
@@ -69,6 +70,12 @@ albumRoutes.post("/:albumId/feature", async (c) => {
   const db = createDb(c.env.DB);
   await setFeaturedAlbum(db, c.get("user").id, c.req.param("albumId"));
   return c.json({ data: { featuredAlbumId: c.req.param("albumId") } });
+});
+
+albumRoutes.delete("/:albumId/feature", async (c) => {
+  const db = createDb(c.env.DB);
+  await clearFeaturedAlbum(db, c.get("user").id, c.req.param("albumId"));
+  return c.json({ data: { featuredAlbumId: null } });
 });
 
 albumRoutes.get("/:albumId/moments", async (c) => {
