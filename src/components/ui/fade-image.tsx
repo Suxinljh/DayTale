@@ -1,7 +1,14 @@
-import { useLayoutEffect, useRef, useState, type ImgHTMLAttributes } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ImgHTMLAttributes,
+} from "react";
 import { Spinner } from "@heroui/react";
 
 import { cn } from "@/lib/utils";
+import { useInViewOnce } from "@/lib/use-in-view-once";
 import { useCachedImage } from "@/features/image-cache/react/use-cached-image";
 import type { ImageIntent } from "@/features/image-cache/core/types";
 
@@ -53,7 +60,10 @@ export function FadeImage({
   const [ready, setReady] = useState(false);
   const ref = useRef<HTMLImageElement>(null);
   const onReadyRef = useRef(onReady);
-  const cached = useCachedImage(src, intent);
+  /** Whatever is currently standing in the frame — placeholder or <img>. */
+  const frameRef = useRef<HTMLElement | null>(null);
+  const inView = useInViewOnce(frameRef);
+  const cached = useCachedImage(src, intent, inView);
   const resolvedSrc = cached.src;
   /** Declared size, used to reserve the frame before any bitmap exists. */
   const ratio =
@@ -62,6 +72,15 @@ export function FadeImage({
       : undefined;
 
   onReadyRef.current = onReady;
+
+  const attachFrame = useCallback((node: HTMLElement | null) => {
+    frameRef.current = node;
+  }, []);
+
+  const attachImage = useCallback((node: HTMLImageElement | null) => {
+    ref.current = node;
+    frameRef.current = node;
+  }, []);
 
   useLayoutEffect(() => {
     const img = ref.current;
@@ -79,6 +98,7 @@ export function FadeImage({
     return (
       <div
         aria-hidden
+        ref={attachFrame}
         className={cn(
           placeholder === "spinner" && "flex items-center justify-center",
           className,
@@ -95,7 +115,7 @@ export function FadeImage({
   return (
     <img
       {...props}
-      ref={ref}
+      ref={attachImage}
       src={resolvedSrc}
       alt={alt}
       width={width}

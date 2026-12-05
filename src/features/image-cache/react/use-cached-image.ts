@@ -25,10 +25,16 @@ export interface CachedImage {
  * becomes a local Blob URL is decided here. When anything is off — signed out,
  * unfamiliar URL, storage unavailable, fetch failure — the original URL is
  * returned and the page behaves exactly as before the cache existed.
+ *
+ * `enabled` is the visibility gate: while it is false the lookup is not even
+ * started, so an off-screen photo costs no network. It is meant to move false →
+ * true once, never back. A memory hit still wins over the gate, since rendering
+ * a Blob already in RAM is free.
  */
 export function useCachedImage(
   src: string | undefined,
   intent: ImageIntent = "browse",
+  enabled = true,
 ): CachedImage {
   const { accountId, cache } = useImageCache();
   const [state, setState] = useState<CachedImage>(() => {
@@ -41,6 +47,9 @@ export function useCachedImage(
       setState({ src: undefined, fromCache: false });
       return;
     }
+
+    // Nothing has been asked of this photo yet: it is still out of view.
+    if (!enabled) return;
 
     let cancelled = false;
     let release: (() => void) | null = null;
@@ -76,7 +85,7 @@ export function useCachedImage(
       window.clearTimeout(timeout);
       release?.();
     };
-  }, [src, accountId, intent, cache]);
+  }, [src, accountId, intent, cache, enabled]);
 
   return state;
 }

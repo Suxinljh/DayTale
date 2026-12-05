@@ -113,16 +113,22 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
    * Warms the frames either side of the focus. The strip is a filmstrip: the
    * only moment the user is likely to look at next is one arrow away, so the
    * window stays small instead of preloading the album.
+   *
+   * Off-screen frames hold nothing on their own — the visibility gate only lets
+   * a frame start loading once it is within 600px of the viewport, roughly one
+   * and a half cards. Three each side reaches past that margin so a drag never
+   * lands on an empty frame; the short delay still lets the centred card win
+   * the bandwidth it was going to get anyway.
    */
   const warmNeighbours = useCallback(
     (center: number) => {
       window.clearTimeout(warmTimerRef.current);
       warmTimerRef.current = window.setTimeout(() => {
-        for (let offset = -2; offset <= 2; offset += 1) {
+        for (let offset = -3; offset <= 3; offset += 1) {
           const moment = moments?.[center + offset];
           if (moment) preloadImage(accountId, moment.coverUrl);
         }
-      }, 150);
+      }, 100);
     },
     [moments, accountId],
   );
