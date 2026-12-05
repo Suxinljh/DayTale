@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { Link, useNavigate, useParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { EventDatePicker } from "@/components/ui/event-date-picker";
 import { formatBytes } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/services/api-client";
@@ -144,16 +145,15 @@ export function NewMomentPage() {
           />
         </label>
 
-        <label className="block">
+        <div>
           <span className={labelClass}>发生日期</span>
-          <input
-            type="date"
+          <EventDatePicker
+            className="mt-2.5"
             value={eventDate}
-            onChange={(event) => setEventDate(event.target.value)}
-            required
-            className="field-surface mt-2.5 h-14 w-full rounded-full px-5 text-[15px] text-neutral-0 outline-none"
+            onChange={setEventDate}
+            disabled={working}
           />
-        </label>
+        </div>
 
         <label className="block">
           <span className={labelClass}>描述 · 选填</span>
