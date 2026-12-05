@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Add01FreeIcons, ArrowRight01FreeIcons } from "@hugeicons/core-free-icons";
+import {
+  Add01FreeIcons,
+  ArrowRight01FreeIcons,
+  ViewFreeIcons,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "react-router";
 
@@ -144,26 +148,24 @@ export function FeaturedPage() {
           onFocusMomentChange={setFocusedMoment}
         />
 
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           {focusedMoment ? (
             <Link
               to={`/albums/${active.id}/moments/${focusedMoment.id}`}
-              className="inline-flex items-center gap-2 rounded-full border border-line px-6 py-3 text-[13px] text-neutral-0 transition-colors hover:border-neutral-0 hover:bg-neutral-0 hover:text-neutral-1000"
+              aria-label={`查看「${focusedMoment.title}」`}
+              title="查看瞬间"
+              className="inline-grid size-10 place-items-center rounded-full bg-neutral-800 text-neutral-0 transition-colors hover:bg-neutral-700"
             >
-              查看瞬间
-              <HugeiconsIcon
-                icon={ArrowRight01FreeIcons}
-                aria-hidden
-                className="size-4"
-              />
+              <HugeiconsIcon icon={ViewFreeIcons} aria-hidden className="size-4" />
             </Link>
           ) : null}
           <Link
             to={`/albums/${active.id}/moments/new`}
-            className="inline-flex items-center gap-2 rounded-full bg-neutral-0 px-6 py-3 text-[13px] font-medium text-neutral-1000 transition-colors hover:bg-neutral-200"
+            aria-label="添加瞬间"
+            title="添加瞬间"
+            className="inline-grid size-10 place-items-center rounded-full bg-neutral-800 text-neutral-0 transition-colors hover:bg-neutral-700"
           >
             <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
-            添加瞬间
           </Link>
         </div>
       </section>
