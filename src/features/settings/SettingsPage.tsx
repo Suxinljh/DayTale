@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { ListBox, Select } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -11,15 +11,17 @@ import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
 
 import { PasswordSection } from "./PasswordSection";
+import { SignOutDialog } from "./SignOutDialog";
 
-/** Cards are label-left / value-right rows split by hairlines (reference screenshot 3). */
+/** Cards are label-left / value-right rows split by inset hairlines. */
 const cardClass = "overflow-hidden rounded-[20px] border border-line bg-neutral-0/[0.03]";
 const rowClass =
   "flex min-h-[64px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4";
 const labelClass = "text-[14px] text-neutral-0";
 const valueClass = "text-[14px] text-neutral-450";
+/** Borderless chip: the fill alone marks the control. */
 const chipClass =
-  "h-9 shrink-0 rounded-full border border-line bg-neutral-0/[0.06] px-4 text-[13px] text-neutral-0 transition-colors hover:border-neutral-600 hover:bg-neutral-0/[0.1]";
+  "h-9 shrink-0 rounded-full bg-neutral-0/[0.06] px-4 text-[13px] text-neutral-0 transition-colors hover:bg-neutral-0/[0.12]";
 
 const SECTIONS = [
   { id: "profile", label: "个人资料" },
@@ -33,6 +35,14 @@ export function SettingsPage() {
   const { data: session } = authClient.useSession();
   const queryClient = useQueryClient();
   const [active, setActive] = useState<string>("profile");
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    await authClient.signOut();
+    window.location.assign("/login");
+  };
 
   const settingsQuery = useQuery({
     queryKey: queryKeys.settings,
@@ -86,35 +96,40 @@ export function SettingsPage() {
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:items-start">
-        {/* Opaque plate on purpose: the item states below are solid neutral
-            steps, so a translucent panel would make the hover fill read darker
-            than the plate it sits on. */}
-        <nav
-          aria-label="设置分节"
-          className="hidden rounded-[22px] border border-line bg-paper-raised p-2 lg:sticky lg:top-24 lg:block"
-        >
-          {SECTIONS.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => jumpTo(id)}
-              aria-current={active === id ? "true" : undefined}
-              className={cn(
-                "flex h-10 w-full items-center rounded-[12px] px-3.5 text-left text-[14px] transition-colors",
-                active === id
-                  ? "bg-neutral-700 text-neutral-0"
-                  : "text-neutral-450 hover:bg-neutral-800 hover:text-neutral-0",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+        {/* Liquid glass panel. The wrapper carries the responsive display/hidden
+            utilities because `.liquid-glass` sets `display` unlayered and would
+            otherwise beat `hidden`. Item states are white-alpha washes rather
+            than solid neutral steps — over a translucent plate a solid dark
+            fill reads darker than the panel it sits on. */}
+        <div className="hidden lg:sticky lg:top-24 lg:block">
+          <nav
+            aria-label="设置分节"
+            className="liquid-glass liquid-glass-panel p-2"
+            style={{ "--lg-radius": "22px", gap: "2px" } as CSSProperties}
+          >
+            {SECTIONS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => jumpTo(id)}
+                aria-current={active === id ? "true" : undefined}
+                className={cn(
+                  "flex h-10 w-full items-center rounded-[12px] px-3.5 text-left text-[14px] transition-colors",
+                  active === id
+                    ? "bg-neutral-0/[0.14] text-neutral-0"
+                    : "text-neutral-450 hover:bg-neutral-0/[0.06] hover:text-neutral-0",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        </div>
 
         <div className="space-y-5">
           <section id="profile" className="scroll-mt-24">
             <h2 className="sr-only">个人资料</h2>
-            <div className={`${cardClass} divide-y divide-line`}>
+            <div className={`${cardClass} rule-inset`}>
               <div className={rowClass}>
                 <span className={labelClass}>昵称</span>
                 <span className={valueClass}>{session?.user.name}</span>
@@ -142,7 +157,7 @@ export function SettingsPage() {
                   }
                   isDisabled={updateFeatured.isPending || albums.length === 0}
                 >
-                  <Select.Trigger className="field-surface h-11 w-full rounded-full pr-3 pl-4 text-[13px] text-neutral-0">
+                  <Select.Trigger className="field-flat h-11 w-full rounded-full pr-3 pl-4 text-[13px] text-neutral-0">
                     <Select.Value />
                     <Select.Indicator className="text-neutral-450" />
                   </Select.Trigger>
@@ -169,7 +184,7 @@ export function SettingsPage() {
 
           <section id="storage" className="scroll-mt-24">
             <h2 className="sr-only">存储</h2>
-            <div className={`${cardClass} divide-y divide-line`}>
+            <div className={`${cardClass} rule-inset`}>
               <div className={rowClass}>
                 <span className={labelClass}>照片</span>
                 <span className={valueClass}>
@@ -216,10 +231,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   className={chipClass}
-                  onClick={async () => {
-                    await authClient.signOut();
-                    window.location.assign("/login");
-                  }}
+                  onClick={() => setSignOutOpen(true)}
                 >
                   退出登录
                 </button>
@@ -228,6 +240,13 @@ export function SettingsPage() {
           </section>
         </div>
       </div>
+
+      <SignOutDialog
+        isOpen={signOutOpen}
+        isPending={signingOut}
+        onCancel={() => setSignOutOpen(false)}
+        onConfirm={() => void handleSignOut()}
+      />
     </div>
   );
 }

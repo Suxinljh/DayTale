@@ -1,25 +1,60 @@
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { Checkbox, Spinner } from "@heroui/react";
+import { ViewFreeIcons, ViewOffFreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 
+import { cn } from "@/lib/utils";
 import { api, ApiClientError } from "@/services/api-client";
 
 const chipClass =
-  "h-9 shrink-0 rounded-full border border-line bg-neutral-0/[0.06] px-4 text-[13px] text-neutral-0 transition-colors hover:border-neutral-600 hover:bg-neutral-0/[0.1]";
+  "h-9 shrink-0 rounded-full bg-neutral-0/[0.06] px-4 text-[13px] text-neutral-0 transition-colors hover:bg-neutral-0/[0.12]";
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
 }
 
+/**
+ * Password fields get their own reveal toggle so a mistyped entry in any of
+ * the three rows can be checked before submitting. The toggle lives inside the
+ * pill, matching the sign-in field; the pill itself carries `field-flat` so the
+ * fill — not a hairline — marks the control, and the autofill repaint still
+ * applies through the wrapper.
+ */
 function Field({ label, ...props }: FieldProps) {
+  const [revealed, setRevealed] = useState(false);
+  const toggleable = props.type === "password";
+
   return (
     <label className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <span className="text-[13px] text-neutral-450">{label}</span>
-      <input
-        {...props}
-        className="field-surface h-11 w-full rounded-full px-4 text-[14px] text-neutral-0 outline-none sm:w-[260px]"
-      />
+      <div className="field-flat relative flex h-11 w-full items-center rounded-full sm:w-[260px]">
+        <input
+          {...props}
+          type={toggleable && revealed ? "text" : props.type}
+          className={cn(
+            "h-full min-w-0 flex-1 rounded-full bg-transparent px-4 text-[14px] text-neutral-0 caret-neutral-0 outline-none",
+            toggleable && "pr-11",
+          )}
+        />
+        {toggleable ? (
+          <button
+            type="button"
+            onClick={() => setRevealed((value) => !value)}
+            aria-pressed={revealed}
+            aria-label={revealed ? "隐藏密码" : "显示密码"}
+            className="absolute right-1.5 grid size-8 place-items-center rounded-full text-neutral-450 transition-colors hover:bg-neutral-0/[0.06] hover:text-neutral-0"
+          >
+            <HugeiconsIcon
+              icon={revealed ? ViewOffFreeIcons : ViewFreeIcons}
+              size={16}
+              strokeWidth={1.6}
+              aria-hidden
+            />
+          </button>
+        ) : null}
+      </div>
     </label>
   );
 }
@@ -116,8 +151,9 @@ export function PasswordSection() {
       </div>
 
       {open ? (
-        <form className="border-t border-line" onSubmit={handleSubmit}>
-          <div className="divide-y divide-line border-b border-line">
+        <form onSubmit={handleSubmit}>
+          <div aria-hidden className="mx-6 h-px bg-line" />
+          <div className="rule-inset">
             {passwordSet ? (
               <div className="px-6 py-4">
                 <Field
@@ -157,67 +193,67 @@ export function PasswordSection() {
                 autoComplete="new-password"
               />
             </div>
-          </div>
 
-          <div className="space-y-4 px-6 pt-5 pb-5">
-            {passwordSet ? (
-              <Checkbox
-                isSelected={revokeOthers}
-                onChange={setRevokeOthers}
-                className="text-[12px] leading-relaxed text-neutral-450"
-              >
-                <Checkbox.Content className="flex items-start gap-2.5 text-[12px] text-neutral-450">
-                  <Checkbox.Control className="mt-0.5 shrink-0 rounded-[5px] border border-bone-a300 bg-neutral-0/5">
-                    <Checkbox.Indicator />
-                  </Checkbox.Control>
-                  修改密码后，让其他设备退出登录。
-                </Checkbox.Content>
-              </Checkbox>
-            ) : null}
+            <div className="space-y-4 px-6 pt-5 pb-5">
+              {passwordSet ? (
+                <Checkbox
+                  isSelected={revokeOthers}
+                  onChange={setRevokeOthers}
+                  className="text-[12px] leading-relaxed text-neutral-450"
+                >
+                  <Checkbox.Content className="flex items-start gap-2.5 text-[12px] text-neutral-450">
+                    <Checkbox.Control className="mt-0.5 shrink-0 rounded-[5px] border border-bone-a300 bg-neutral-0/5">
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
+                    修改密码后，让其他设备退出登录。
+                  </Checkbox.Content>
+                </Checkbox>
+              ) : null}
 
-            {mismatch ? (
-              <p role="alert" className="text-[12px] text-red-300">
-                两次输入的密码不一致。
+              {mismatch ? (
+                <p role="alert" className="text-[12px] text-red-300">
+                  两次输入的密码不一致。
+                </p>
+              ) : null}
+
+              {errorMessage ? (
+                <p role="alert" className="text-[12px] text-red-300">
+                  {errorMessage}
+                </p>
+              ) : null}
+
+              {done ? <p className="text-[12px] text-neutral-0">{done}</p> : null}
+
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="submit"
+                  disabled={disabled}
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-neutral-800 px-5 text-[13px] text-neutral-0 transition-colors hover:bg-neutral-700 disabled:opacity-45"
+                >
+                  {mutation.isPending ? (
+                    <>
+                      <Spinner size="sm" color="current" aria-hidden />
+                      请稍候…
+                    </>
+                  ) : passwordSet ? (
+                    "确认修改"
+                  ) : (
+                    "确认设置"
+                  )}
+                </button>
+                <p className="text-[11px] text-neutral-450">至少 8 位。</p>
+              </div>
+
+              <p className="text-[11px] text-neutral-450">
+                想不起当前密码？{" "}
+                <Link
+                  to="/forgot-password"
+                  className="text-neutral-0 underline decoration-neutral-600 underline-offset-4"
+                >
+                  用邮箱验证码重设
+                </Link>
               </p>
-            ) : null}
-
-            {errorMessage ? (
-              <p role="alert" className="text-[12px] text-red-300">
-                {errorMessage}
-              </p>
-            ) : null}
-
-            {done ? <p className="text-[12px] text-neutral-0">{done}</p> : null}
-
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="submit"
-                disabled={disabled}
-                className="border border-bone-a200 bg-neutral-800 transition-colors hover:border-neutral-450 hover:bg-neutral-700 inline-flex h-10 items-center gap-2 rounded-full px-5 text-[13px] text-neutral-0 disabled:opacity-45"
-              >
-                {mutation.isPending ? (
-                  <>
-                    <Spinner size="sm" color="current" aria-hidden />
-                    请稍候…
-                  </>
-                ) : passwordSet ? (
-                  "确认修改"
-                ) : (
-                  "确认设置"
-                )}
-              </button>
-              <p className="text-[11px] text-neutral-450">至少 8 位。</p>
             </div>
-
-            <p className="text-[11px] text-neutral-450">
-              想不起当前密码？{" "}
-              <Link
-                to="/forgot-password"
-                className="text-neutral-0 underline decoration-neutral-600 underline-offset-4"
-              >
-                用邮箱验证码重设
-              </Link>
-            </p>
           </div>
         </form>
       ) : null}

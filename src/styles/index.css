@@ -161,6 +161,51 @@
     border-color: rgb(230 230 230 / 0.55);
   }
 
+  /* Borderless twin of `field-surface`, for controls that sit inside a card and
+     should read as a fill rather than an outlined pill. The fill alone carries
+     the edge, and it lifts a step on hover/focus instead of drawing a hairline.
+     Same base colour as `field-surface` so the autofill cover below still
+     paints the field invisible. */
+  .field-flat {
+    background-color: var(--color-neutral-800);
+    transition: background-color 200ms ease;
+  }
+
+  .field-flat:hover {
+    background-color: color-mix(
+      in oklab,
+      var(--color-neutral-800),
+      var(--color-neutral-0) 7%
+    );
+  }
+
+  .field-flat:focus-within,
+  .field-flat:focus {
+    background-color: color-mix(
+      in oklab,
+      var(--color-neutral-800),
+      var(--color-neutral-0) 11%
+    );
+  }
+
+  /* Grouped-list rule: each row after the first is separated by a hairline that
+     stops at the row's own text inset instead of running edge to edge, so the
+     card reads as one plate rather than stacked cells. */
+  .rule-inset > * + * {
+    position: relative;
+  }
+
+  .rule-inset > * + *::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: var(--rule-inset, 24px);
+    left: var(--rule-inset, 24px);
+    height: 1px;
+    background-color: var(--color-line);
+    pointer-events: none;
+  }
+
   /* Repaint the autofill cover in the field colour. Without this the browser
      leaves a lighter rectangle inside the plate once a password manager fills
      the form. */
@@ -169,7 +214,13 @@
   input.field-surface:-webkit-autofill:focus,
   .field-surface input:-webkit-autofill,
   .field-surface input:-webkit-autofill:hover,
-  .field-surface input:-webkit-autofill:focus {
+  .field-surface input:-webkit-autofill:focus,
+  input.field-flat:-webkit-autofill,
+  input.field-flat:-webkit-autofill:hover,
+  input.field-flat:-webkit-autofill:focus,
+  .field-flat input:-webkit-autofill,
+  .field-flat input:-webkit-autofill:hover,
+  .field-flat input:-webkit-autofill:focus {
     -webkit-text-fill-color: var(--color-neutral-0);
     caret-color: var(--color-neutral-0);
     box-shadow: 0 0 0 1000px var(--color-neutral-800) inset;
@@ -366,6 +417,16 @@
   z-index: 2;
 }
 
+/* Panel cut of the same surface: a full-width column instead of the header
+   pill's inline row. Without this the base class's `align-items: center` would
+   shrink every child to its text width, which collapses full-width buttons. */
+.liquid-glass-panel {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .liquid-glass:focus-visible {
   outline: 2px solid rgb(230 230 230 / 0.7);
   outline-offset: 2px;
@@ -398,6 +459,23 @@
   .liquid-glass {
     transition: none;
   }
+}
+
+/* =========================================================================
+   Sign-out confirmation. A native <dialog> carries the focus trap, Escape and
+   top-layer placement; only the page behind it needs styling. The card inside
+   is a `.liquid-glass` panel, so the dimmed page is what it refracts.
+   ========================================================================= */
+.sign-out-dialog {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.sign-out-dialog::backdrop {
+  background-color: rgb(0 0 0 / 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 
 /* =========================================================================
