@@ -44,6 +44,8 @@ export interface Env {
   ACCESS_URL_TTL_SECONDS: string;
   UPLOAD_URL_TTL_SECONDS: string;
   DRAFT_RETENTION_DAYS: string;
+  /** Days a deleted root stays restorable in the trash (defaults to 7). */
+  TRASH_RETENTION_DAYS?: string;
   /** Per-user capacity ceilings; defaults live in `quota.service.ts`. */
   MAX_ALBUMS_PER_USER?: string;
   MAX_MOMENTS_PER_ALBUM?: string;

@@ -13,6 +13,7 @@ import { assetRoutes } from "@worker/routes/assets";
 import { imageHandler } from "@worker/routes/images";
 import { momentRoutes } from "@worker/routes/moments";
 import { settingsRoutes } from "@worker/routes/settings";
+import { trashRoutes } from "@worker/routes/trash";
 import type { AppEnv, Env } from "@worker/types";
 
 const app = new Hono<AppEnv>();
@@ -125,6 +126,7 @@ app.route("/api/albums", albumRoutes);
 app.route("/api/moments", momentRoutes);
 app.route("/api/assets", assetRoutes);
 app.route("/api/settings", settingsRoutes);
+app.route("/api/trash", trashRoutes);
 
 /** Private image gateway — signed URLs only, never a public bucket. */
 app.on(["GET", "HEAD"], "/img/*", imageHandler);

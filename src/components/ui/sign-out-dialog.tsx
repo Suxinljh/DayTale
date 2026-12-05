@@ -14,6 +14,9 @@ interface SignOutDialogProps {
  * supplies the focus trap, Escape handling, inert page and top-layer placement,
  * and the card on top of it is the same liquid-glass surface as the header
  * pills. Destructive action sits on signal white, cancel on a faint fill.
+ *
+ * Shared by the settings page and the header account menu so both entry points
+ * confirm with exactly the same surface and copy.
  */
 export function SignOutDialog({
   isOpen,
@@ -66,7 +69,7 @@ export function SignOutDialog({
         </p>
         <p
           id="sign-out-body"
-          className="mt-3 text-[13px] leading-relaxed text-neutral-450"
+          className="mt-3 text-[13px] leading-relaxed text-neutral-100"
         >
           退出后需要重新用邮箱验证码或密码登录。
         </p>

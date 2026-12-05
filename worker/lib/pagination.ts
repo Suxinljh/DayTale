@@ -81,6 +81,16 @@ export type AlbumsCursor = z.infer<typeof albumsCursorSchema>;
 export type MomentsCursor = z.infer<typeof momentsCursorSchema>;
 export type AssetsCursor = z.infer<typeof assetsCursorSchema>;
 
+/** Trash list: roots of all three kinds ordered by (deleted_at, id) desc. */
+export const trashCursorSchema = z.object({
+  /** deleted_at of the last root on the previous page */
+  d: z.number().int(),
+  /** root id — tie-breaker for identical timestamps */
+  i: z.string().min(1),
+});
+
+export type TrashCursor = z.infer<typeof trashCursorSchema>;
+
 /** Admin console lists (Admin Console PRD §8). All sort newest-first. */
 export const adminUsersCursorSchema = z.object({
   /** user.created_at (ms) */

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { imageCache } from "@/features/image-cache/core/cache-manager";
 import { LogoMark } from "@/components/brand/LogoMark";
 import { LiquidGlassFilter } from "@/components/ui/liquid-glass-filter";
+import { SignOutDialog } from "@/components/ui/sign-out-dialog";
 import { PageSkeleton } from "@/components/ui/skeleton";
 
 import { UserMenu } from "./UserMenu";
@@ -43,6 +44,8 @@ export function AppShell() {
   const { data: session, isPending } = authClient.useSession();
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
+  /** Same confirmation the settings page uses, opened from the account menu. */
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const signedIn = Boolean(session);
 
@@ -136,7 +139,7 @@ export function AppShell() {
               email={session.user.email}
               initial={initial}
               signingOut={signingOut}
-              onSignOut={() => void handleSignOut()}
+              onSignOut={() => setSignOutOpen(true)}
             />
           </div>
         </div>
@@ -150,6 +153,13 @@ export function AppShell() {
           <Outlet />
         </div>
       </main>
+
+      <SignOutDialog
+        isOpen={signOutOpen}
+        isPending={signingOut}
+        onCancel={() => setSignOutOpen(false)}
+        onConfirm={() => void handleSignOut()}
+      />
     </div>
   );
 }

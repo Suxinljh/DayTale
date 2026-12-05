@@ -445,8 +445,47 @@ export async function createAccessUrls(
   return result;
 }
 
-/** Same statements as `deleteAsset`, returned instead of executed (see album). */
-export function buildAssetDeletionStatements(
+/**
+ * Statements that move a single photo into the trash (its own deletion root).
+ * Status is preserved so restore brings it back exactly as it was; no R2 jobs
+ * are enqueued until the trash is purged.
+ */
+export function buildAssetTrashStatements(
+  db: Database,
+  asset: { id: string },
+  moment: { id: string; coverAssetId: string | null },
+  album: { id: string; coverAssetId: string | null },
+  now: number,
+): unknown[] {
+  const statements: unknown[] = [
+    db
+      .update(assets)
+      .set({ deletedAt: now, trashRootId: asset.id, updatedAt: now })
+      .where(eq(assets.id, asset.id)),
+    db.update(moments).set({ updatedAt: now }).where(eq(moments.id, moment.id)),
+    db.update(albums).set({ updatedAt: now }).where(eq(albums.id, album.id)),
+  ];
+
+  if (moment.coverAssetId === asset.id) {
+    statements.push(
+      db.update(moments).set({ coverAssetId: null }).where(eq(moments.id, moment.id)),
+    );
+  }
+  if (album.coverAssetId === asset.id) {
+    statements.push(
+      db.update(albums).set({ coverAssetId: null }).where(eq(albums.id, album.id)),
+    );
+  }
+
+  return statements;
+}
+
+/**
+ * Permanent deletion of one photo: the row is retired and both object keys
+ * become cron deletion jobs. Used by the admin console (which bypasses the
+ * trash), manual trash purge and the expiry cron.
+ */
+export function buildAssetPurgeStatements(
   db: Database,
   asset: { id: string; originalKey: string; thumbnailKey: string | null },
   moment: { id: string; coverAssetId: string | null },
@@ -456,7 +495,12 @@ export function buildAssetDeletionStatements(
   const statements: unknown[] = [
     db
       .update(assets)
-      .set({ deletedAt: now, status: "deleting", updatedAt: now })
+      .set({
+        deletedAt: sql`coalesce(${assets.deletedAt}, ${now})`,
+        trashRootId: null,
+        status: "deleting",
+        updatedAt: now,
+      })
       .where(eq(assets.id, asset.id)),
     db.update(moments).set({ updatedAt: now }).where(eq(moments.id, moment.id)),
     db.update(albums).set({ updatedAt: now }).where(eq(albums.id, album.id)),
@@ -484,5 +528,5 @@ export async function deleteAsset(
 ): Promise<void> {
   const { asset, moment, album } = await getOwnedAsset(db, userId, assetId);
 
-  await runBatch(db, buildAssetDeletionStatements(db, asset, moment, album, Date.now()));
+  await runBatch(db, buildAssetTrashStatements(db, asset, moment, album, Date.now()));
 }

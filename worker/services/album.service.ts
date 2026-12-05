@@ -446,12 +446,84 @@ export async function setFeaturedAlbum(
 }
 
 /**
- * Statements that soft-delete an album with everything inside it, without
- * executing them. Split out so the admin console can commit the same change
- * plus its audit row in one `batch()` (Admin Console PRD §10.1) instead of
- * growing a second, parallel delete path.
+ * Statements that move an album and everything still alive inside it into the
+ * trash, without executing them. Split out so callers can commit the change
+ * together with their own bookkeeping in one `batch()`.
+ *
+ * Status is preserved while trashed so a restore brings rows back exactly as
+ * they were (a draft stays a draft). Children deleted earlier keep their own
+ * trash root and are never resurrected by this deletion. No R2 jobs are
+ * enqueued here — objects stay until the trash is purged.
  */
-export async function buildAlbumDeletionStatements(
+export async function buildAlbumTrashStatements(
+  db: Database,
+  album: AlbumRow,
+  now: number,
+): Promise<{ statements: unknown[]; assetCount: number }> {
+  const albumId = album.id;
+  const userId = album.userId;
+
+  const albumMoments = await db
+    .select({ id: moments.id })
+    .from(moments)
+    .where(and(eq(moments.albumId, albumId), isNull(moments.deletedAt)));
+
+  const momentIds = albumMoments.map((row) => row.id);
+  const albumAssets = momentIds.length
+    ? await selectInChunks(momentIds, (chunkIds) =>
+        db
+          .select({ id: assets.id })
+          .from(assets)
+          .where(and(inArray(assets.momentId, chunkIds), isNull(assets.deletedAt))),
+      )
+    : [];
+
+  const statements: unknown[] = [
+    db
+      .update(albums)
+      .set({ deletedAt: now, trashRootId: albumId, updatedAt: now })
+      .where(and(eq(albums.id, albumId), eq(albums.userId, userId))),
+    db
+      .update(userPreferences)
+      .set({ featuredAlbumId: null, updatedAt: now })
+      .where(
+        and(
+          eq(userPreferences.userId, userId),
+          eq(userPreferences.featuredAlbumId, albumId),
+        ),
+      ),
+  ];
+
+  // 90 ids + 3 SET values stays under D1's 100 bound parameters.
+  for (const ids of chunk(momentIds)) {
+    statements.push(
+      db
+        .update(moments)
+        .set({ deletedAt: now, trashRootId: albumId, updatedAt: now })
+        .where(inArray(moments.id, ids)),
+    );
+  }
+
+  for (const ids of chunk(albumAssets.map((asset) => asset.id))) {
+    statements.push(
+      db
+        .update(assets)
+        .set({ deletedAt: now, trashRootId: albumId, updatedAt: now })
+        .where(inArray(assets.id, ids)),
+    );
+  }
+
+  return { statements, assetCount: albumAssets.length };
+}
+
+/**
+ * Permanent deletion: every descendant is retired regardless of its previous
+ * state and every object key becomes a `storage_deletion_jobs` row for the cron.
+ * Used by the admin console (which bypasses the trash), manual trash purge and
+ * the expiry cron. The root's trash marker is cleared in the same batch, and
+ * `reconcileTrashFragments` finishes whatever a partial batch leaves behind.
+ */
+export async function buildAlbumPurgeStatements(
   db: Database,
   album: AlbumRow,
   now: number,
@@ -481,7 +553,11 @@ export async function buildAlbumDeletionStatements(
   const statements: unknown[] = [
     db
       .update(albums)
-      .set({ deletedAt: now, updatedAt: now })
+      .set({
+        deletedAt: sql`coalesce(${albums.deletedAt}, ${now})`,
+        trashRootId: null,
+        updatedAt: now,
+      })
       .where(and(eq(albums.id, albumId), eq(albums.userId, userId))),
     db
       .update(userPreferences)
@@ -494,12 +570,17 @@ export async function buildAlbumDeletionStatements(
       ),
   ];
 
-  // 90 ids + 3 SET values stays under D1's 100 bound parameters.
+  // 90 ids + 4 SET values stays under D1's 100 bound parameters.
   for (const ids of chunk(momentIds)) {
     statements.push(
       db
         .update(moments)
-        .set({ deletedAt: now, status: "deleting", updatedAt: now })
+        .set({
+          deletedAt: sql`coalesce(${moments.deletedAt}, ${now})`,
+          trashRootId: null,
+          status: "deleting",
+          updatedAt: now,
+        })
         .where(inArray(moments.id, ids)),
     );
   }
@@ -508,7 +589,12 @@ export async function buildAlbumDeletionStatements(
     statements.push(
       db
         .update(assets)
-        .set({ deletedAt: now, status: "deleting", updatedAt: now })
+        .set({
+          deletedAt: sql`coalesce(${assets.deletedAt}, ${now})`,
+          trashRootId: null,
+          status: "deleting",
+          updatedAt: now,
+        })
         .where(inArray(assets.id, ids)),
     );
   }
@@ -521,12 +607,12 @@ export async function buildAlbumDeletionStatements(
 }
 
 /**
- * Logical delete first, R2 cleanup later. D1 and R2 share no transaction, so
- * every object key becomes a `storage_deletion_jobs` row for the cron worker.
+ * User deletion moves the album into the trash; R2 objects are only queued for
+ * deletion when the trash is purged (manually or after the retention window).
  *
  * Chunked statements mean a partial failure can leave assets un-flagged; the
  * cleanup cron reconciles those (see `reconcileDeletedContainers`), which is why
- * the album is soft-deleted first and cleanup follows, never the reverse.
+ * the album is marked first and cleanup follows, never the reverse.
  */
 export async function deleteAlbum(
   db: Database,
@@ -534,7 +620,7 @@ export async function deleteAlbum(
   albumId: string,
 ): Promise<void> {
   const album = await getOwnedAlbum(db, userId, albumId);
-  const { statements, assetCount } = await buildAlbumDeletionStatements(
+  const { statements, assetCount } = await buildAlbumTrashStatements(
     db,
     album,
     Date.now(),
@@ -543,7 +629,7 @@ export async function deleteAlbum(
   await runBatch(db, statements);
   console.log(
     JSON.stringify({
-      event: "album.deleted",
+      event: "album.trashed",
       albumId,
       userId,
       assets: assetCount,

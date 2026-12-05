@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import {
@@ -161,9 +161,10 @@ export async function cleanupAbandonedAssets(env: Env, db: Database): Promise<nu
 
 /**
  * Finishes deletions that a chunked batch could not complete: an album or
- * moment is soft-deleted but some of its assets were never flagged, because the
- * Worker failed partway through `deleteAlbum` / `deleteMoment`. Those assets are
- * unreachable through the API yet still occupy R2 forever without this pass.
+ * moment is deleted but some of its assets were never flagged, because the
+ * Worker failed partway through a delete. Trash-aware: if the container is
+ * still in the trash the orphan joins it (same root, status preserved); only
+ * a purged or legacy container sends the orphan straight to R2 deletion.
  */
 export async function reconcileDeletedContainers(
   db: Database,
@@ -174,6 +175,10 @@ export async function reconcileDeletedContainers(
       id: assets.id,
       originalKey: assets.originalKey,
       thumbnailKey: assets.thumbnailKey,
+      albumDeletedAt: albums.deletedAt,
+      albumTrashRootId: albums.trashRootId,
+      momentDeletedAt: moments.deletedAt,
+      momentTrashRootId: moments.trashRootId,
     })
     .from(assets)
     .innerJoin(moments, eq(assets.momentId, moments.id))
@@ -190,19 +195,131 @@ export async function reconcileDeletedContainers(
 
   const now = Date.now();
   const statements: unknown[] = [];
-  for (const asset of orphans) {
-    statements.push(
-      db
-        .update(assets)
-        .set({ deletedAt: now, status: "deleting", updatedAt: now })
-        .where(eq(assets.id, asset.id)),
-      ...enqueueAssetDeletionJobs(db, asset, now),
-    );
+  for (const orphan of orphans) {
+    const trashRootId = orphan.albumDeletedAt
+      ? orphan.albumTrashRootId
+      : orphan.momentDeletedAt
+        ? orphan.momentTrashRootId
+        : null;
+
+    if (trashRootId) {
+      statements.push(
+        db
+          .update(assets)
+          .set({ deletedAt: now, trashRootId, updatedAt: now })
+          .where(eq(assets.id, orphan.id)),
+      );
+    } else {
+      statements.push(
+        db
+          .update(assets)
+          .set({ deletedAt: now, status: "deleting", updatedAt: now })
+          .where(eq(assets.id, orphan.id)),
+        ...enqueueAssetDeletionJobs(db, orphan, now),
+      );
+    }
   }
 
   await runBatch(db, statements);
   console.log(JSON.stringify({ event: "assets.reconciled", count: orphans.length }));
   return orphans.length;
+}
+
+/**
+ * Heals trash fragments left by a partial batch: a child still carries a
+ * `trashRootId` whose root has already left the trash. If the root was restored
+ * the child follows it back to life; if the root was purged the child is purged
+ * too. Without this pass a mid-batch failure could strand rows that no list
+ * shows and no other stage ever revisits.
+ */
+export async function reconcileTrashFragments(db: Database, limit = 50): Promise<number> {
+  const now = Date.now();
+  const statements: unknown[] = [];
+
+  const momentFragments = await db
+    .select({
+      id: moments.id,
+      albumDeletedAt: albums.deletedAt,
+    })
+    .from(moments)
+    .innerJoin(albums, eq(moments.albumId, albums.id))
+    .where(
+      and(
+        isNotNull(moments.trashRootId),
+        ne(moments.trashRootId, moments.id),
+        isNull(albums.trashRootId),
+      ),
+    )
+    .limit(limit);
+
+  for (const fragment of momentFragments) {
+    statements.push(
+      fragment.albumDeletedAt === null
+        ? db
+            .update(moments)
+            .set({ deletedAt: null, trashRootId: null, updatedAt: now })
+            .where(eq(moments.id, fragment.id))
+        : db
+            .update(moments)
+            .set({ trashRootId: null, status: "deleting", updatedAt: now })
+            .where(eq(moments.id, fragment.id)),
+    );
+  }
+
+  const assetFragments = await db
+    .select({
+      id: assets.id,
+      momentId: assets.momentId,
+      trashRootId: assets.trashRootId,
+      originalKey: assets.originalKey,
+      thumbnailKey: assets.thumbnailKey,
+      momentDeletedAt: moments.deletedAt,
+      albumDeletedAt: albums.deletedAt,
+    })
+    .from(assets)
+    .innerJoin(moments, eq(assets.momentId, moments.id))
+    .innerJoin(albums, eq(moments.albumId, albums.id))
+    .where(
+      and(
+        isNotNull(assets.trashRootId),
+        or(
+          and(eq(assets.trashRootId, assets.momentId), isNull(moments.trashRootId)),
+          and(ne(assets.trashRootId, assets.momentId), isNull(albums.trashRootId)),
+        ),
+      ),
+    )
+    .limit(limit);
+
+  for (const fragment of assetFragments) {
+    const rootDeletedAt =
+      fragment.trashRootId === fragment.momentId
+        ? fragment.momentDeletedAt
+        : fragment.albumDeletedAt;
+
+    if (rootDeletedAt === null) {
+      statements.push(
+        db
+          .update(assets)
+          .set({ deletedAt: null, trashRootId: null, updatedAt: now })
+          .where(eq(assets.id, fragment.id)),
+      );
+    } else {
+      statements.push(
+        db
+          .update(assets)
+          .set({ trashRootId: null, status: "deleting", updatedAt: now })
+          .where(eq(assets.id, fragment.id)),
+        ...enqueueAssetDeletionJobs(db, fragment, now),
+      );
+    }
+  }
+
+  const count = momentFragments.length + assetFragments.length;
+  if (count === 0) return 0;
+
+  await runBatch(db, statements);
+  console.log(JSON.stringify({ event: "trash.fragments_reconciled", count }));
+  return count;
 }
 
 /**

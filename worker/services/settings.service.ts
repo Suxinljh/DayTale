@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { albums, assets, moments, userPreferences } from "@db/schema";
@@ -19,7 +19,7 @@ export async function getSettings(
     isNull(assets.deletedAt),
   );
 
-  const [preferences, storage, pending] = await Promise.all([
+  const [preferences, storage, pending, trashStorage, trashRoots] = await Promise.all([
     db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
     db
       .select({
@@ -43,6 +43,25 @@ export async function getSettings(
       .innerJoin(albums, eq(moments.albumId, albums.id))
       .where(and(ownedAssets, inArray(assets.status, ["pending", "uploading", "failed"])))
       .get(),
+    // Trash is outside the quota (deleting frees space immediately); these
+    // numbers only show what a purge would reclaim from storage.
+    db
+      .select({
+        photoCount: sql<number>`count(*)`,
+        bytesUsed: sql<number>`coalesce(sum(${assets.size}), 0)`,
+      })
+      .from(assets)
+      .innerJoin(moments, eq(assets.momentId, moments.id))
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(
+        and(
+          eq(albums.userId, userId),
+          isNotNull(assets.deletedAt),
+          isNotNull(assets.trashRootId),
+        ),
+      )
+      .get(),
+    countTrashRoots(db, userId),
   ]);
 
   return {
@@ -53,8 +72,55 @@ export async function getSettings(
       bytesLimit: accountStorageLimit(env),
       pendingPhotoCount: Number(pending?.photoCount ?? 0),
       pendingBytes: Number(pending?.bytesUsed ?? 0),
+      trashItemCount: trashRoots,
+      trashPhotoCount: Number(trashStorage?.photoCount ?? 0),
+      trashBytes: Number(trashStorage?.bytesUsed ?? 0),
     },
   };
+}
+
+/** Deletion roots currently in the trash (albums + moments + single photos). */
+async function countTrashRoots(db: Database, userId: string): Promise<number> {
+  const [albumRow, momentRow, assetRow] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(albums)
+      .where(
+        and(
+          eq(albums.userId, userId),
+          isNotNull(albums.deletedAt),
+          eq(albums.trashRootId, albums.id),
+        ),
+      ),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(moments)
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(
+        and(
+          eq(albums.userId, userId),
+          isNotNull(moments.deletedAt),
+          eq(moments.trashRootId, moments.id),
+        ),
+      ),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(assets)
+      .innerJoin(moments, eq(assets.momentId, moments.id))
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(
+        and(
+          eq(albums.userId, userId),
+          isNotNull(assets.deletedAt),
+          eq(assets.trashRootId, assets.id),
+        ),
+      ),
+  ]);
+  return (
+    Number(albumRow[0]?.count ?? 0) +
+    Number(momentRow[0]?.count ?? 0) +
+    Number(assetRow[0]?.count ?? 0)
+  );
 }
 
 export async function updateFeaturedAlbum(

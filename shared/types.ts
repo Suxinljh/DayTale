@@ -1,4 +1,5 @@
 import type { DeploymentCommit } from "./schemas/deployment";
+import type { TrashRootType } from "./schemas/trash";
 
 export interface AlbumSummary {
   id: string;
@@ -94,6 +95,37 @@ export interface StorageStats {
    */
   pendingPhotoCount: number;
   pendingBytes: number;
+  /**
+   * Trash does NOT count against the quota (deleting frees space immediately);
+   * these numbers only tell the user what a purge would reclaim from R2.
+   */
+  trashItemCount: number;
+  trashPhotoCount: number;
+  trashBytes: number;
+}
+
+/** One deletion root in the trash: an album, a moment or a single photo. */
+export interface TrashItem {
+  type: TrashRootType;
+  id: string;
+  /** Album/moment title, or the photo's filename. */
+  title: string;
+  /** Signed thumbnail of the root's first ready photo; null when none. */
+  thumbnailUrl: string | null;
+  /** Cascade-deleted moments inside an album root; 0 for other types. */
+  momentCount: number;
+  photoCount: number;
+  bytes: number;
+  deletedAt: number;
+  /** When the automatic purge becomes eligible (deletedAt + retention). */
+  expiresAt: number;
+}
+
+export interface EmptyTrashResult {
+  /** Roots purged by this call (bounded per request). */
+  purged: number;
+  /** Roots still in the trash; the client keeps calling until 0. */
+  remaining: number;
 }
 
 export interface SettingsPayload {

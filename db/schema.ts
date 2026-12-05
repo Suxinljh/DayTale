@@ -20,6 +20,13 @@ export const albums = sqliteTable(
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     deletedAt: integer("deleted_at"),
+    /**
+     * Trash membership: for a deletion root this equals the row's own id;
+     * cascade-deleted children carry the root's id. NULL means "not in trash"
+     * (live, or already purged / legacy soft-deleted). Status is preserved
+     * while trashed so restore brings the row back exactly as it was.
+     */
+    trashRootId: text("trash_root_id"),
   },
   (table) => [
     index("idx_albums_user_updated").on(table.userId, table.deletedAt, table.updatedAt),
@@ -43,6 +50,8 @@ export const moments = sqliteTable(
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     deletedAt: integer("deleted_at"),
+    /** See `albums.trashRootId`: own id for a root, the root's id for children. */
+    trashRootId: text("trash_root_id"),
   },
   (table) => [
     index("idx_moments_album_timeline").on(
@@ -53,6 +62,7 @@ export const moments = sqliteTable(
       table.sortOrder,
       table.createdAt,
     ),
+    index("idx_moments_trash_root").on(table.trashRootId),
   ],
 );
 
@@ -85,6 +95,8 @@ export const assets = sqliteTable(
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     deletedAt: integer("deleted_at"),
+    /** See `albums.trashRootId`: own id for a root, the root's id for children. */
+    trashRootId: text("trash_root_id"),
   },
   (table) => [
     index("idx_assets_moment_order").on(
@@ -94,6 +106,7 @@ export const assets = sqliteTable(
       table.sortOrder,
       table.createdAt,
     ),
+    index("idx_assets_trash_root").on(table.trashRootId),
   ],
 );
 

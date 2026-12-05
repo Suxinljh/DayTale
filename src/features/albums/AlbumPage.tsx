@@ -289,7 +289,8 @@ export function AlbumPage() {
         body={
           <>
             这本相册、其中的 {countLabel(album.momentCount, "个瞬间")}和{" "}
-            {countLabel(album.photoCount, "张照片")}会一起移除。删除后无法恢复。
+            {countLabel(album.photoCount, "张照片")}将移入回收站。移入回收站后，7
+            天内可在「设置」中恢复，到期自动永久清理。
           </>
         }
         confirmLabel="删除相册"

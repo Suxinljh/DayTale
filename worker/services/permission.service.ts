@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { albums, assets, moments } from "@db/schema";
@@ -122,4 +122,79 @@ export async function assertMomentCoverValid(
     .get();
 
   if (!row) throw notFound("这张封面照片不在该瞬间中。");
+}
+
+/**
+ * Trash variants: the row must be a deletion root still in the trash
+ * (`trashRootId` = own id). Purged and legacy soft-deleted rows 404 like any
+ * other missing resource. Parent containers are returned unfiltered so the
+ * caller can explain "restore the parent first" instead of a bare 404.
+ */
+export async function getOwnedTrashedAlbum(
+  db: Database,
+  userId: string,
+  albumId: string,
+) {
+  const album = await db
+    .select()
+    .from(albums)
+    .where(
+      and(
+        eq(albums.id, albumId),
+        eq(albums.userId, userId),
+        isNotNull(albums.deletedAt),
+        eq(albums.trashRootId, albums.id),
+      ),
+    )
+    .get();
+
+  if (!album) throw notFound("回收站里没有这个相册。");
+  return album;
+}
+
+export async function getOwnedTrashedMoment(
+  db: Database,
+  userId: string,
+  momentId: string,
+) {
+  const row = await db
+    .select({ moment: moments, album: albums })
+    .from(moments)
+    .innerJoin(albums, eq(moments.albumId, albums.id))
+    .where(
+      and(
+        eq(moments.id, momentId),
+        eq(albums.userId, userId),
+        isNotNull(moments.deletedAt),
+        eq(moments.trashRootId, moments.id),
+      ),
+    )
+    .get();
+
+  if (!row) throw notFound("回收站里没有这个瞬间。");
+  return row;
+}
+
+export async function getOwnedTrashedAsset(
+  db: Database,
+  userId: string,
+  assetId: string,
+) {
+  const row = await db
+    .select({ asset: assets, moment: moments, album: albums })
+    .from(assets)
+    .innerJoin(moments, eq(assets.momentId, moments.id))
+    .innerJoin(albums, eq(moments.albumId, albums.id))
+    .where(
+      and(
+        eq(assets.id, assetId),
+        eq(albums.userId, userId),
+        isNotNull(assets.deletedAt),
+        eq(assets.trashRootId, assets.id),
+      ),
+    )
+    .get();
+
+  if (!row) throw notFound("回收站里没有这张照片。");
+  return row;
 }

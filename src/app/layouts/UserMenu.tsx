@@ -11,6 +11,7 @@ interface UserMenuProps {
   email: string;
   initial: string;
   signingOut: boolean;
+  /** Opens the shared sign-out confirmation; the shell owns the actual exit. */
   onSignOut: () => void;
 }
 
@@ -129,7 +130,12 @@ export function UserMenu({ name, email, initial, signingOut, onSignOut }: UserMe
             <button
               type="button"
               role="menuitem"
-              onClick={onSignOut}
+              onClick={() => {
+                // The confirmation takes over from the card; leaving it open
+                // underneath would fight the modal for the top layer.
+                closeMenu();
+                onSignOut();
+              }}
               disabled={signingOut}
               className="flex w-full items-center gap-3 rounded-[14px] px-3 py-3 text-left text-[14px] text-neutral-200 transition-colors hover:bg-neutral-0/[0.06] hover:text-neutral-0 disabled:opacity-50"
             >

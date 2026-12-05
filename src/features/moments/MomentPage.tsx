@@ -53,7 +53,8 @@ export function MomentPage() {
     mutationFn: (asset: AssetView) => api.assets.remove(asset.id),
     onSuccess: async (_result, asset) => {
       setViewerIndex(null);
-      // The server deleted the bytes, so the local copy must not outlive them.
+      // The photo left the timeline (trash), so the local copy must not keep
+      // showing it; a later restore simply re-fetches the bytes.
       if (accountId) {
         await imageCache.purgeAsset(accountId, asset.id).catch(() => undefined);
       }
@@ -225,6 +226,7 @@ export function MomentPage() {
           assets={assets}
           index={viewerIndex}
           momentDate={moment.eventDate}
+          deleting={deleteMutation.isPending}
           onClose={() => setViewerIndex(null)}
           onNavigate={setViewerIndex}
           onDelete={(asset) => deleteMutation.mutate(asset)}
@@ -237,7 +239,7 @@ export function MomentPage() {
         body={
           <>
             这个瞬间和其中的 {countLabel(moment.photoCount, "张照片")}
-            会一起移除。删除后无法恢复。
+            将移入回收站。移入回收站后，7 天内可在「设置」中恢复，到期自动永久清理。
           </>
         }
         confirmLabel="删除瞬间"

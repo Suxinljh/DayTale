@@ -74,7 +74,7 @@ export function ConfirmDialog({
         </p>
         <div
           id="confirm-dialog-body"
-          className="mt-3 text-[13px] leading-relaxed text-neutral-450"
+          className="mt-3 text-[13px] leading-relaxed text-neutral-100"
         >
           {body}
         </div>

@@ -317,8 +317,12 @@ export async function updateMoment(
   ]);
 }
 
-/** Same statements as `deleteMoment`, returned instead of executed (see album). */
-export async function buildMomentDeletionStatements(
+/**
+ * Statements that move a moment and its still-alive photos into the trash.
+ * Status is preserved (a draft stays a draft); photos deleted earlier keep
+ * their own trash root. No R2 jobs are enqueued until the trash is purged.
+ */
+export async function buildMomentTrashStatements(
   db: Database,
   moment: MomentRow,
   album: AlbumRow,
@@ -327,18 +331,14 @@ export async function buildMomentDeletionStatements(
   const momentId = moment.id;
 
   const momentAssets = await db
-    .select({
-      id: assets.id,
-      originalKey: assets.originalKey,
-      thumbnailKey: assets.thumbnailKey,
-    })
+    .select({ id: assets.id })
     .from(assets)
     .where(and(eq(assets.momentId, momentId), isNull(assets.deletedAt)));
 
   const statements: unknown[] = [
     db
       .update(moments)
-      .set({ deletedAt: now, status: "deleting", updatedAt: now })
+      .set({ deletedAt: now, trashRootId: momentId, updatedAt: now })
       .where(eq(moments.id, momentId)),
     db.update(albums).set({ updatedAt: now }).where(eq(albums.id, moment.albumId)),
   ];
@@ -362,7 +362,72 @@ export async function buildMomentDeletionStatements(
     statements.push(
       db
         .update(assets)
-        .set({ deletedAt: now, status: "deleting", updatedAt: now })
+        .set({ deletedAt: now, trashRootId: momentId, updatedAt: now })
+        .where(inArray(assets.id, ids)),
+    );
+  }
+
+  return { statements, assetCount: momentAssets.length };
+}
+
+/**
+ * Permanent deletion of a moment and every photo it ever held, regardless of
+ * prior state. Used by the admin console, manual trash purge and the expiry
+ * cron; R2 objects become cron deletion jobs.
+ */
+export async function buildMomentPurgeStatements(
+  db: Database,
+  moment: MomentRow,
+  album: AlbumRow,
+  now: number,
+): Promise<{ statements: unknown[]; assetCount: number }> {
+  const momentId = moment.id;
+
+  const momentAssets = await db
+    .select({
+      id: assets.id,
+      originalKey: assets.originalKey,
+      thumbnailKey: assets.thumbnailKey,
+    })
+    .from(assets)
+    .where(eq(assets.momentId, momentId));
+
+  const statements: unknown[] = [
+    db
+      .update(moments)
+      .set({
+        deletedAt: sql`coalesce(${moments.deletedAt}, ${now})`,
+        trashRootId: null,
+        status: "deleting",
+        updatedAt: now,
+      })
+      .where(eq(moments.id, momentId)),
+    db.update(albums).set({ updatedAt: now }).where(eq(albums.id, moment.albumId)),
+  ];
+
+  if (
+    album.coverAssetId &&
+    momentAssets.some((asset) => asset.id === album.coverAssetId)
+  ) {
+    statements.push(
+      db
+        .update(albums)
+        .set({ coverAssetId: null, updatedAt: now })
+        .where(eq(albums.id, album.id)),
+    );
+  }
+
+  // 90 ids + 4 SET values stays under D1's 100 bound parameters.
+  for (const ids of chunk(momentAssets.map((asset) => asset.id))) {
+    statements.push(
+      db
+        .update(assets)
+        .set({
+          deletedAt: sql`coalesce(${assets.deletedAt}, ${now})`,
+          trashRootId: null,
+          status: "deleting",
+          updatedAt: now,
+        })
         .where(inArray(assets.id, ids)),
     );
   }
@@ -380,12 +445,7 @@ export async function deleteMoment(
   momentId: string,
 ): Promise<void> {
   const { moment, album } = await getOwnedMoment(db, userId, momentId);
-  const { statements } = await buildMomentDeletionStatements(
-    db,
-    moment,
-    album,
-    Date.now(),
-  );
+  const { statements } = await buildMomentTrashStatements(db, moment, album, Date.now());
 
   await runBatch(db, statements);
 }

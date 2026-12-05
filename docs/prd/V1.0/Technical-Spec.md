@@ -410,6 +410,26 @@ Timeline 查询建议支持 `limit` 和 `cursor`。默认排序与 Database-Sche
 
 可以复用 `POST /api/assets/access-urls`，通过 `variant: "original"` 获取下载地址。若需要自定义文件名或 `Content-Disposition`，由签名参数或 Worker 下载代理实现，并保持与安全策略一致。
 
+### 10.7 Trash（回收站）
+
+| Method | Endpoint | 用途 |
+|---|---|---|
+| `GET` | `/api/trash` | 回收站列表（删除根，游标分页，按 `deletedAt desc, id desc`） |
+| `POST` | `/api/trash/:type/:id/restore` | 整根恢复（`type` ∈ `album` / `moment` / `asset`） |
+| `DELETE` | `/api/trash/:type/:id` | 单根永久删除（立即物理清理） |
+| `POST` | `/api/trash/empty` | 清空回收站（单次限量，返回 `{ purged, remaining }`，客户端循环至 `remaining = 0`） |
+
+列表项字段：`type`、`id`、`title`、`thumbnailUrl`、`momentCount`、`photoCount`、`bytes`、`deletedAt`、`expiresAt`。
+
+规则：
+
+- 回收站以“删除根”为单位：用户删除的相册 / 瞬间 / 单张照片各为一条记录，级联删除的子项不单独列出，随根整体恢复或清理。
+- 回收站内容**不占用配额**：删除即释放空间；恢复时重新校验字节 / 照片数 / 相册数 / 瞬间数上限，不足则恢复失败（413 `FILE_TOO_LARGE` / 409 `CONFLICT`，文案以“恢复失败：”开头）。
+- 恢复照片 / 瞬间时若父级容器也在回收站，返回 409 提示先恢复父级；父级已被永久清理则无法恢复。
+- 恢复不复活根删除之前就已单独删除的子项；封面与精选引用不自动恢复。
+- 保留期默认 7 天（`TRASH_RETENTION_DAYS` 可配），到期由 Cron 自动永久清理。
+- 管理台删除绕过回收站，直接永久删除（保留审计）。
+
 ## 11. R2 Object Key 规范
 
 Bucket：
@@ -543,12 +563,12 @@ V1.0 私人照片不需要独立公共 CDN 域名。预签名 URL 使用 R2 S3 A
 
 D1 与 R2 之间没有跨服务事务。业务删除与 R2 物理清理必须解耦。
 
-### 15.2 删除步骤
+### 15.2 删除步骤（用户侧 = 移入回收站）
 
 1. 校验用户拥有目标 Album / Moment / Asset。
-2. 使用 D1 `batch()` 将目标数据标记为删除或不可见。
-3. 将所有原图、缩略图 Object Key 写入 `storage_deletion_jobs`。
-4. API 返回逻辑删除成功。
+2. 使用 D1 `batch()` 将目标及仍存活的子项标记入回收站：写 `deletedAt` 与 `trashRootId`（根为自身 id，级联子项为根 id），**保留原 status**，不写入 `storage_deletion_jobs`。
+3. API 返回成功；内容在保留期内可从回收站恢复。
+4. 永久清理（用户主动删除 / 清空 / 到期 Cron / 管理台删除）时才将 Object Key 写入 `storage_deletion_jobs`，并置 status `deleting`、清空 `trashRootId`。
 5. Scheduled Worker 定期扫描到期任务。
 6. 使用 R2 Binding 删除对象。
 7. 删除成功或对象不存在时标记任务 `done`。
@@ -562,11 +582,19 @@ V1.0 使用 Cron Trigger 每隔数分钟执行一次清理任务即可。
 
 同时可以清理：
 
+- 超过保留期（`TRASH_RETENTION_DAYS`，默认 7 天）的回收站根。
 - 超时未完成的 Draft Moment。
-- 长期 `pending` / `failed` 的孤立 Asset。
+- 长期 `pending` / `failed` 的孤立 Asset（未完成上传不进回收站）。
 - 已逻辑删除但仍有未完成 Storage Job 的资源。
+- 回收站残片：分批写入中途失败留下的、根已离开回收站但子项仍带 `trashRootId` 的行（根已恢复则子项跟随恢复，根已清理则子项跟随清理）。
 
 清理 Draft 前应设置明确的保留时间，并避免误删用户刚刚创建的内容。建议 Draft 至少保留 7 天后再清理，具体值配置化。
+
+### 15.4 回收站数据语义
+
+- `trashRootId` 为 NULL 表示不在回收站（存活、已永久清理或历史软删数据）；历史软删数据不出现在回收站、不可恢复。
+- “在回收站”= `deletedAt IS NOT NULL AND trashRootId IS NOT NULL`；不新增 status 枚举值。
+- 恢复与清理的更新语句均带条件（`WHERE trashRootId = ?`），与并发清理竞争时不会误改已清理的行。
 
 ## 16. 日期与 EXIF
 

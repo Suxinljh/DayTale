@@ -7,7 +7,9 @@ import {
   processDeletionJobs,
   purgeExpiredRows,
   reconcileDeletedContainers,
+  reconcileTrashFragments,
 } from "@worker/services/storage-cleanup.service";
+import { purgeExpiredTrash } from "@worker/services/trash.service";
 
 interface Stage {
   name: string;
@@ -30,8 +32,10 @@ export async function runCleanup(env: Env): Promise<void> {
 
   const stages: Stage[] = [
     { name: "deletionJobs", run: () => processDeletionJobs(env, db) },
+    { name: "trashExpiry", run: () => purgeExpiredTrash(env, db) },
     { name: "abandonedAssets", run: () => cleanupAbandonedAssets(env, db) },
     { name: "deletedContainers", run: () => reconcileDeletedContainers(db) },
+    { name: "trashFragments", run: () => reconcileTrashFragments(db) },
     { name: "staleDrafts", run: () => cleanupStaleDrafts(env, db) },
     {
       name: "expiredRows",

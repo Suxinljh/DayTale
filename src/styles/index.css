@@ -474,6 +474,18 @@
   backdrop-filter: blur(6px);
 }
 
+/* The surface's default `--lg-inner-shadow` ends with a drop shadow (0 8px 24px
+   black/35). That shadow is tuned for pills sitting on the opaque canvas; on a
+   modal the card is already separated from the page by a dimmed, blurred
+   backdrop, so the drop shadow only adds a dark smear that is most visible at
+   the four rounded corners. Dialogs keep the inner edge highlights and drop the
+   outer one. */
+.sign-out-dialog .liquid-glass,
+.app-dialog .liquid-glass {
+  --lg-inner-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.08), inset 0 -1px 1px rgb(255 255 255 / 0.03);
+}
+
 /* =========================================================================
    Motion — one restrained vocabulary for the whole app.
 

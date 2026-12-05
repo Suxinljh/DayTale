@@ -1,8 +1,10 @@
 import { useState, type CSSProperties } from "react";
 import { ListBox, Select } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 
 import { ErrorState } from "@/components/ui/error-state";
+import { SignOutDialog } from "@/components/ui/sign-out-dialog";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { authClient } from "@/lib/auth-client";
 import { formatBytes, countLabel } from "@/lib/format";
@@ -18,7 +20,6 @@ import {
 } from "@/features/image-cache/stats/cache-stats";
 
 import { PasswordSection } from "./PasswordSection";
-import { SignOutDialog } from "./SignOutDialog";
 
 /** Cards are label-left / value-right rows split by inset hairlines. */
 const cardClass = "overflow-hidden rounded-[20px] border border-line bg-neutral-0/[0.03]";
@@ -248,6 +249,26 @@ export function SettingsPage() {
               <div className={rowClass}>
                 <span className={labelClass}>相册</span>
                 <span className={valueClass}>{albums.length}</span>
+              </div>
+              <div className={rowClass}>
+                <div>
+                  <p className={labelClass}>回收站</p>
+                  <p className="mt-1 text-[12px] text-neutral-450">
+                    删除的内容保留 7 天，可恢复；不占用上方存储额度。
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={valueClass}>
+                    {countLabel(settings.storage.trashItemCount, "项")} ·{" "}
+                    {formatBytes(settings.storage.trashBytes)}
+                  </span>
+                  <Link
+                    to="/settings/trash"
+                    className={`${chipClass} inline-flex items-center`}
+                  >
+                    管理
+                  </Link>
+                </div>
               </div>
             </div>
           </section>

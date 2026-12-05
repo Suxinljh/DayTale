@@ -12,6 +12,7 @@ import { LegalPage } from "@/features/legal/LegalPage";
 import { MomentPage } from "@/features/moments/MomentPage";
 import { NewMomentPage } from "@/features/moments/NewMomentPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { TrashPage } from "@/features/settings/TrashPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <AuthPage /> },
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
       { path: "albums/:albumId/moments/new", element: <NewMomentPage /> },
       { path: "albums/:albumId/moments/:momentId", element: <MomentPage /> },
       { path: "settings", element: <SettingsPage /> },
+      { path: "settings/trash", element: <TrashPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

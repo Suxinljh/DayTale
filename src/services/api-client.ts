@@ -2,17 +2,20 @@ import type {
   AlbumPage,
   AlbumSummary,
   AssetView,
+  EmptyTrashResult,
   LibraryTotals,
   MomentDetail,
   MomentSummary,
   Page,
   SettingsPayload,
   StorageStats,
+  TrashItem,
   UploadIntent,
 } from "@shared/types";
 import type { AccessUrlsInput } from "@shared/schemas/asset";
 import type { CreateAlbumInput, UpdateAlbumInput } from "@shared/schemas/album";
 import type { CreateMomentInput, UpdateMomentInput } from "@shared/schemas/moment";
+import type { TrashRootType } from "@shared/schemas/trash";
 
 export class ApiClientError extends Error {
   constructor(
@@ -170,6 +173,21 @@ export const api = {
       }),
     remove: (assetId: string) =>
       request<{ id: string }>(`/api/assets/${assetId}`, { method: "DELETE" }),
+  },
+  trash: {
+    list: (options: PageOptions = {}) =>
+      requestPage<TrashItem>(withQuery("/api/trash", options), {
+        signal: options.signal,
+      }),
+    restore: (type: TrashRootType, id: string) =>
+      request<{ id: string; restored: true }>(`/api/trash/${type}/${id}/restore`, {
+        method: "POST",
+      }),
+    remove: (type: TrashRootType, id: string) =>
+      request<{ id: string; purged: true }>(`/api/trash/${type}/${id}`, {
+        method: "DELETE",
+      }),
+    empty: () => request<EmptyTrashResult>("/api/trash/empty", { method: "POST" }),
   },
   settings: {
     get: (options: RequestOptions = {}) =>

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, like, lt, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { user } from "@db/auth-schema";
@@ -15,9 +15,9 @@ import {
   type AdminContentCursor,
 } from "@worker/lib/pagination";
 import { numberFromEnv } from "@worker/lib/validate";
-import { buildAlbumDeletionStatements } from "@worker/services/album.service";
-import { buildMomentDeletionStatements } from "@worker/services/moment.service";
-import { buildAssetDeletionStatements } from "@worker/services/photo.service";
+import { buildAlbumPurgeStatements } from "@worker/services/album.service";
+import { buildMomentPurgeStatements } from "@worker/services/moment.service";
+import { buildAssetPurgeStatements } from "@worker/services/photo.service";
 import { buildImageUrl } from "@worker/storage/image-url";
 import type { Env } from "@worker/types";
 
@@ -316,7 +316,9 @@ export async function deleteAdminAlbum(
   if (album.deletedAt) throw new ApiError(422, "INVALID_STATE", "相册已被删除。");
 
   const now = Date.now();
-  const { statements, assetCount } = await buildAlbumDeletionStatements(db, album, now);
+  // Admin removal bypasses the user trash on purpose (Admin Console PRD §10.1):
+  // moderation takedowns are permanent, with the audit row as the record.
+  const { statements, assetCount } = await buildAlbumPurgeStatements(db, album, now);
   await commitWithAudit(db, statements, {
     actorUserId,
     action: "album.delete",
@@ -342,7 +344,7 @@ export async function deleteAdminMoment(
     throw new ApiError(422, "INVALID_STATE", "瞬间已被删除。");
   }
 
-  const { statements, assetCount } = await buildMomentDeletionStatements(
+  const { statements, assetCount } = await buildMomentPurgeStatements(
     db,
     row.moment,
     row.album,
@@ -374,7 +376,7 @@ export async function deleteAdminAsset(
     throw new ApiError(422, "INVALID_STATE", "照片已被删除。");
   }
 
-  const statements = buildAssetDeletionStatements(
+  const statements = buildAssetPurgeStatements(
     db,
     row.asset,
     row.moment,
@@ -452,7 +454,14 @@ export async function restoreAdminAsset(
   const statements: unknown[] = [
     db
       .update(assets)
-      .set({ deletedAt: null, status: "ready", updatedAt: now })
+      .set({
+        deletedAt: null,
+        trashRootId: null,
+        // Trashed rows keep their original status; only purged rows (`deleting`)
+        // need a status to come back to.
+        status: sql`case when ${assets.status} = 'deleting' then 'ready' else ${assets.status} end`,
+        updatedAt: now,
+      })
       .where(eq(assets.id, assetId)),
     ...cancelJobStatements(db, jobs),
   ];
@@ -485,7 +494,8 @@ export async function restoreAdminMoment(
     throw new ApiError(422, "INVALID_STATE", "请先恢复瞬间所属的相册。");
   }
 
-  // Only assets retired by this deletion share the same timestamp.
+  // Trashed rows carry the root id; legacy purged rows only share the
+  // deletion timestamp with the members of their own batch.
   const momentAssets = await db
     .select({
       id: assets.id,
@@ -494,7 +504,12 @@ export async function restoreAdminMoment(
     })
     .from(assets)
     .where(
-      and(eq(assets.momentId, momentId), eq(assets.deletedAt, row.moment.deletedAt)),
+      and(
+        eq(assets.momentId, momentId),
+        row.moment.trashRootId
+          ? eq(assets.trashRootId, momentId)
+          : eq(assets.deletedAt, row.moment.deletedAt),
+      ),
     );
 
   const keys = momentAssets.flatMap((asset) =>
@@ -507,7 +522,12 @@ export async function restoreAdminMoment(
   const statements: unknown[] = [
     db
       .update(moments)
-      .set({ deletedAt: null, status: "active", updatedAt: now })
+      .set({
+        deletedAt: null,
+        trashRootId: null,
+        status: sql`case when ${moments.status} = 'deleting' then 'active' else ${moments.status} end`,
+        updatedAt: now,
+      })
       .where(eq(moments.id, momentId)),
     db.update(albums).set({ updatedAt: now }).where(eq(albums.id, row.album.id)),
   ];
@@ -516,7 +536,12 @@ export async function restoreAdminMoment(
     statements.push(
       db
         .update(assets)
-        .set({ deletedAt: null, status: "ready", updatedAt: now })
+        .set({
+          deletedAt: null,
+          trashRootId: null,
+          status: sql`case when ${assets.status} = 'deleting' then 'ready' else ${assets.status} end`,
+          updatedAt: now,
+        })
         .where(inArray(assets.id, ids)),
     );
   }
@@ -543,10 +568,15 @@ export async function restoreAdminAlbum(
   }
 
   const deletedAt = album.deletedAt;
+  // Trashed rows carry the root id; legacy purged rows only share the
+  // deletion timestamp with the members of their own batch.
+  const memberFilter = album.trashRootId
+    ? eq(moments.trashRootId, albumId)
+    : eq(moments.deletedAt, deletedAt);
   const albumMoments = await db
     .select({ id: moments.id })
     .from(moments)
-    .where(and(eq(moments.albumId, albumId), eq(moments.deletedAt, deletedAt)));
+    .where(and(eq(moments.albumId, albumId), memberFilter));
   const momentIds = albumMoments.map((row) => row.id);
 
   const albumAssets = momentIds.length
@@ -558,7 +588,14 @@ export async function restoreAdminAlbum(
             thumbnailKey: assets.thumbnailKey,
           })
           .from(assets)
-          .where(and(inArray(assets.momentId, ids), eq(assets.deletedAt, deletedAt))),
+          .where(
+            and(
+              inArray(assets.momentId, ids),
+              album.trashRootId
+                ? eq(assets.trashRootId, albumId)
+                : eq(assets.deletedAt, deletedAt),
+            ),
+          ),
       )
     : [];
 
@@ -572,7 +609,7 @@ export async function restoreAdminAlbum(
   const statements: unknown[] = [
     db
       .update(albums)
-      .set({ deletedAt: null, updatedAt: now })
+      .set({ deletedAt: null, trashRootId: null, updatedAt: now })
       .where(eq(albums.id, albumId)),
   ];
 
@@ -580,7 +617,12 @@ export async function restoreAdminAlbum(
     statements.push(
       db
         .update(moments)
-        .set({ deletedAt: null, status: "active", updatedAt: now })
+        .set({
+          deletedAt: null,
+          trashRootId: null,
+          status: sql`case when ${moments.status} = 'deleting' then 'active' else ${moments.status} end`,
+          updatedAt: now,
+        })
         .where(inArray(moments.id, ids)),
     );
   }
@@ -588,7 +630,12 @@ export async function restoreAdminAlbum(
     statements.push(
       db
         .update(assets)
-        .set({ deletedAt: null, status: "ready", updatedAt: now })
+        .set({
+          deletedAt: null,
+          trashRootId: null,
+          status: sql`case when ${assets.status} = 'deleting' then 'ready' else ${assets.status} end`,
+          updatedAt: now,
+        })
         .where(inArray(assets.id, ids)),
     );
   }

@@ -22,6 +22,7 @@ EMAIL_TRANSPORT=log
 # Optional tuning — every value below has a code default (see the services).
 # MAX_UPLOAD_ATTEMPTS=5
 # UPLOAD_ABANDON_HOURS=48
+# TRASH_RETENTION_DAYS=7
 # OTP_SEND_GLOBAL_PER_HOUR=100
 # MAX_ALBUMS_PER_USER=50
 # MAX_MOMENTS_PER_ALBUM=500

@@ -42,9 +42,11 @@ V1.0 不建立多人共享、成员、邀请、评论、点赞等表。
 - `event_date` 使用 `YYYY-MM-DD`（TEXT），表示用户选择的日历日期，不表示 UTC 时间点。
 - API 层将毫秒时间戳序列化为 ISO 8601 字符串；`event_date` 保持日期字符串。
 
-### 2.3 软删除
+### 2.3 软删除与回收站
 
 Album、Moment、Asset 使用 `deleted_at` 或状态字段表达逻辑删除。逻辑删除与 R2 对象物理删除分离。
+
+用户删除默认移入回收站：`deleted_at` 记录删除时间，`trash_root_id` 标记删除根（根为自身 id，级联子项为根 id），status 保留原值；保留期（默认 7 天）内可整根恢复。永久清理时清空 `trash_root_id`、置 status `deleting` 并建立 R2 清理任务。`trash_root_id IS NULL` 的软删行（历史数据或已清理）不出现在回收站。
 
 默认业务查询必须过滤：
 
@@ -106,6 +108,7 @@ Better Auth 具体表结构以所锁定版本生成的官方 Schema 为准。不
 | `created_at` | INTEGER | 是 | 创建时间，毫秒 |
 | `updated_at` | INTEGER | 是 | 更新时间，毫秒 |
 | `deleted_at` | INTEGER | 否 | 逻辑删除时间 |
+| `trash_root_id` | TEXT | 否 | 回收站标记：删除根为自身 id，级联子项为根 id；NULL 表示不在回收站 |
 
 约束：
 
@@ -113,7 +116,7 @@ Better Auth 具体表结构以所锁定版本生成的官方 Schema 为准。不
 - `user_id` 必须有效。
 - 一个 Album 的 `cover_asset_id` 必须属于该 Album 下某个有效 Moment 的 Asset。
 - 删除 Album 时清空用户的 `featured_album_id`（如指向该相册）。
-- 删除 Album 时先逻辑删除整棵内容树，再建立 R2 清理任务。
+- 用户删除 Album 时整棵内容树移入回收站（写 `deleted_at` + `trash_root_id`，保留 status）；永久清理时才建立 R2 清理任务。
 
 ## 5.2 `moments`
 
@@ -130,6 +133,7 @@ Better Auth 具体表结构以所锁定版本生成的官方 Schema 为准。不
 | `created_at` | INTEGER | 是 | 创建时间，毫秒 |
 | `updated_at` | INTEGER | 是 | 更新时间，毫秒 |
 | `deleted_at` | INTEGER | 否 | 逻辑删除时间 |
+| `trash_root_id` | TEXT | 否 | 回收站标记，语义同 `albums.trash_root_id` |
 
 约束：
 
@@ -162,6 +166,7 @@ Better Auth 具体表结构以所锁定版本生成的官方 Schema 为准。不
 | `created_at` | INTEGER | 是 | 创建时间，毫秒 |
 | `updated_at` | INTEGER | 是 | 更新时间，毫秒 |
 | `deleted_at` | INTEGER | 否 | 逻辑删除时间 |
+| `trash_root_id` | TEXT | 否 | 回收站标记，语义同 `albums.trash_root_id` |
 
 约束：
 
@@ -228,6 +233,7 @@ CREATE TABLE IF NOT EXISTS albums (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
+  trash_root_id TEXT,
   FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE RESTRICT
 );
 
@@ -244,6 +250,7 @@ CREATE TABLE IF NOT EXISTS moments (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
+  trash_root_id TEXT,
   FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE RESTRICT
 );
 
@@ -268,6 +275,7 @@ CREATE TABLE IF NOT EXISTS assets (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
+  trash_root_id TEXT,
   FOREIGN KEY (moment_id) REFERENCES moments(id) ON DELETE RESTRICT
 );
 
@@ -303,6 +311,12 @@ CREATE INDEX IF NOT EXISTS idx_moments_album_timeline
 
 CREATE INDEX IF NOT EXISTS idx_assets_moment_order
   ON assets(moment_id, status, deleted_at, sort_order ASC, created_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_moments_trash_root
+  ON moments(trash_root_id);
+
+CREATE INDEX IF NOT EXISTS idx_assets_trash_root
+  ON assets(trash_root_id);
 
 CREATE INDEX IF NOT EXISTS idx_storage_jobs_due
   ON storage_deletion_jobs(status, next_attempt_at);

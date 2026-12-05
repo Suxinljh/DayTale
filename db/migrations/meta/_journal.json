@@ -36,6 +36,13 @@
       "when": 1796469978341,
       "tag": "0004_deployments",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796471899723,
+      "tag": "0005_trash_root",
+      "breakpoints": true
     }
   ]
 }
