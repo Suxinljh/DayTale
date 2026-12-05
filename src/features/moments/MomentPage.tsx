@@ -5,12 +5,13 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft01FreeIcons, Delete02FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { PhotoMasonry } from "@/components/photo-gallery/PhotoMasonry";
+import { PhotoStrip } from "@/components/photo-gallery/PhotoStrip";
 import { PhotoViewer } from "@/components/photo-viewer/PhotoViewer";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -21,10 +22,17 @@ import { PageSkeleton } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { formatEventDate, countLabel } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
 import { imageCache } from "@/features/image-cache/core/cache-manager";
 import { useImageCache } from "@/features/image-cache/react/image-cache-context";
+import { usePhotoLayout, type PhotoLayout } from "@/features/moments/use-photo-layout";
 import type { AlbumDetail, AssetView, MomentSummary, Page } from "@shared/types";
+
+const LAYOUT_OPTIONS: { value: PhotoLayout; label: string }[] = [
+  { value: "grid", label: "宫格" },
+  { value: "timeline", label: "时间线" },
+];
 
 export function MomentPage() {
   const { albumId = "", momentId = "" } = useParams();
@@ -33,6 +41,7 @@ export function MomentPage() {
   const { accountId } = useImageCache();
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [layout, chooseLayout] = usePhotoLayout();
 
   const momentQuery = useQuery({
     queryKey: queryKeys.moment(momentId),
@@ -48,6 +57,13 @@ export function MomentPage() {
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: Boolean(momentId),
   });
+
+  // Stable identity: both layouts hand this array to components whose effects
+  // must not re-run on every render of the page.
+  const assets = useMemo(
+    () => assetsQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    [assetsQuery.data],
+  );
 
   const deleteMutation = useMutation({
     mutationFn: (asset: AssetView) => api.assets.remove(asset.id),
@@ -167,7 +183,6 @@ export function MomentPage() {
   }
 
   const moment = momentQuery.data;
-  const assets = assetsQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <div className="motion-fade space-y-10">
@@ -211,14 +226,58 @@ export function MomentPage() {
           description="这个瞬间还没有已发布的照片。从相册时间线添加照片，让它丰满起来。"
         />
       ) : (
-        <>
-          <PhotoMasonry assets={assets} onOpen={setViewerIndex} />
-          <LoadMoreSentinel
-            active={Boolean(assetsQuery.hasNextPage) && !assetsQuery.isFetchingNextPage}
-            onVisible={() => void assetsQuery.fetchNextPage()}
-            label="正在加载更多照片…"
-          />
-        </>
+        <section aria-label="照片" className="space-y-4">
+          {/* Grid keeps the overview; the strip is the album timeline's
+              language brought down to one moment's photos. */}
+          <div className="flex items-center justify-end">
+            <div
+              role="group"
+              aria-label="照片布局"
+              className="flex items-center gap-4 text-[13px]"
+            >
+              {LAYOUT_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => chooseLayout(option.value)}
+                  aria-pressed={layout === option.value}
+                  className={cn(
+                    "transition-colors",
+                    layout === option.value
+                      ? "text-neutral-0"
+                      : "text-neutral-450 hover:text-neutral-200",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {layout === "grid" ? (
+            <>
+              <PhotoMasonry assets={assets} onOpen={setViewerIndex} />
+              <LoadMoreSentinel
+                active={
+                  Boolean(assetsQuery.hasNextPage) && !assetsQuery.isFetchingNextPage
+                }
+                onVisible={() => void assetsQuery.fetchNextPage()}
+                label="正在加载更多照片…"
+              />
+            </>
+          ) : (
+            /* The strip loads by coming within reach of its last frame, so it
+               never mounts the vertical sentinel — inside a horizontal scroller
+               that sentinel is always on screen and would drain every page. */
+            <PhotoStrip
+              assets={assets}
+              hasMore={Boolean(assetsQuery.hasNextPage)}
+              loadingMore={assetsQuery.isFetchingNextPage}
+              onLoadMore={() => void assetsQuery.fetchNextPage()}
+              onOpen={setViewerIndex}
+            />
+          )}
+        </section>
       )}
 
       {viewerIndex !== null ? (

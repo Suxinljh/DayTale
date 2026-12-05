@@ -14,6 +14,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 
 import { FadeImage } from "@/components/ui/fade-image";
 import { Skeleton } from "@/components/ui/skeleton";
+import { stripFrame } from "@/components/timeline/strip-metrics";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
@@ -21,18 +22,6 @@ import { preloadImage } from "@/features/image-cache/core/preload-queue";
 import { useImageCache } from "@/features/image-cache/react/image-cache-context";
 import type { MomentSummary } from "@shared/types";
 
-/**
- * Exponential distance falloff, in px. A card one `REACH` away keeps ~37% of
- * the full-size delta, so every frame further out is visibly smaller than the
- * one before it instead of all parking at the same size after a single step.
- */
-const REACH = 2500;
-/**
- * Size and opacity of a card far from the centre. The strip is a filmstrip, so
- * the frames either side should read as receding depth, not as equal peers.
- */
-const MIN_SCALE = 0.58;
-const MIN_OPACITY = 0.42;
 /**
  * Must match `gap-3` on the scroller — the gutters are shortened by one gap.
  * Kept tight: the scale falloff already opens air between frames, so the
@@ -179,21 +168,13 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
       const centre =
         view.left + card.offsetLeft - scroller.scrollLeft + card.offsetWidth / 2;
       const offset = Math.abs(centre - middle);
-      // Exponential, not clamped: the decay keeps going past the neighbours, so
-      // the third and fourth frames are still smaller than the second.
-      const near = Math.exp(-offset / REACH);
-      const scale = MIN_SCALE + (1 - MIN_SCALE) * near;
+      const frame = stripFrame(card, offset, centre < middle);
 
-      card.style.scale = scale.toFixed(3);
-      // Expressed as a pull toward the focus instead of a transform-origin flip:
-      // shrinking around the centre would open half the shrink as air on both
-      // sides, so the gap beside the focus card would keep growing with every
-      // frame. Pulling by exactly that half keeps the inner gutters at GAP.
-      const pull = ((1 - scale) * card.offsetWidth) / 2;
-      card.style.translate = `${(centre < middle ? pull : -pull).toFixed(1)}px`;
-      card.style.opacity = (MIN_OPACITY + (1 - MIN_OPACITY) * near).toFixed(3);
+      card.style.scale = frame.scale.toFixed(3);
+      card.style.translate = `${frame.translate.toFixed(1)}px`;
+      card.style.opacity = frame.opacity.toFixed(3);
       // The centred card catches the light, as the "current" frame does.
-      card.style.borderColor = `rgb(255 255 255 / ${(0.1 + 0.48 * near).toFixed(3)})`;
+      card.style.borderColor = `rgb(255 255 255 / ${frame.borderAlpha.toFixed(3)})`;
 
       if (offset < closestDistance) {
         closestDistance = offset;
