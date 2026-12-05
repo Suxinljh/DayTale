@@ -185,7 +185,10 @@ export function PhotoViewer({
               src={src}
               alt={asset.filename}
               intent="view"
+              // Either way the spinner has done its job: a photo that failed to
+              // load must not spin forever.
               onReady={() => setLoadedId(asset.id)}
+              onError={() => setLoadedId(asset.id)}
               className="max-h-full max-w-full object-contain"
             />
           </div>

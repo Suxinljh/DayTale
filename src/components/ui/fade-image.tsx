@@ -6,6 +6,8 @@ import {
   type ImgHTMLAttributes,
 } from "react";
 import { Spinner } from "@heroui/react";
+import { ImageNotFound01FreeIcons } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 
 import { cn } from "@/lib/utils";
 import { useInViewOnce } from "@/lib/use-in-view-once";
@@ -48,6 +50,7 @@ export function FadeImage({
   alt,
   className,
   height,
+  onError,
   onLoad,
   onReady,
   src,
@@ -58,6 +61,8 @@ export function FadeImage({
   ...props
 }: FadeImageProps) {
   const [ready, setReady] = useState(false);
+  /** The URL that failed to decode; a later URL must not inherit the failure. */
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const ref = useRef<HTMLImageElement>(null);
   const onReadyRef = useRef(onReady);
   /** Whatever is currently standing in the frame — placeholder or <img>. */
@@ -91,21 +96,28 @@ export function FadeImage({
     onReadyRef.current?.();
   }, [resolvedSrc]);
 
-  if (!resolvedSrc) {
+  if (!resolvedSrc || failedSrc === resolvedSrc) {
     // Nothing to point at yet (cache lookup in flight, or an asset with no URL):
     // hold the frame instead of mounting an <img> that renders as broken. The
     // intrinsic ratio keeps the space reserved while the URL is being resolved.
+    const failed = failedSrc === resolvedSrc;
+
     return (
       <div
         aria-hidden
         ref={attachFrame}
         className={cn(
-          placeholder === "spinner" && "flex items-center justify-center",
+          (failed || placeholder === "spinner") && "flex items-center justify-center",
           className,
         )}
         style={{ ...style, aspectRatio: ratio }}
       >
-        {placeholder === "spinner" ? (
+        {failed ? (
+          <HugeiconsIcon
+            icon={ImageNotFound01FreeIcons}
+            className="size-5 text-neutral-600"
+          />
+        ) : placeholder === "spinner" ? (
           <Spinner size="md" color="current" className="text-neutral-450" />
         ) : null}
       </div>
@@ -125,6 +137,12 @@ export function FadeImage({
         setReady(true);
         onLoad?.(event);
         onReadyRef.current?.();
+      }}
+      onError={(event) => {
+        // A URL that expires or fails for good has to leave a mark: the frame
+        // would otherwise stay empty forever, indistinguishable from loading.
+        setFailedSrc(resolvedSrc);
+        onError?.(event);
       }}
       className={cn(
         "transition-opacity duration-200 ease-[var(--ease-soft)] motion-reduce:transition-none",
