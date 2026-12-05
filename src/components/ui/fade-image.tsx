@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ImgHTMLAttributes } from "react";
+import { Spinner } from "@heroui/react";
 
 import { cn } from "@/lib/utils";
 import { useCachedImage } from "@/features/image-cache/react/use-cached-image";
@@ -15,6 +16,12 @@ interface FadeImageProps extends ImgHTMLAttributes<HTMLImageElement> {
    * photo, which is the only case where an original may be cached locally.
    */
   intent?: ImageIntent;
+  /**
+   * What the frame shows before a URL exists. `none` leaves whatever background
+   * the parent already paints; `spinner` says this photo is worth a progress cue
+   * on its own, one frame at a time, rather than a page-level skeleton.
+   */
+  placeholder?: "none" | "spinner";
 }
 
 /**
@@ -40,6 +47,7 @@ export function FadeImage({
   style,
   width,
   intent = "browse",
+  placeholder = "none",
   ...props
 }: FadeImageProps) {
   const [ready, setReady] = useState(false);
@@ -69,7 +77,18 @@ export function FadeImage({
     // hold the frame instead of mounting an <img> that renders as broken. The
     // intrinsic ratio keeps the space reserved while the URL is being resolved.
     return (
-      <div aria-hidden className={className} style={{ ...style, aspectRatio: ratio }} />
+      <div
+        aria-hidden
+        className={cn(
+          placeholder === "spinner" && "flex items-center justify-center",
+          className,
+        )}
+        style={{ ...style, aspectRatio: ratio }}
+      >
+        {placeholder === "spinner" ? (
+          <Spinner size="md" color="current" className="text-neutral-450" />
+        ) : null}
+      </div>
     );
   }
 

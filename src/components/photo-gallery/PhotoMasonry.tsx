@@ -26,6 +26,9 @@ export function PhotoMasonry({ assets, onOpen }: PhotoMasonryProps) {
             height={asset.height ?? undefined}
             loading="lazy"
             decoding="async"
+            // Each tile arrives on its own; a page skeleton would be gone long
+            // before the last photo lands, so the wait is shown per tile.
+            placeholder="spinner"
             className="h-auto w-full object-cover hover:opacity-90"
           />
         </button>
