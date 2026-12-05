@@ -228,7 +228,7 @@ export function PasswordSection() {
                 <button
                   type="submit"
                   disabled={disabled}
-                  className="inline-flex h-10 items-center gap-2 rounded-full bg-neutral-800 px-5 text-[13px] text-neutral-0 transition-colors hover:bg-neutral-700 disabled:opacity-45"
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-neutral-0/[0.06] px-5 text-[13px] text-neutral-0 transition-colors hover:bg-neutral-0/[0.12] disabled:opacity-45"
                 >
                   {mutation.isPending ? (
                     <>

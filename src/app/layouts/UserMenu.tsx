@@ -75,8 +75,8 @@ export function UserMenu({ name, email, initial, signingOut, onSignOut }: UserMe
           to="/settings"
           aria-label="设置"
           className={cn(
-            "grid size-8 place-items-center rounded-full transition-colors hover:bg-neutral-800 hover:text-neutral-0",
-            onSettings ? "bg-neutral-700 text-neutral-0" : "text-neutral-200",
+            "grid size-8 place-items-center rounded-full transition-colors hover:bg-neutral-0/[0.06] hover:text-neutral-0",
+            onSettings ? "bg-neutral-0/[0.14] text-neutral-0" : "text-neutral-200",
           )}
         >
           <HugeiconsIcon

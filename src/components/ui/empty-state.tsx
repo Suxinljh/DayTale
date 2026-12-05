@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 interface EmptyStateProps {
   eyebrow?: string;
   title: string;
-  description: string;
+  description: ReactNode;
   action?: ReactNode;
   className?: string;
 }

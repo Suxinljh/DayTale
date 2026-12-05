@@ -34,7 +34,10 @@
   --color-paper-raised: #0f0f0f;
   --color-ink: var(--color-neutral-0);
   --color-muted: var(--color-neutral-450);
-  --color-line: var(--color-bone-a200);
+  /* Hairlines get their own step: 10% white is enough to separate plates on a
+     black page without turning every card into an outline. */
+  --color-bone-a100: rgb(230 230 230 / 0.1);
+  --color-line: var(--color-bone-a100);
   --color-accent: var(--color-brand-400);
 
   /* CJK fallbacks are required on both stacks: Fraunces has no Chinese glyphs,
@@ -140,52 +143,26 @@
     mix-blend-mode: screen;
   }
 
-  /* Flat form surface: one opaque plate with a hairline edge, brightening at
-     the edge on hover and focus. The fill is neutral-800 on purpose — Chromium
-     paints autofilled fields with an opaque cover of its own, and matching
-     shades is the only way that cover stays invisible (see the rule below). */
-  .field-surface {
-    border: 1px solid var(--color-bone-a200);
-    background-color: var(--color-neutral-800);
-    transition:
-      border-color 200ms ease,
-      background-color 200ms ease;
-  }
-
-  .field-surface:hover:not(:focus-within) {
-    border-color: rgb(230 230 230 / 0.32);
-  }
-
-  .field-surface:focus-within,
-  .field-surface:focus {
-    border-color: rgb(230 230 230 / 0.55);
-  }
-
-  /* Borderless twin of `field-surface`, for controls that sit inside a card and
-     should read as a fill rather than an outlined pill. The fill alone carries
-     the edge, and it lifts a step on hover/focus instead of drawing a hairline.
-     Same base colour as `field-surface` so the autofill cover below still
-     paints the field invisible. */
+  /* One flat fill for every editable field and inline control: no hairline,
+     just a translucent plate that lifts on hover and focus. The same recipe is
+     used by card chips, so a button and an input in the same row read as one
+     material. */
+  .field-surface,
   .field-flat {
-    background-color: var(--color-neutral-800);
+    background-color: rgb(255 255 255 / 0.06);
     transition: background-color 200ms ease;
   }
 
+  .field-surface:hover:not(:focus-within),
   .field-flat:hover {
-    background-color: color-mix(
-      in oklab,
-      var(--color-neutral-800),
-      var(--color-neutral-0) 7%
-    );
+    background-color: rgb(255 255 255 / 0.12);
   }
 
+  .field-surface:focus-within,
+  .field-surface:focus,
   .field-flat:focus-within,
   .field-flat:focus {
-    background-color: color-mix(
-      in oklab,
-      var(--color-neutral-800),
-      var(--color-neutral-0) 11%
-    );
+    background-color: rgb(255 255 255 / 0.12);
   }
 
   /* Grouped-list rule: each row after the first is separated by a hairline that
@@ -223,7 +200,10 @@
   .field-flat input:-webkit-autofill:focus {
     -webkit-text-fill-color: var(--color-neutral-0);
     caret-color: var(--color-neutral-0);
-    box-shadow: 0 0 0 1000px var(--color-neutral-800) inset;
+    /* Opaque stand-in for the translucent fill, so Chromium's own autofill
+       cover matches the plate instead of painting a lighter rectangle. */
+    box-shadow: 0 0 0 1000px
+      color-mix(in oklab, var(--color-neutral-0) 6%, var(--color-neutral-1000)) inset;
   }
 
   .auth-scope {
@@ -288,6 +268,19 @@
   }
 }
 
+/* =========================================================================
+   HeroUI field surfaces. Component styles ship unlayered, so they beat every
+   rule inside `@layer components` regardless of specificity — the layered
+   `.field-flat:hover` wash never reached <Select.Trigger>, which stayed at its
+   resting 6% while a card chip next to it lit up to 12%. Restate the wash
+   unlayered so a HeroUI field and a plain chip react identically.
+   ========================================================================= */
+.field-flat[data-hovered="true"]:not([data-disabled]),
+.field-flat[data-pressed="true"]:not([data-disabled]),
+.field-flat[data-focus-visible="true"]:not([data-disabled]) {
+  background-color: rgb(255 255 255 / 0.12);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .auth-reveal {
     animation: none;
@@ -330,9 +323,10 @@
   --lg-radius: 44px;
   --lg-border-width: 1px;
   /* Milky white tint, not a dark fill: on the near-black app canvas a dark
-     tint is invisible and the pill reads as a solid plate. A light tint plus
-     inner highlights keeps the glass readable even with nothing behind it. */
-  --lg-bg: rgb(255 255 255 / 0.09);
+     tint reads as a heavy grey plate instead of glass. 3% white is enough to
+     lift the surface off the page while letting the canvas show through, so
+     the panel fuses with the layout instead of sitting on top of it. */
+  --lg-bg: rgb(255 255 255 / 0.03);
   --lg-bg-fallback: rgb(20 20 20 / 0.92);
   /* Faint hairline rim colour: the base of the edge band in ::before, which
      brightens into corner glints. The element's own border is transparent. */
@@ -466,13 +460,15 @@
    top-layer placement; only the page behind it needs styling. The card inside
    is a `.liquid-glass` panel, so the dimmed page is what it refracts.
    ========================================================================= */
-.sign-out-dialog {
+.sign-out-dialog,
+.app-dialog {
   border: 0;
   background: transparent;
   padding: 0;
 }
 
-.sign-out-dialog::backdrop {
+.sign-out-dialog::backdrop,
+.app-dialog::backdrop {
   background-color: rgb(0 0 0 / 0.55);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);

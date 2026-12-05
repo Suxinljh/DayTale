@@ -85,9 +85,14 @@ export function AlbumsPage() {
 
       {list.length === 0 ? (
         <EmptyState
-          eyebrow="这里还空着"
           title="给你的岁月留一个书架。"
-          description="每本相册都是一条独立的时间线。为某一年、某次旅行或人生的某个章节建一本——名字随时可以改。"
+          description={
+            <>
+              每本相册都是一条独立的时间线。
+              <br />
+              为某一年、某次旅行或人生的某个章节建一本——名字随时可以改。
+            </>
+          }
         />
       ) : (
         <>

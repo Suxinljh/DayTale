@@ -109,9 +109,12 @@ export function AppShell() {
                   className={({ isActive }) =>
                     cn(
                       "flex h-8 items-center gap-2 rounded-full px-3 text-[13px] transition-colors",
+                      // Same white-alpha wash as every other control: 6% reads as
+                      // "reachable", 14% claims the slot. Solid neutral steps would
+                      // sit darker than the glass pill they live on.
                       isActive
-                        ? "bg-neutral-700 text-neutral-0"
-                        : "text-neutral-450 hover:bg-neutral-800 hover:text-neutral-0",
+                        ? "bg-neutral-0/[0.14] text-neutral-0"
+                        : "text-neutral-450 hover:bg-neutral-0/[0.06] hover:text-neutral-0",
                     )
                   }
                 >

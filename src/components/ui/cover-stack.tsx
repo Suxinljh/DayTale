@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 const FALLBACK_COVERS = [
   "https://cdn.luckysuxin.top/example-cover-1.webp",
   "https://cdn.luckysuxin.top/example-cover-2.webp",
+  "https://cdn.luckysuxin.top/example-cover-3.webp",
 ];
 
 interface CoverStackProps {
@@ -54,7 +55,7 @@ export function CoverStack({
   const real = images ?? [];
   const front = real[0] ?? FALLBACK_COVERS[0]!;
   const left = real[1] ?? FALLBACK_COVERS[1]!;
-  const right = real[2] ?? FALLBACK_COVERS[0]!;
+  const right = real[2] ?? FALLBACK_COVERS[2]!;
   const photos = [left, right, front];
 
   return (

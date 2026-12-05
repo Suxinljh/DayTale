@@ -48,9 +48,14 @@ export function FeaturedPage() {
   if (!albums || albums.length === 0) {
     return (
       <EmptyState
-        eyebrow="精选"
         title="你的回忆，值得有个归处。"
-        description="先建第一本相册。给某一年、某次旅行或某个季节一条自己的时间线，再把想留住的瞬间放进去。"
+        description={
+          <>
+            先建第一本相册。
+            <br />
+            给某一年、某次旅行或某个季节一条自己的时间线，再把想留住的瞬间放进去。
+          </>
+        }
         action={
           <Link
             to="/albums/new"
