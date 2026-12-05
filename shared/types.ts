@@ -83,6 +83,8 @@ export interface UploadIntent {
 export interface StorageStats {
   photoCount: number;
   bytesUsed: number;
+  /** Per-account ceiling in bytes; the settings page shows used / limit. */
+  bytesLimit: number;
   /**
    * Uploads that are reserved against the quota but not visible yet. Shown
    * separately so "已用空间" stays the honest size of published photos while a

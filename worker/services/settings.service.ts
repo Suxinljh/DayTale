@@ -3,9 +3,12 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@db/client";
 import { albums, assets, moments, userPreferences } from "@db/schema";
 import type { SettingsPayload } from "@shared/types";
+import type { Env } from "@worker/types";
 import { getOwnedAlbum } from "@worker/services/permission.service";
+import { accountStorageLimit } from "@worker/services/quota.service";
 
 export async function getSettings(
+  env: Env,
   db: Database,
   userId: string,
 ): Promise<SettingsPayload> {
@@ -47,6 +50,7 @@ export async function getSettings(
     storage: {
       photoCount: Number(storage?.photoCount ?? 0),
       bytesUsed: Number(storage?.bytesUsed ?? 0),
+      bytesLimit: accountStorageLimit(env),
       pendingPhotoCount: Number(pending?.photoCount ?? 0),
       pendingBytes: Number(pending?.bytesUsed ?? 0),
     },
@@ -70,4 +74,26 @@ export async function updateFeaturedAlbum(
       target: userPreferences.userId,
       set: { featuredAlbumId, updatedAt: now },
     });
+}
+
+/**
+ * Un-pinning is idempotent and album-scoped: a stale request must not clear a
+ * pin the user has since moved to another album.
+ */
+export async function clearFeaturedAlbum(
+  db: Database,
+  userId: string,
+  albumId: string,
+): Promise<void> {
+  await getOwnedAlbum(db, userId, albumId);
+
+  await db
+    .update(userPreferences)
+    .set({ featuredAlbumId: null, updatedAt: Date.now() })
+    .where(
+      and(
+        eq(userPreferences.userId, userId),
+        eq(userPreferences.featuredAlbumId, albumId),
+      ),
+    );
 }

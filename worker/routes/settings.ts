@@ -23,7 +23,7 @@ settingsRoutes.use("*", requireUser, businessRateLimit);
 
 settingsRoutes.get("/", async (c) => {
   const db = createDb(c.env.DB);
-  const settings = await getSettings(db, c.get("user").id);
+  const settings = await getSettings(c.env, db, c.get("user").id);
   return c.json({ data: settings });
 });
 
@@ -35,13 +35,13 @@ settingsRoutes.patch("/", async (c) => {
     await updateFeaturedAlbum(db, c.get("user").id, input.featuredAlbumId);
   }
 
-  const settings = await getSettings(db, c.get("user").id);
+  const settings = await getSettings(c.env, db, c.get("user").id);
   return c.json({ data: settings });
 });
 
 settingsRoutes.get("/storage", async (c) => {
   const db = createDb(c.env.DB);
-  const settings = await getSettings(db, c.get("user").id);
+  const settings = await getSettings(c.env, db, c.get("user").id);
   return c.json({ data: settings.storage });
 });
 

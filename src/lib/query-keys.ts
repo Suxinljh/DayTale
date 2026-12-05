@@ -12,4 +12,7 @@ export const queryKeys = {
   moment: (momentId: string) => ["moment", momentId] as const,
   momentAssets: (momentId: string) => ["moment", momentId, "assets"] as const,
   settings: ["settings"] as const,
+  /** Local-only data: one entry per account, never refetched for the other. */
+  imageCacheStats: (accountId: string | null) =>
+    ["image-cache", accountId ?? "anonymous"] as const,
 };

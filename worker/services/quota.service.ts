@@ -25,13 +25,15 @@ const DEFAULTS = {
 function quotaFromEnv(env: Env) {
   return {
     albums: numberFromEnv(env.MAX_ALBUMS_PER_USER, DEFAULTS.albums),
-    momentsPerAlbum: numberFromEnv(
-      env.MAX_MOMENTS_PER_ALBUM,
-      DEFAULTS.momentsPerAlbum,
-    ),
+    momentsPerAlbum: numberFromEnv(env.MAX_MOMENTS_PER_ALBUM, DEFAULTS.momentsPerAlbum),
     photos: numberFromEnv(env.MAX_PHOTOS_PER_USER, DEFAULTS.photos),
     bytes: numberFromEnv(env.MAX_BYTES_PER_USER, DEFAULTS.bytes),
   };
+}
+
+/** The per-account byte ceiling, for surfaces that show used / limit. */
+export function accountStorageLimit(env: Env): number {
+  return quotaFromEnv(env).bytes;
 }
 
 function quotaExceeded(message: string): ApiError {

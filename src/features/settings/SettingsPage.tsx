@@ -9,6 +9,12 @@ import { formatBytes, countLabel } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
+import { imageCache } from "@/features/image-cache/core/cache-manager";
+import {
+  clearImageCache,
+  readCacheStats,
+  requestPersistence,
+} from "@/features/image-cache/stats/cache-stats";
 
 import { PasswordSection } from "./PasswordSection";
 import { SignOutDialog } from "./SignOutDialog";
@@ -27,6 +33,7 @@ const SECTIONS = [
   { id: "profile", label: "个人资料" },
   { id: "preferences", label: "偏好" },
   { id: "storage", label: "存储" },
+  { id: "image-cache", label: "图片缓存" },
   { id: "security", label: "登录与安全" },
   { id: "account", label: "账号" },
 ] as const;
@@ -40,6 +47,11 @@ export function SettingsPage() {
 
   const handleSignOut = async () => {
     setSigningOut(true);
+    // The local photo cache is account-scoped: drop it while the session that
+    // authorised the bytes still exists. Cleanup never blocks the sign-out.
+    if (session?.user?.id) {
+      await imageCache.purgeAccount(session.user.id).catch(() => undefined);
+    }
     await authClient.signOut();
     window.location.assign("/login");
   };
@@ -63,6 +75,31 @@ export function SettingsPage() {
         queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
         queryClient.invalidateQueries({ queryKey: queryKeys.albums }),
       ]);
+    },
+  });
+
+  const accountId = session?.user?.id ?? null;
+  const cacheStatsQuery = useQuery({
+    queryKey: queryKeys.imageCacheStats(accountId),
+    queryFn: () => readCacheStats(accountId),
+    enabled: Boolean(accountId),
+  });
+
+  const clearCache = useMutation({
+    mutationFn: () => clearImageCache(accountId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.imageCacheStats(accountId),
+      });
+    },
+  });
+
+  const persistStorage = useMutation({
+    mutationFn: requestPersistence,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.imageCacheStats(accountId),
+      });
     },
   });
 
@@ -157,14 +194,14 @@ export function SettingsPage() {
                   }
                   isDisabled={updateFeatured.isPending || albums.length === 0}
                 >
-                  <Select.Trigger className="field-flat h-11 w-full rounded-full pr-3 pl-4 text-[13px] text-neutral-0">
+                  <Select.Trigger className="field-flat flex h-11 w-full items-center rounded-full pr-3 pl-4 text-[13px] text-neutral-0">
                     <Select.Value />
                     <Select.Indicator className="text-neutral-450" />
                   </Select.Trigger>
                   <Select.Popover>
                     <ListBox>
-                      <ListBox.Item id="auto" textValue="自动 — 最近更新的一本">
-                        自动 — 最近更新的一本
+                      <ListBox.Item id="auto" textValue="最新">
+                        最新
                       </ListBox.Item>
                       {albums.map((album) => (
                         <ListBox.Item
@@ -194,7 +231,8 @@ export function SettingsPage() {
               <div className={rowClass}>
                 <span className={labelClass}>已用空间</span>
                 <span className={valueClass}>
-                  {formatBytes(settings.storage.bytesUsed)}
+                  {formatBytes(settings.storage.bytesUsed)} /{" "}
+                  {formatBytes(settings.storage.bytesLimit)}
                 </span>
               </div>
               {settings.storage.pendingPhotoCount > 0 ? (
@@ -209,6 +247,81 @@ export function SettingsPage() {
               <div className={rowClass}>
                 <span className={labelClass}>相册</span>
                 <span className={valueClass}>{albums.length}</span>
+              </div>
+            </div>
+          </section>
+
+          <section id="image-cache" className="scroll-mt-24">
+            <h2 className="sr-only">图片缓存</h2>
+            <div className={`${cardClass} rule-inset`}>
+              <div className={rowClass}>
+                <div>
+                  <p className={labelClass}>本机图片缓存</p>
+                  <p className="mt-1 text-[12px] text-neutral-450">
+                    已看过的照片会存在这台设备上，再次浏览时不再重新下载。
+                  </p>
+                </div>
+                <span className={valueClass}>
+                  {cacheStatsQuery.data
+                    ? formatBytes(cacheStatsQuery.data.totalBytes)
+                    : "—"}
+                </span>
+              </div>
+              <div className={rowClass}>
+                <span className={labelClass}>缩略图 · 原图</span>
+                <span className={valueClass}>
+                  {cacheStatsQuery.data
+                    ? `${formatBytes(cacheStatsQuery.data.byVariant.thumbnail)} · ${formatBytes(
+                        cacheStatsQuery.data.byVariant.original,
+                      )}`
+                    : "—"}
+                </span>
+              </div>
+              <div className={rowClass}>
+                <span className={labelClass}>设备可用配额</span>
+                <span className={valueClass}>
+                  {cacheStatsQuery.data?.quota
+                    ? `${formatBytes(cacheStatsQuery.data.usage ?? 0)} / ${formatBytes(
+                        cacheStatsQuery.data.quota,
+                      )}`
+                    : "浏览器未提供"}
+                </span>
+              </div>
+              <div className={rowClass}>
+                <div>
+                  <p className={labelClass}>持久存储</p>
+                  <p className="mt-1 text-[12px] text-neutral-450">
+                    {cacheStatsQuery.data?.persisted
+                      ? "已允许，浏览器不会自动清理。"
+                      : "未允许，空间不足时系统可能回收缓存。"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={chipClass}
+                  disabled={
+                    persistStorage.isPending || cacheStatsQuery.data?.persisted === true
+                  }
+                  onClick={() => persistStorage.mutate()}
+                >
+                  {persistStorage.isPending ? "申请中…" : "申请持久存储"}
+                </button>
+              </div>
+              <div className={rowClass}>
+                <div>
+                  <p className={labelClass}>清理图片缓存</p>
+                  <p className="mt-1 text-[12px] text-neutral-450">
+                    只删除这台设备上的副本，云端照片和相册不受影响。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={chipClass}
+                  disabled={clearCache.isPending}
+                  onClick={() => clearCache.mutate()}
+                >
+                  {clearCache.isPending ? "清理中…" : "清理"}
+                </button>
               </div>
             </div>
           </section>
