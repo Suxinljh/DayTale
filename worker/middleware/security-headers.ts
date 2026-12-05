@@ -13,7 +13,23 @@ import type { AppEnv } from "@worker/types";
 const ENFORCED_CSP =
   "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 
-function fullCsp(imageOrigin: string): string {
+/**
+ * Cover art for empty albums ships from our own CDN, not from the app origin, so
+ * the image policy has to name it explicitly.
+ */
+const COVER_CDN_ORIGIN = "https://cdn.luckysuxin.top";
+
+function fullCsp(env: AppEnv["Bindings"]): string {
+  const imageHost = imageOrigin(env);
+  /**
+   * Uploads go browser -> R2 S3 with a presigned PUT, and the storage fallback
+   * in `r2-client` reads objects over the same endpoint, so that origin has to
+   * be reachable from `connect-src` or the first enforced deploy breaks uploads.
+   */
+  const r2Origin = env.R2_ACCOUNT_ID
+    ? `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
+    : null;
+
   return [
     "default-src 'self'",
     "script-src 'self'",
@@ -21,8 +37,11 @@ function fullCsp(imageOrigin: string): string {
     // inline style attributes, which only `unsafe-inline` in style-src allows.
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    `img-src 'self' data: blob: ${imageOrigin}`,
-    "connect-src 'self'",
+    `img-src 'self' data: blob: ${imageHost} ${COVER_CDN_ORIGIN}`,
+    // The image cache manager reads bytes through `fetch`, which needs the
+    // image host in connect-src as well. Report-Only for now: the policy only
+    // becomes enforced once real traffic has been observed against it.
+    [`connect-src 'self'`, imageHost, r2Origin].filter(Boolean).join(" "),
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -37,7 +56,7 @@ export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.req.path.startsWith("/img/")) return;
 
   c.header("content-security-policy", ENFORCED_CSP);
-  c.header("content-security-policy-report-only", fullCsp(imageOrigin(c.env)));
+  c.header("content-security-policy-report-only", fullCsp(c.env));
   c.header("x-frame-options", "DENY");
   c.header("x-content-type-options", "nosniff");
   c.header("referrer-policy", "strict-origin-when-cross-origin");

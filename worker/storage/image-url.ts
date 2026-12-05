@@ -53,6 +53,24 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 /**
+ * Signature URLs are derived from the expiry, so `now + ttl` would mint a new
+ * URL on every list response and the browser could never reuse its HTTP entry.
+ *
+ * The expiry is anchored to the end of the current bucket, plus the TTL:
+ * every instant inside one bucket signs to the same timestamp, so the URL
+ * stays byte-identical for the whole window while the real lifetime is always
+ * at least `ttl` (and at most `ttl + bucket`).
+ */
+export function alignExpiry(
+  nowSeconds: number,
+  ttlSeconds: number,
+  bucketSeconds = 300,
+): number {
+  const bucketEnd = (Math.floor(nowSeconds / bucketSeconds) + 1) * bucketSeconds;
+  return bucketEnd + ttlSeconds;
+}
+
+/**
  * Builds a short-lived URL on the image host, e.g.
  * `https://img.luckysuxin.top/img/albums/{albumId}/.../thumbnails/{assetId}.webp?exp=…&sig=…`
  *
@@ -65,7 +83,7 @@ export async function buildImageUrl(
   objectKey: string,
   expiresInSeconds: number,
 ): Promise<string> {
-  const expiresAt = Math.floor(Date.now() / 1000) + expiresInSeconds;
+  const expiresAt = alignExpiry(Math.floor(Date.now() / 1000), expiresInSeconds);
   const signature = await sign(imageSecret(env), `${objectKey}:${expiresAt}`);
   const base = env.IMAGE_BASE_URL.replace(/\/$/, "");
 

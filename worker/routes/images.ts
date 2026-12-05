@@ -2,6 +2,7 @@ import type { Handler } from "hono";
 
 import { ApiError, notFound } from "@worker/lib/errors";
 import { verifyImageSignature } from "@worker/storage/image-url";
+import { getObjectStream } from "@worker/storage/r2-client";
 import type { AppEnv } from "@worker/types";
 
 /**
@@ -39,6 +40,14 @@ function objectKeyFromPath(pathname: string): string | null {
   }
 }
 
+function appOriginOf(env: AppEnv["Bindings"]): string | null {
+  try {
+    return new URL(env.APP_BASE_URL).origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Image gateway: validates the signed URL, then streams the private R2 object
  * from our own hostname. No public bucket, no permanent URL.
@@ -58,15 +67,31 @@ export const imageHandler: Handler<AppEnv> = async (c) => {
     throw new ApiError(403, "FORBIDDEN", "图片链接无效或已过期。");
   }
 
-  const object = await c.env.ALBUM_ASSETS.get(objectKey);
+  const object = await getObjectStream(c.env, objectKey);
   if (!object) throw notFound("Image not found.");
 
   const contentType = contentTypeFor(objectKey);
   const headers = new Headers();
-  headers.set("etag", object.httpEtag);
-  headers.set("cache-control", "private, max-age=300");
+  headers.set("etag", object.etag);
+  /**
+   * Content is immutable per object key (a replacement is a new assetId), so a
+   * private cache may keep it for a full expiry bucket. The signed URL keeps
+   * the window short while the browser stops asking R2 for the same bytes.
+   */
+  headers.set("cache-control", "private, max-age=600, immutable");
   headers.set("x-content-type-options", "nosniff");
   headers.set("content-security-policy", "default-src 'none'; sandbox");
+
+  /**
+   * The image host is a different origin from the app, so the cache manager
+   * cannot read bytes (or even the size) without CORS. The signature is the
+   * authorization — this only relaxes the read policy for our own app origin.
+   */
+  const appOrigin = appOriginOf(c.env);
+  if (appOrigin && c.req.header("origin") === appOrigin) {
+    headers.set("access-control-allow-origin", appOrigin);
+    headers.set("vary", "origin");
+  }
 
   if (contentType) {
     headers.set("content-type", contentType);
