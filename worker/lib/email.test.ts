@@ -77,8 +77,8 @@ describe("emailTransportReady", () => {
   });
 
   it("allows the log fallback on localhost", () => {
-    expect(
-      emailTransportReady({ APP_BASE_URL: "http://localhost:5173" } as Env),
-    ).toBe(true);
+    expect(emailTransportReady({ APP_BASE_URL: "http://localhost:5173" } as Env)).toBe(
+      true,
+    );
   });
 });

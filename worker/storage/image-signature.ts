@@ -40,10 +40,7 @@ function ascii(bytes: Uint8Array, start: number, end: number): string {
  * True when `bytes` looks like the container the client declared.
  * `image/webp` is also what every thumbnail claims, so it is checked the same way.
  */
-export function matchesDeclaredImageType(
-  bytes: Uint8Array,
-  mimeType: string,
-): boolean {
+export function matchesDeclaredImageType(bytes: Uint8Array, mimeType: string): boolean {
   switch (mimeType) {
     case "image/jpeg":
       return startsWith(bytes, JPEG);

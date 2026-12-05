@@ -84,7 +84,8 @@ export async function processDeletionJobs(
     );
   } catch (error) {
     // The batch delete is all-or-nothing, so every job in it backs off together.
-    const message = error instanceof Error ? error.message.slice(0, 500) : "Unknown error";
+    const message =
+      error instanceof Error ? error.message.slice(0, 500) : "Unknown error";
     await runBatch(
       db,
       jobs.map((job) => {
@@ -190,9 +191,7 @@ export async function reconcileDeletedContainers(
   }
 
   await runBatch(db, statements);
-  console.log(
-    JSON.stringify({ event: "assets.reconciled", count: orphans.length }),
-  );
+  console.log(JSON.stringify({ event: "assets.reconciled", count: orphans.length }));
 }
 
 /**

@@ -95,11 +95,7 @@ export async function checkSendQuota(
 }
 
 /** Counts one delivered code. Only called after the mail was actually sent. */
-export async function recordSend(
-  env: Env,
-  db: Database,
-  email: string,
-): Promise<void> {
+export async function recordSend(env: Env, db: Database, email: string): Promise<void> {
   for (const window of WINDOWS) {
     await bump(db, quotaKey(window, email), window.seconds, window.max);
   }
