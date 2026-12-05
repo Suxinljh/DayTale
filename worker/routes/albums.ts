@@ -23,8 +23,18 @@ albumRoutes.use("*", requireUser, businessRateLimit);
 
 albumRoutes.get("/", async (c) => {
   const db = createDb(c.env.DB);
-  const data = await listAlbums(c.env, db, c.get("user").id);
-  return c.json({ data, meta: { count: data.length } });
+  const page = await listAlbums(c.env, db, c.get("user").id, {
+    limit: c.req.query("limit"),
+    cursor: c.req.query("cursor"),
+  });
+  return c.json({
+    data: page.items,
+    meta: {
+      count: page.items.length,
+      nextCursor: page.nextCursor,
+      ...(page.totals ? { totals: page.totals } : {}),
+    },
+  });
 });
 
 albumRoutes.post("/", async (c) => {
@@ -63,8 +73,14 @@ albumRoutes.post("/:albumId/feature", async (c) => {
 
 albumRoutes.get("/:albumId/moments", async (c) => {
   const db = createDb(c.env.DB);
-  const data = await listTimeline(c.env, db, c.get("user").id, c.req.param("albumId"));
-  return c.json({ data, meta: { count: data.length } });
+  const page = await listTimeline(c.env, db, c.get("user").id, c.req.param("albumId"), {
+    limit: c.req.query("limit"),
+    cursor: c.req.query("cursor"),
+  });
+  return c.json({
+    data: page.items,
+    meta: { count: page.items.length, nextCursor: page.nextCursor },
+  });
 });
 
 albumRoutes.post("/:albumId/moments/drafts", async (c) => {

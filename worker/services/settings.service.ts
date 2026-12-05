@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { albums, assets, moments, userPreferences } from "@db/schema";
@@ -9,7 +9,14 @@ export async function getSettings(
   db: Database,
   userId: string,
 ): Promise<SettingsPayload> {
-  const [preferences, storage] = await Promise.all([
+  const ownedAssets = and(
+    eq(albums.userId, userId),
+    isNull(albums.deletedAt),
+    isNull(moments.deletedAt),
+    isNull(assets.deletedAt),
+  );
+
+  const [preferences, storage, pending] = await Promise.all([
     db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
     db
       .select({
@@ -19,15 +26,19 @@ export async function getSettings(
       .from(assets)
       .innerJoin(moments, eq(assets.momentId, moments.id))
       .innerJoin(albums, eq(moments.albumId, albums.id))
-      .where(
-        and(
-          eq(albums.userId, userId),
-          isNull(albums.deletedAt),
-          isNull(moments.deletedAt),
-          isNull(assets.deletedAt),
-          eq(assets.status, "ready"),
-        ),
-      )
+      .where(and(ownedAssets, eq(assets.status, "ready")))
+      .get(),
+    // Uploads that have not completed still reserve quota, so the page shows
+    // them separately instead of pretending the space is free.
+    db
+      .select({
+        photoCount: sql<number>`count(*)`,
+        bytesUsed: sql<number>`coalesce(sum(${assets.size}), 0)`,
+      })
+      .from(assets)
+      .innerJoin(moments, eq(assets.momentId, moments.id))
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(and(ownedAssets, inArray(assets.status, ["pending", "uploading", "failed"])))
       .get(),
   ]);
 
@@ -36,6 +47,8 @@ export async function getSettings(
     storage: {
       photoCount: Number(storage?.photoCount ?? 0),
       bytesUsed: Number(storage?.bytesUsed ?? 0),
+      pendingPhotoCount: Number(pending?.photoCount ?? 0),
+      pendingBytes: Number(pending?.bytesUsed ?? 0),
     },
   };
 }

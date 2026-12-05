@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { albums, assets, moments } from "@db/schema";
@@ -7,8 +7,18 @@ import type { UploadFileInput } from "@shared/schemas/asset";
 import { selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
 import { ApiError, notFound } from "@worker/lib/errors";
+import {
+  assetsCursorSchema,
+  decodeCursor,
+  encodeCursor,
+  parseLimit,
+} from "@worker/lib/pagination";
 import { numberFromEnv } from "@worker/lib/validate";
-import { getOwnedAsset, getOwnedMoment, findOwnedAssetIncludingDeleted } from "@worker/services/permission.service";
+import {
+  getOwnedAsset,
+  getOwnedMoment,
+  findOwnedAssetIncludingDeleted,
+} from "@worker/services/permission.service";
 import { assertWithinQuota } from "@worker/services/quota.service";
 import {
   enqueueAssetDeletionJobs,
@@ -26,10 +36,7 @@ const MAX_TTL_SECONDS = 3600;
 /** Only these states may still receive bytes; `ready` is immutable. */
 const UPLOADABLE_STATUSES = new Set(["pending", "uploading", "failed"]);
 
-function toAssetView(
-  asset: typeof assets.$inferSelect,
-  size: number,
-): AssetView {
+function toAssetView(asset: typeof assets.$inferSelect, size: number): AssetView {
   return {
     id: asset.id,
     momentId: asset.momentId,
@@ -135,11 +142,7 @@ export async function createUploadIntents(
  * a retry: "photo does not exist" neither explains what happened nor tells the
  * user what to do. A rejected or deleted asset becomes an actionable 409.
  */
-async function resolveOwnedAssetForRetry(
-  db: Database,
-  userId: string,
-  assetId: string,
-) {
+async function resolveOwnedAssetForRetry(db: Database, userId: string, assetId: string) {
   try {
     return await getOwnedAsset(db, userId, assetId);
   } catch (error) {
@@ -323,13 +326,26 @@ export async function completeAssetUpload(
   return toAssetView(asset, original.size);
 }
 
+export interface AssetPage {
+  items: AssetView[];
+  nextCursor: string | null;
+}
+
 export async function listMomentAssets(
   env: Env,
   db: Database,
   userId: string,
   momentId: string,
-): Promise<AssetView[]> {
+  options: { limit?: string | null; cursor?: string | null } = {},
+): Promise<AssetPage> {
   await getOwnedMoment(db, userId, momentId);
+
+  const limit = parseLimit(options.limit, 60);
+  const cursor = decodeCursor(options.cursor, assetsCursorSchema);
+
+  const pageFilter = cursor
+    ? sql`(${assets.sortOrder}, ${assets.createdAt}, ${assets.id}) > (${cursor.s}, ${cursor.c}, ${cursor.i})`
+    : undefined;
 
   const rows = await db
     .select()
@@ -339,12 +355,21 @@ export async function listMomentAssets(
         eq(assets.momentId, momentId),
         eq(assets.status, "ready"),
         isNull(assets.deletedAt),
+        pageFilter,
       ),
     )
-    .orderBy(assets.sortOrder, assets.createdAt);
+    .orderBy(assets.sortOrder, assets.createdAt, assets.id)
+    .limit(limit + 1);
 
-  return Promise.all(
-    rows.map(async (asset) => {
+  const pageRows = rows.slice(0, limit);
+  const lastRow = pageRows[pageRows.length - 1];
+  const nextCursor =
+    rows.length > limit && lastRow
+      ? encodeCursor({ s: lastRow.sortOrder, c: lastRow.createdAt, i: lastRow.id })
+      : null;
+
+  const items = await Promise.all(
+    pageRows.map(async (asset) => {
       const thumbnailKey = asset.thumbnailKey ?? asset.originalKey;
       const [thumbnailUrl, originalUrl] = await Promise.all([
         signAsset(env, thumbnailKey),
@@ -365,6 +390,8 @@ export async function listMomentAssets(
       } satisfies AssetView;
     }),
   );
+
+  return { items, nextCursor };
 }
 
 async function signAsset(env: Env, key: string): Promise<string> {

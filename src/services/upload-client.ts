@@ -19,6 +19,32 @@ interface ThumbnailInfo {
 }
 
 const THUMBNAIL_MAX_EDGE = 1600;
+/**
+ * Decoding is the memory peak: a 30-file batch would otherwise hold 30 full-size
+ * bitmaps plus 30 canvases at once. Three at a time keeps the spike bounded
+ * without making the batch feel slow.
+ */
+const PREPARE_CONCURRENCY = 3;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await run(items[index]!);
+    }
+  });
+
+  await Promise.all(workers);
+  return results;
+}
 
 /** Browser-side WebP thumbnail; HEIC files that cannot be decoded simply skip it. */
 async function buildThumbnail(file: File): Promise<ThumbnailInfo | null> {
@@ -105,15 +131,16 @@ export async function uploadPhotos(
   items: UploadItem[],
   onItemChange: (id: string, patch: Partial<UploadItem>) => void,
 ): Promise<{ uploaded: number; failed: number }> {
-  const prepared = await Promise.all(
-    items.map(async (item) => {
-      const [thumbnail, dimensions] = await Promise.all([
-        buildThumbnail(item.file),
-        readDimensions(item.file),
-      ]);
-      return { item, thumbnail, dimensions };
-    }),
-  );
+  // The intent has to declare the thumbnail's dimensions and byte size (quota
+  // reservation + presigned key), so the thumbnail is prepared before the
+  // intent — but only a few files at a time.
+  const prepared = await mapWithConcurrency(items, PREPARE_CONCURRENCY, async (item) => {
+    const [thumbnail, dimensions] = await Promise.all([
+      buildThumbnail(item.file),
+      readDimensions(item.file),
+    ]);
+    return { item, thumbnail, dimensions };
+  });
 
   const intents = await api.moments.createUploadIntents(
     momentId,

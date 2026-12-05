@@ -1,8 +1,11 @@
 import type {
+  AlbumPage,
   AlbumSummary,
   AssetView,
+  LibraryTotals,
   MomentDetail,
   MomentSummary,
+  Page,
   SettingsPayload,
   StorageStats,
   UploadIntent,
@@ -23,7 +26,25 @@ export class ApiClientError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** Every read accepts the AbortSignal React Query hands its `queryFn`. */
+interface RequestOptions {
+  signal?: AbortSignal;
+}
+
+interface PageOptions extends RequestOptions {
+  limit?: number;
+  cursor?: string;
+}
+
+interface PageMeta {
+  nextCursor?: string | null;
+  totals?: LibraryTotals;
+}
+
+async function requestEnvelope<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<{ data: T; meta: PageMeta }> {
   const response = await fetch(path, {
     ...init,
     credentials: "include",
@@ -35,6 +56,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const payload = (await response.json().catch(() => null)) as {
     data?: T;
+    meta?: PageMeta;
     error?: { code?: string; message?: string; details?: unknown };
   } | null;
 
@@ -47,15 +69,46 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     );
   }
 
-  return payload?.data as T;
+  return { data: payload?.data as T, meta: payload?.meta ?? {} };
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await requestEnvelope<T>(path, init)).data;
+}
+
+async function requestPage<T>(path: string, init: RequestInit = {}): Promise<Page<T>> {
+  const { data, meta } = await requestEnvelope<T[]>(path, init);
+  return { items: data ?? [], nextCursor: meta.nextCursor ?? null };
+}
+
+async function requestAlbumPage(
+  path: string,
+  init: RequestInit = {},
+): Promise<AlbumPage> {
+  const { data, meta } = await requestEnvelope<AlbumSummary[]>(path, init);
+  return {
+    items: data ?? [],
+    nextCursor: meta.nextCursor ?? null,
+    totals: meta.totals ?? null,
+  };
+}
+
+function withQuery(path: string, options: { limit?: number; cursor?: string }): string {
+  const search = new URLSearchParams();
+  if (options.limit) search.set("limit", String(options.limit));
+  if (options.cursor) search.set("cursor", options.cursor);
+  const query = search.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 const body = (value: unknown) => JSON.stringify(value);
 
 export const api = {
   albums: {
-    list: () => request<AlbumSummary[]>("/api/albums"),
-    get: (albumId: string) => request<AlbumSummary>(`/api/albums/${albumId}`),
+    list: (options: PageOptions = {}) =>
+      requestAlbumPage(withQuery("/api/albums", options), { signal: options.signal }),
+    get: (albumId: string, options: RequestOptions = {}) =>
+      request<AlbumSummary>(`/api/albums/${albumId}`, { signal: options.signal }),
     create: (input: CreateAlbumInput) =>
       request<AlbumSummary>("/api/albums", { method: "POST", body: body(input) }),
     update: (albumId: string, input: UpdateAlbumInput) =>
@@ -69,8 +122,10 @@ export const api = {
       request<{ featuredAlbumId: string }>(`/api/albums/${albumId}/feature`, {
         method: "POST",
       }),
-    timeline: (albumId: string) =>
-      request<MomentSummary[]>(`/api/albums/${albumId}/moments`),
+    timeline: (albumId: string, options: PageOptions = {}) =>
+      requestPage<MomentSummary>(withQuery(`/api/albums/${albumId}/moments`, options), {
+        signal: options.signal,
+      }),
     createDraft: (albumId: string, input: CreateMomentInput) =>
       request<{ momentId: string; status: "draft" }>(
         `/api/albums/${albumId}/moments/drafts`,
@@ -78,7 +133,8 @@ export const api = {
       ),
   },
   moments: {
-    get: (momentId: string) => request<MomentDetail>(`/api/moments/${momentId}`),
+    get: (momentId: string, options: RequestOptions = {}) =>
+      request<MomentDetail>(`/api/moments/${momentId}`, { signal: options.signal }),
     update: (momentId: string, input: UpdateMomentInput) =>
       request<MomentDetail>(`/api/moments/${momentId}`, {
         method: "PATCH",
@@ -88,7 +144,10 @@ export const api = {
       request<{ id: string }>(`/api/moments/${momentId}`, { method: "DELETE" }),
     publish: (momentId: string) =>
       request<MomentDetail>(`/api/moments/${momentId}/publish`, { method: "POST" }),
-    assets: (momentId: string) => request<AssetView[]>(`/api/moments/${momentId}/assets`),
+    assets: (momentId: string, options: PageOptions = {}) =>
+      requestPage<AssetView>(withQuery(`/api/moments/${momentId}/assets`, options), {
+        signal: options.signal,
+      }),
     createUploadIntents: (momentId: string, files: unknown[]) =>
       request<UploadIntent[]>(`/api/moments/${momentId}/assets/upload-intents`, {
         method: "POST",
@@ -109,11 +168,16 @@ export const api = {
       request<{ id: string }>(`/api/assets/${assetId}`, { method: "DELETE" }),
   },
   settings: {
-    get: () => request<SettingsPayload>("/api/settings"),
+    get: (options: RequestOptions = {}) =>
+      request<SettingsPayload>("/api/settings", { signal: options.signal }),
     update: (input: { featuredAlbumId: string | null }) =>
       request<SettingsPayload>("/api/settings", { method: "PATCH", body: body(input) }),
-    storage: () => request<StorageStats>("/api/settings/storage"),
-    security: () => request<{ passwordSet: boolean }>("/api/settings/security"),
+    storage: (options: RequestOptions = {}) =>
+      request<StorageStats>("/api/settings/storage", { signal: options.signal }),
+    security: (options: RequestOptions = {}) =>
+      request<{ passwordSet: boolean }>("/api/settings/security", {
+        signal: options.signal,
+      }),
     setPassword: (input: { newPassword: string }) =>
       request<{ passwordSet: boolean }>("/api/settings/password", {
         method: "POST",

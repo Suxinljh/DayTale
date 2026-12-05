@@ -48,13 +48,17 @@ momentRoutes.post("/:momentId/publish", async (c) => {
 
 momentRoutes.get("/:momentId/assets", async (c) => {
   const db = createDb(c.env.DB);
-  const data = await listMomentAssets(
+  const page = await listMomentAssets(
     c.env,
     db,
     c.get("user").id,
     c.req.param("momentId"),
+    { limit: c.req.query("limit"), cursor: c.req.query("cursor") },
   );
-  return c.json({ data, meta: { count: data.length } });
+  return c.json({
+    data: page.items,
+    meta: { count: page.items.length, nextCursor: page.nextCursor },
+  });
 });
 
 momentRoutes.post("/:momentId/assets/upload-intents", async (c) => {

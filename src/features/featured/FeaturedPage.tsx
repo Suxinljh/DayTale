@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { countLabel, formatEventDate } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
 import type { MomentSummary } from "@shared/types";
@@ -20,8 +21,11 @@ export function FeaturedPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ["albums"],
-    queryFn: api.albums.list,
+    queryKey: queryKeys.albumAll,
+    // The switcher needs every album, not just the first page. The per-user cap
+    // is 50, so a single 100-row page covers it.
+    queryFn: ({ signal }) =>
+      api.albums.list({ limit: 100, signal }).then((page) => page.items),
   });
 
   // Which album the page is showing. Starts on the featured one (settings, or

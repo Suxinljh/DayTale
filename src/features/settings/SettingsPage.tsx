@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { authClient } from "@/lib/auth-client";
 import { formatBytes, countLabel } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
 
@@ -33,16 +34,24 @@ export function SettingsPage() {
   const queryClient = useQueryClient();
   const [active, setActive] = useState<string>("profile");
 
-  const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: api.settings.get });
-  const albumsQuery = useQuery({ queryKey: ["albums"], queryFn: api.albums.list });
+  const settingsQuery = useQuery({
+    queryKey: queryKeys.settings,
+    queryFn: ({ signal }) => api.settings.get({ signal }),
+  });
+  const albumsQuery = useQuery({
+    queryKey: queryKeys.albumAll,
+    // The featured-album picker lists every album (cap: 50), not one page.
+    queryFn: ({ signal }) =>
+      api.albums.list({ limit: 100, signal }).then((page) => page.items),
+  });
 
   const updateFeatured = useMutation({
     mutationFn: (featuredAlbumId: string | null) =>
       api.settings.update({ featuredAlbumId }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["settings"] }),
-        queryClient.invalidateQueries({ queryKey: ["albums"] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.albums }),
       ]);
     },
   });
@@ -173,6 +182,15 @@ export function SettingsPage() {
                   {formatBytes(settings.storage.bytesUsed)}
                 </span>
               </div>
+              {settings.storage.pendingPhotoCount > 0 ? (
+                <div className={rowClass}>
+                  <span className={labelClass}>上传中</span>
+                  <span className={valueClass}>
+                    {countLabel(settings.storage.pendingPhotoCount, "张")} ·{" "}
+                    {formatBytes(settings.storage.pendingBytes)}
+                  </span>
+                </div>
+              ) : null}
               <div className={rowClass}>
                 <span className={labelClass}>相册</span>
                 <span className={valueClass}>{albums.length}</span>

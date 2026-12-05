@@ -1,4 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
 import {
   Add01FreeIcons,
   ArrowLeft01FreeIcons,
@@ -13,29 +20,54 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { formatRelativeTime, countLabel } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/services/api-client";
+import type { AlbumPage as AlbumListPage, AlbumSummary } from "@shared/types";
+
+/**
+ * The albums page already holds every album it listed, so opening one that is in
+ * cache must not scan the library a second time. A cold deep link still fetches.
+ */
+function findCachedAlbum(
+  queryClient: QueryClient,
+  albumId: string,
+): AlbumSummary | undefined {
+  const flat = queryClient.getQueryData<AlbumSummary[]>(queryKeys.albumAll);
+  const cached = flat?.find((album) => album.id === albumId);
+  if (cached) return cached;
+
+  const paged = queryClient.getQueryData<InfiniteData<AlbumListPage>>(
+    queryKeys.albumList,
+  );
+  return paged?.pages.flatMap((page) => page.items).find((album) => album.id === albumId);
+}
 
 export function AlbumPage() {
   const { albumId = "" } = useParams();
   const queryClient = useQueryClient();
 
   const albumQuery = useQuery({
-    queryKey: ["album", albumId],
-    queryFn: () => api.albums.get(albumId),
+    queryKey: queryKeys.album(albumId),
+    queryFn: ({ signal }) => api.albums.get(albumId, { signal }),
     enabled: Boolean(albumId),
+    initialData: () => findCachedAlbum(queryClient, albumId),
+    staleTime: 60_000,
   });
 
-  const timelineQuery = useQuery({
-    queryKey: ["album", albumId, "timeline"],
-    queryFn: () => api.albums.timeline(albumId),
+  const timelineQuery = useInfiniteQuery({
+    queryKey: queryKeys.albumTimeline(albumId),
+    queryFn: ({ pageParam, signal }) =>
+      api.albums.timeline(albumId, { cursor: pageParam, signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: Boolean(albumId),
   });
 
   const featureMutation = useMutation({
     mutationFn: () => api.albums.feature(albumId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["albums"] });
-      await queryClient.invalidateQueries({ queryKey: ["album", albumId] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.albums });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.album(albumId) });
     },
   });
 
@@ -52,7 +84,7 @@ export function AlbumPage() {
   }
 
   const album = albumQuery.data;
-  const moments = timelineQuery.data ?? [];
+  const moments = timelineQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <div className="motion-fade space-y-12">
@@ -132,7 +164,16 @@ export function AlbumPage() {
           }
         />
       ) : (
-        <Timeline moments={moments} albumId={album.id} />
+        <Timeline
+          moments={moments}
+          albumId={album.id}
+          hasMore={Boolean(timelineQuery.hasNextPage)}
+          onLoadMore={() => {
+            if (timelineQuery.hasNextPage && !timelineQuery.isFetchingNextPage) {
+              void timelineQuery.fetchNextPage();
+            }
+          }}
+        />
       )}
     </div>
   );

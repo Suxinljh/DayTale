@@ -2,11 +2,7 @@
   "rules": [
     {
       "allowed": {
-        "origins": [
-          "http://localhost:5173",
-          "https://daytale.luckysuxin.top",
-          "https://cdn.luckysuxin.top"
-        ],
+        "origins": ["http://localhost:5173", "https://daytale.luckysuxin.top"],
         "methods": ["GET", "PUT", "HEAD"],
         "headers": ["Content-Type"]
       },

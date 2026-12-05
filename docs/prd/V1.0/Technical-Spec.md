@@ -297,6 +297,15 @@ Better Auth 的具体配置必须按项目锁定版本的官方文档实现，�
 
 ## 10. API 契约
 
+### 列表分页
+
+所有列表端点（`GET /api/albums`、`GET /api/albums/:albumId/moments`、`GET /api/moments/:momentId/assets`）统一支持按 sort key 的游标分页：
+
+- 查询参数：`limit`（默认 50 / 60，上限 100）、`cursor`（上一页 `meta.nextCursor`，不透明字符串）。
+- 响应：`data` 为本页数组，`meta.nextCursor` 为下一页游标，`null` 表示已到末尾；`GET /api/albums` 首页额外返回 `meta.totals`（全库相册/瞬间/照片计数）。
+- `cursor` 无效时返回 `400 VALIDATION_ERROR`，不回退到首页，避免无限列表反复拉取同一页。
+- 排序键必须包含唯一列（`id`）作为最后一级，保证同一时间戳的多行不会在页边界重复或丢失。
+
 ### 10.1 Auth
 
 Better Auth 默认挂载 `/api/auth/*`。

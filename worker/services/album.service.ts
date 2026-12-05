@@ -5,6 +5,12 @@ import { albums, assets, moments, userPreferences } from "@db/schema";
 import type { AlbumSummary } from "@shared/types";
 import { chunk, selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
+import {
+  albumsCursorSchema,
+  decodeCursor,
+  encodeCursor,
+  parseLimit,
+} from "@worker/lib/pagination";
 
 import { numberFromEnv } from "@worker/lib/validate";
 import {
@@ -31,11 +37,15 @@ async function signedCoverUrl(
 async function loadCoverMap(
   env: Env,
   db: Database,
+  userId: string,
   coverAssetIds: (string | null)[],
 ): Promise<Map<string, string>> {
   const ids = [...new Set(coverAssetIds.filter((id): id is string => Boolean(id)))];
   if (ids.length === 0) return new Map();
 
+  // `albums.cover_asset_id` is validated on write, but the query still walks the
+  // full asset → moment → album chain so a stray id from dirty data can never
+  // be signed for the wrong account.
   const rows = await selectInChunks(ids, (chunkIds) =>
     db
       .select({
@@ -44,7 +54,18 @@ async function loadCoverMap(
         originalKey: assets.originalKey,
       })
       .from(assets)
-      .where(and(inArray(assets.id, chunkIds), isNull(assets.deletedAt))),
+      .innerJoin(moments, eq(assets.momentId, moments.id))
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(
+        and(
+          inArray(assets.id, chunkIds),
+          eq(albums.userId, userId),
+          eq(assets.status, "ready"),
+          isNull(assets.deletedAt),
+          isNull(moments.deletedAt),
+          isNull(albums.deletedAt),
+        ),
+      ),
   );
 
   const map = new Map<string, string>();
@@ -191,38 +212,123 @@ async function countPhotos(
   return new Map(rows.map((row) => [row.albumId, Number(row.count)]));
 }
 
+export interface LibraryTotals {
+  albums: number;
+  moments: number;
+  photos: number;
+}
+
+export interface AlbumListPage {
+  items: AlbumSummary[];
+  nextCursor: string | null;
+  /** Only computed for the first page — later pages reuse what the client has. */
+  totals: LibraryTotals | null;
+}
+
+/** Library-wide counters for the albums page header (one pass, no inArray). */
+async function loadLibraryTotals(db: Database, userId: string): Promise<LibraryTotals> {
+  const [albumRow, momentRow, photoRow] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(albums)
+      .where(and(eq(albums.userId, userId), isNull(albums.deletedAt))),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(moments)
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(
+        and(
+          eq(albums.userId, userId),
+          eq(moments.status, "active"),
+          isNull(moments.deletedAt),
+          isNull(albums.deletedAt),
+        ),
+      ),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(assets)
+      .innerJoin(moments, eq(assets.momentId, moments.id))
+      .innerJoin(albums, eq(moments.albumId, albums.id))
+      .where(
+        and(
+          eq(albums.userId, userId),
+          eq(assets.status, "ready"),
+          eq(moments.status, "active"),
+          isNull(assets.deletedAt),
+          isNull(moments.deletedAt),
+          isNull(albums.deletedAt),
+        ),
+      ),
+  ]);
+
+  return {
+    albums: Number(albumRow[0]?.count ?? 0),
+    moments: Number(momentRow[0]?.count ?? 0),
+    photos: Number(photoRow[0]?.count ?? 0),
+  };
+}
+
 export async function listAlbums(
   env: Env,
   db: Database,
   userId: string,
-): Promise<AlbumSummary[]> {
+  options: { limit?: string | null; cursor?: string | null } = {},
+): Promise<AlbumListPage> {
+  const limit = parseLimit(options.limit);
+  const cursor = decodeCursor(options.cursor, albumsCursorSchema);
+
+  // `updatedAt` ties are common after a batch update, so `id` completes the key.
+  const pageFilter = cursor
+    ? sql`(${albums.updatedAt}, ${albums.id}) < (${cursor.u}, ${cursor.i})`
+    : undefined;
+
   const rows = await db
     .select()
     .from(albums)
-    .where(and(eq(albums.userId, userId), isNull(albums.deletedAt)))
-    .orderBy(desc(albums.updatedAt));
+    .where(and(eq(albums.userId, userId), isNull(albums.deletedAt), pageFilter))
+    .orderBy(desc(albums.updatedAt), desc(albums.id))
+    .limit(limit + 1);
 
-  if (rows.length === 0) return [];
+  const pageRows = rows.slice(0, limit);
+  const lastRow = pageRows[pageRows.length - 1];
+  const nextCursor =
+    rows.length > limit && lastRow
+      ? encodeCursor({ u: lastRow.updatedAt, i: lastRow.id })
+      : null;
 
-  const albumIds = rows.map((row) => row.id);
-  const [momentCounts, photoCounts, covers, coverStacks, preferences] = await Promise.all([
-    countMoments(db, albumIds),
-    countPhotos(db, albumIds),
-    loadCoverMap(
-      env,
-      db,
-      rows.map((row) => row.coverAssetId),
-    ),
-    loadAlbumCoverStacks(env, db, albumIds),
-    db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
-  ]);
+  if (pageRows.length === 0) {
+    return {
+      items: [],
+      nextCursor: null,
+      totals: cursor ? null : { albums: 0, moments: 0, photos: 0 },
+    };
+  }
 
-  const featuredId =
-    preferences?.featuredAlbumId && albumIds.includes(preferences.featuredAlbumId)
-      ? preferences.featuredAlbumId
-      : rows[0]!.id;
+  const albumIds = pageRows.map((row) => row.id);
+  const [momentCounts, photoCounts, covers, coverStacks, preferences, totals] =
+    await Promise.all([
+      countMoments(db, albumIds),
+      countPhotos(db, albumIds),
+      loadCoverMap(
+        env,
+        db,
+        userId,
+        pageRows.map((row) => row.coverAssetId),
+      ),
+      loadAlbumCoverStacks(env, db, albumIds),
+      db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
+      cursor ? Promise.resolve(null) : loadLibraryTotals(db, userId),
+    ]);
 
-  return rows.map((row) => ({
+  // The fallback "most recently updated" album only exists on the first page —
+  // later pages must not mark their own first row as featured.
+  const featuredId = preferences?.featuredAlbumId
+    ? preferences.featuredAlbumId
+    : cursor
+      ? null
+      : (pageRows[0]?.id ?? null);
+
+  const items = pageRows.map((row) => ({
     id: row.id,
     title: row.title,
     description: row.description,
@@ -235,6 +341,8 @@ export async function listAlbums(
     updatedAt: row.updatedAt,
     featured: row.id === featuredId,
   }));
+
+  return { items, nextCursor, totals };
 }
 
 export async function getAlbum(
@@ -245,13 +353,15 @@ export async function getAlbum(
 ): Promise<AlbumSummary> {
   const album = await getOwnedAlbum(db, userId, albumId);
 
-  const [momentCounts, photoCounts, covers, coverStacks, preferences] = await Promise.all([
-    countMoments(db, [albumId]),
-    countPhotos(db, [albumId]),
-    loadCoverMap(env, db, [album.coverAssetId]),
-    loadAlbumCoverStacks(env, db, [albumId]),
-    db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
-  ]);
+  const [momentCounts, photoCounts, covers, coverStacks, preferences] = await Promise.all(
+    [
+      countMoments(db, [albumId]),
+      countPhotos(db, [albumId]),
+      loadCoverMap(env, db, userId, [album.coverAssetId]),
+      loadAlbumCoverStacks(env, db, [albumId]),
+      db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).get(),
+    ],
+  );
 
   const featuredId = preferences?.featuredAlbumId;
   const fallback = await db

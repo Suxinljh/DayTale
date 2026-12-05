@@ -1,18 +1,20 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Add01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 import { FadeImage } from "@/components/ui/fade-image";
 import { Skeleton } from "@/components/ui/skeleton";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
 import type { MomentSummary } from "@shared/types";
@@ -77,17 +79,42 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
   /** Until this timestamp, clicks are the tail of a drag, not a selection. */
   const suppressClickUntilRef = useRef(0);
   const snapTimerRef = useRef<number | undefined>(undefined);
+  /** The opening scroll position is chosen once per album, not once per page. */
+  const positionedRef = useRef(false);
+  const hasNextPageRef = useRef(false);
+  const loadNextPageRef = useRef<() => void>(() => undefined);
   const [isDragging, setIsDragging] = useState(false);
   const newMomentHref = `/albums/${albumId}/moments/new`;
+
+  const {
+    data: timeline,
+    isPending,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: queryKeys.albumTimeline(albumId),
+    queryFn: ({ pageParam, signal }) =>
+      api.albums.timeline(albumId, { cursor: pageParam, signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
+
+  const moments = useMemo(
+    () => timeline?.pages.flatMap((page) => page.items),
+    [timeline],
+  );
 
   useEffect(() => {
     callbackRef.current = onFocusMomentChange;
   }, [onFocusMomentChange]);
 
-  const { data: moments, isPending } = useQuery({
-    queryKey: ["albums", albumId, "moments"],
-    queryFn: () => api.albums.timeline(albumId),
-  });
+  useEffect(() => {
+    hasNextPageRef.current = Boolean(hasNextPage);
+    loadNextPageRef.current = () => {
+      if (!isFetchingNextPage) void fetchNextPage();
+    };
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   /** Half-width gutters so the first and last card can both reach the centre. */
   const measurePads = useCallback(() => {
@@ -121,7 +148,8 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
       if (!card) return;
       // Untransformed centre: `scale`/`translate` never move layout, so the
       // distance below stays stable while a card is being resized.
-      const centre = view.left + card.offsetLeft - scroller.scrollLeft + card.offsetWidth / 2;
+      const centre =
+        view.left + card.offsetLeft - scroller.scrollLeft + card.offsetWidth / 2;
       const offset = Math.abs(centre - middle);
       // Exponential, not clamped: the decay keeps going past the neighbours, so
       // the third and fourth frames are still smaller than the second.
@@ -247,6 +275,14 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(layout);
+      // Pull the next page in before the strip reaches its last frame, so the
+      // visitor never scrolls into empty space.
+      if (
+        hasNextPageRef.current &&
+        scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 600
+      ) {
+        loadNextPageRef.current();
+      }
     };
     const onScrollEnd = () => {
       onScroll();
@@ -262,11 +298,15 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     measurePads();
 
     // Start mid-strip, so the album reads as a strip with frames either side.
-    const count = moments?.length ?? 0;
-    const start = cardsRef.current[Math.floor((count - 1) / 2)];
-    if (start) {
-      scroller.scrollLeft +=
-        start.offsetLeft + start.offsetWidth / 2 - scroller.clientWidth / 2;
+    // Only once: appending a page must not yank the scroll position back.
+    if (!positionedRef.current) {
+      const count = moments?.length ?? 0;
+      const start = cardsRef.current[Math.floor((count - 1) / 2)];
+      if (start) {
+        scroller.scrollLeft +=
+          start.offsetLeft + start.offsetWidth / 2 - scroller.clientWidth / 2;
+      }
+      positionedRef.current = true;
     }
 
     layout();

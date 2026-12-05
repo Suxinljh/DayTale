@@ -25,8 +25,11 @@
     {
       "binding": "ALBUM_ASSETS",
       "bucket_name": "daytale-img",
-      "preview_bucket_name": "daytale-img",
-      // Local dev reads the real bucket so browser-direct uploads are visible to HEAD/GET.
+      // `wrangler dev` binds the preview bucket, so local uploads/deletes never
+      // touch production data. `wrangler deploy` keeps using `bucket_name`.
+      "preview_bucket_name": "daytale-img-dev",
+      // Local dev needs the real bucket behind the proxy (browser-direct PUTs
+      // must be visible to the Worker's HEAD/GET); it is just the dev bucket now.
       "remote": true,
     },
   ],

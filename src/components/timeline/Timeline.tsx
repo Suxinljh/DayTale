@@ -12,9 +12,13 @@ import type { MomentSummary } from "@shared/types";
 export function Timeline({
   moments,
   albumId,
+  hasMore = false,
+  onLoadMore,
 }: {
   moments: MomentSummary[];
   albumId: string;
+  hasMore?: boolean;
+  onLoadMore?: () => void;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -24,6 +28,15 @@ export function Timeline({
 
     scroller.scrollLeft += event.deltaY;
     event.preventDefault();
+  };
+
+  /** Appending the next page before the strip runs out keeps it scrollable. */
+  const handleScroll = () => {
+    const scroller = scrollerRef.current;
+    if (!scroller || !hasMore) return;
+    if (scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 480) {
+      onLoadMore?.();
+    }
   };
 
   const scrollToLatest = () => {
@@ -51,6 +64,7 @@ export function Timeline({
       <div
         ref={scrollerRef}
         onWheel={handleWheel}
+        onScroll={handleScroll}
         className="scrollbar-none relative overflow-x-auto pb-4"
         tabIndex={0}
         aria-label="可横向滚动的瞬间时间线"

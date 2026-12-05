@@ -6,6 +6,12 @@ import type { MomentDetail, MomentSummary } from "@shared/types";
 import { chunk, selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
 import { ApiError } from "@worker/lib/errors";
+import {
+  decodeCursor,
+  encodeCursor,
+  momentsCursorSchema,
+  parseLimit,
+} from "@worker/lib/pagination";
 import { numberFromEnv } from "@worker/lib/validate";
 import {
   assertMomentCoverValid,
@@ -77,13 +83,29 @@ async function loadAssetsByMoment(
   return grouped;
 }
 
+export interface TimelinePage {
+  items: MomentSummary[];
+  nextCursor: string | null;
+}
+
 export async function listTimeline(
   env: Env,
   db: Database,
   userId: string,
   albumId: string,
-): Promise<MomentSummary[]> {
+  options: { limit?: string | null; cursor?: string | null } = {},
+): Promise<TimelinePage> {
   await getOwnedAlbum(db, userId, albumId);
+
+  const limit = parseLimit(options.limit);
+  const cursor = decodeCursor(options.cursor, momentsCursorSchema);
+
+  // Chronological keyset: date first, then the manual order, creation time and
+  // finally the id so two moments created in the same millisecond never repeat
+  // or vanish at a page boundary.
+  const pageFilter = cursor
+    ? sql`(${moments.eventDate}, ${moments.sortOrder}, ${moments.createdAt}, ${moments.id}) > (${cursor.d}, ${cursor.s}, ${cursor.c}, ${cursor.i})`
+    : undefined;
 
   const rows = await db
     .select()
@@ -93,30 +115,46 @@ export async function listTimeline(
         eq(moments.albumId, albumId),
         eq(moments.status, "active"),
         isNull(moments.deletedAt),
+        pageFilter,
       ),
     )
-    .orderBy(moments.eventDate, moments.sortOrder, moments.createdAt);
+    .orderBy(moments.eventDate, moments.sortOrder, moments.createdAt, moments.id)
+    .limit(limit + 1);
 
-  if (rows.length === 0) return [];
+  const pageRows = rows.slice(0, limit);
+  const lastRow = pageRows[pageRows.length - 1];
+  const nextCursor =
+    rows.length > limit && lastRow
+      ? encodeCursor({
+          d: lastRow.eventDate,
+          s: lastRow.sortOrder,
+          c: lastRow.createdAt,
+          i: lastRow.id,
+        })
+      : null;
+
+  if (pageRows.length === 0) return { items: [], nextCursor: null };
 
   const assetsByMoment = await loadAssetsByMoment(
     db,
-    rows.map((row) => row.id),
+    pageRows.map((row) => row.id),
   );
   const covers = new Map<string, GalleryAsset>();
   for (const list of assetsByMoment.values()) {
     for (const asset of list) covers.set(asset.id, asset);
   }
 
-  return Promise.all(
-    rows.map(async (row) => {
+  const items = await Promise.all(
+    pageRows.map(async (row) => {
       const list = assetsByMoment.get(row.id) ?? [];
       const explicitCover = row.coverAssetId ? covers.get(row.coverAssetId) : undefined;
       const cover = explicitCover ?? list[0];
       const key = cover ? (cover.thumbnailKey ?? cover.originalKey) : null;
       const coverImages = await signKeys(
         env,
-        list.slice(0, COVER_STACK_SIZE).map((asset) => asset.thumbnailKey ?? asset.originalKey),
+        list
+          .slice(0, COVER_STACK_SIZE)
+          .map((asset) => asset.thumbnailKey ?? asset.originalKey),
       );
 
       return {
@@ -137,6 +175,8 @@ export async function listTimeline(
       } satisfies MomentSummary;
     }),
   );
+
+  return { items, nextCursor };
 }
 
 export async function getMoment(
@@ -154,7 +194,9 @@ export async function getMoment(
   const cover = explicitCover ?? list[0];
   const coverImages = await signKeys(
     env,
-    list.slice(0, COVER_STACK_SIZE).map((asset) => asset.thumbnailKey ?? asset.originalKey),
+    list
+      .slice(0, COVER_STACK_SIZE)
+      .map((asset) => asset.thumbnailKey ?? asset.originalKey),
   );
 
   return {

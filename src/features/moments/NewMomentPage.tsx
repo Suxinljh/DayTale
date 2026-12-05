@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft01FreeIcons, ImageAdd01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Spinner } from "@heroui/react";
@@ -6,6 +7,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/services/api-client";
 import {
   createUploadItems,
@@ -25,6 +27,7 @@ function localToday(): string {
 export function NewMomentPage() {
   const { albumId = "" } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [title, setTitle] = useState("");
   const [eventDate, setEventDate] = useState(localToday);
@@ -93,6 +96,13 @@ export function NewMomentPage() {
       }
 
       await api.moments.publish(momentId);
+      // A new moment changes the album's counts, cover stack and timeline; the
+      // album page now trusts its cached summary, so refresh it explicitly.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.album(albumId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.albumTimeline(albumId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.albums }),
+      ]);
       navigate(`/albums/${albumId}/moments/${momentId}`, { replace: true });
     } catch (submitError) {
       setError(

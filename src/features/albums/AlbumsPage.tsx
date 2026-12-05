@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Add01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "react-router";
@@ -6,19 +6,26 @@ import { Link } from "react-router";
 import { AlbumCard } from "@/components/album/AlbumCard";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { LoadMoreSentinel } from "@/components/ui/load-more";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { countLabel } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/services/api-client";
 
 export function AlbumsPage() {
   const {
-    data: albums,
+    data,
     isPending,
     error,
     refetch,
-  } = useQuery({
-    queryKey: ["albums"],
-    queryFn: api.albums.list,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: queryKeys.albumList,
+    queryFn: ({ pageParam, signal }) => api.albums.list({ cursor: pageParam, signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
 
   if (isPending) return <PageSkeleton />;
@@ -33,9 +40,12 @@ export function AlbumsPage() {
     );
   }
 
-  const list = albums ?? [];
-  const moments = list.reduce((total, album) => total + album.momentCount, 0);
-  const photos = list.reduce((total, album) => total + album.photoCount, 0);
+  const list = data?.pages.flatMap((page) => page.items) ?? [];
+  const totals = data?.pages[0]?.totals;
+  const moments =
+    totals?.moments ?? list.reduce((total, album) => total + album.momentCount, 0);
+  const photos =
+    totals?.photos ?? list.reduce((total, album) => total + album.photoCount, 0);
 
   return (
     <div className="motion-fade space-y-12">
@@ -60,7 +70,7 @@ export function AlbumsPage() {
         <dl className="flex flex-wrap gap-x-10 gap-y-3 border-t border-line pt-5 text-[13px]">
           <div className="flex items-baseline gap-2">
             <dt className="text-neutral-450">相册</dt>
-            <dd className="tabular-nums">{list.length}</dd>
+            <dd className="tabular-nums">{totals?.albums ?? list.length}</dd>
           </div>
           <div className="flex items-baseline gap-2">
             <dt className="text-neutral-450">瞬间</dt>
@@ -82,13 +92,17 @@ export function AlbumsPage() {
       ) : (
         <>
           <p className="text-[11px] text-neutral-450">
-            {countLabel(list.length, "本相册")} · 按最近更新排序
+            {countLabel(totals?.albums ?? list.length, "本相册")} · 按最近更新排序
           </p>
           <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((album) => (
               <AlbumCard key={album.id} album={album} />
             ))}
           </div>
+          <LoadMoreSentinel
+            active={Boolean(hasNextPage) && !isFetchingNextPage}
+            onVisible={() => void fetchNextPage()}
+          />
         </>
       )}
     </div>

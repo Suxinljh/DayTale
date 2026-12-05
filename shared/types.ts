@@ -42,6 +42,23 @@ export interface MomentDetail extends MomentSummary {
   albumTitle: string;
 }
 
+/** Keyset page returned by every list endpoint. */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface LibraryTotals {
+  albums: number;
+  moments: number;
+  photos: number;
+}
+
+export interface AlbumPage extends Page<AlbumSummary> {
+  /** Present on the first page only. */
+  totals: LibraryTotals | null;
+}
+
 export interface AssetView {
   id: string;
   momentId: string;
@@ -66,6 +83,13 @@ export interface UploadIntent {
 export interface StorageStats {
   photoCount: number;
   bytesUsed: number;
+  /**
+   * Uploads that are reserved against the quota but not visible yet. Shown
+   * separately so "已用空间" stays the honest size of published photos while a
+   * half-finished batch is still accounted for.
+   */
+  pendingPhotoCount: number;
+  pendingBytes: number;
 }
 
 export interface SettingsPayload {
