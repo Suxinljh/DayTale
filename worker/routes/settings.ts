@@ -14,7 +14,11 @@ import {
   hasPassword,
   setPassword,
 } from "@worker/services/password.service";
-import { getSettings, updateFeaturedAlbum } from "@worker/services/settings.service";
+import {
+  getSettings,
+  updateFeaturedAlbum,
+  updatePhotoLayout,
+} from "@worker/services/settings.service";
 import type { AppEnv } from "@worker/types";
 
 export const settingsRoutes = new Hono<AppEnv>();
@@ -33,6 +37,10 @@ settingsRoutes.patch("/", async (c) => {
 
   if (input.featuredAlbumId !== undefined) {
     await updateFeaturedAlbum(db, c.get("user").id, input.featuredAlbumId);
+  }
+
+  if (input.photoLayout !== undefined) {
+    await updatePhotoLayout(db, c.get("user").id, input.photoLayout);
   }
 
   const settings = await getSettings(c.env, db, c.get("user").id);

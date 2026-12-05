@@ -7,6 +7,7 @@ import type {
   MomentDetail,
   MomentSummary,
   Page,
+  PhotoLayout,
   SettingsPayload,
   StorageStats,
   TrashItem,
@@ -192,7 +193,7 @@ export const api = {
   settings: {
     get: (options: RequestOptions = {}) =>
       request<SettingsPayload>("/api/settings", { signal: options.signal }),
-    update: (input: { featuredAlbumId: string | null }) =>
+    update: (input: { featuredAlbumId?: string | null; photoLayout?: PhotoLayout }) =>
       request<SettingsPayload>("/api/settings", { method: "PATCH", body: body(input) }),
     storage: (options: RequestOptions = {}) =>
       request<StorageStats>("/api/settings/storage", { signal: options.signal }),

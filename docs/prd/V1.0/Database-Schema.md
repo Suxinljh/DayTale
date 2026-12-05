@@ -183,6 +183,7 @@ Better Auth 具体表结构以所锁定版本生成的官方 Schema 为准。不
 |---|---|---|---|
 | `user_id` | TEXT | 是 | 主键，关联 Better Auth user.id |
 | `featured_album_id` | TEXT | 否 | 当前精选相册 |
+| `photo_layout` | TEXT | 是 | 瞬间照片默认布局：`grid` / `timeline`，默认 `grid` |
 | `created_at` | INTEGER | 是 | 创建时间，毫秒 |
 | `updated_at` | INTEGER | 是 | 更新时间，毫秒 |
 
@@ -192,6 +193,7 @@ Better Auth 具体表结构以所锁定版本生成的官方 Schema 为准。不
 - `featured_album_id` 必须属于同一个 `user_id` 且未删除。
 - SQLite 外键无法单独表达“该 Album 属于同一个 user_id”这一跨表业务约束，必须在 Service 层校验。
 - 删除精选 Album 时，必须将引用设为 NULL。
+- `photo_layout` 是账号级默认布局；瞬间页面的临时切换只存在于客户端，不写回该字段。
 
 ## 5.5 `storage_deletion_jobs`
 
@@ -282,6 +284,8 @@ CREATE TABLE IF NOT EXISTS assets (
 CREATE TABLE IF NOT EXISTS user_preferences (
   user_id TEXT PRIMARY KEY NOT NULL,
   featured_album_id TEXT,
+  photo_layout TEXT NOT NULL DEFAULT 'grid'
+    CHECK (photo_layout IN ('grid', 'timeline')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE,

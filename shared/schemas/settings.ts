@@ -1,8 +1,13 @@
 import { z } from "zod";
 
+export const photoLayoutSchema = z.enum(["grid", "timeline"]);
+
+export type PhotoLayoutInput = z.infer<typeof photoLayoutSchema>;
+
 export const updateSettingsSchema = z
   .object({
     featuredAlbumId: z.string().min(1).nullable().optional(),
+    photoLayout: photoLayoutSchema.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "没有需要更新的内容。",

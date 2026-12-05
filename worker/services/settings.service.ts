@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { albums, assets, moments, userPreferences } from "@db/schema";
-import type { SettingsPayload } from "@shared/types";
+import type { PhotoLayout, SettingsPayload } from "@shared/types";
 import type { Env } from "@worker/types";
 import { getOwnedAlbum } from "@worker/services/permission.service";
 import { accountStorageLimit } from "@worker/services/quota.service";
@@ -66,6 +66,7 @@ export async function getSettings(
 
   return {
     featuredAlbumId: preferences?.featuredAlbumId ?? null,
+    photoLayout: preferences?.photoLayout ?? "grid",
     storage: {
       photoCount: Number(storage?.photoCount ?? 0),
       bytesUsed: Number(storage?.bytesUsed ?? 0),
@@ -139,6 +140,26 @@ export async function updateFeaturedAlbum(
     .onConflictDoUpdate({
       target: userPreferences.userId,
       set: { featuredAlbumId, updatedAt: now },
+    });
+}
+
+/**
+ * The photo layout is a plain preference, so the write is an upsert against the
+ * same one-row-per-user table the featured album uses — either field can be
+ * written without the other being sent.
+ */
+export async function updatePhotoLayout(
+  db: Database,
+  userId: string,
+  photoLayout: PhotoLayout,
+): Promise<void> {
+  const now = Date.now();
+  await db
+    .insert(userPreferences)
+    .values({ userId, photoLayout, createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: userPreferences.userId,
+      set: { photoLayout, updatedAt: now },
     });
 }
 

@@ -128,8 +128,13 @@ export interface EmptyTrashResult {
   remaining: number;
 }
 
+/** How a moment's photos are laid out: overview grid or filmstrip. */
+export type PhotoLayout = "grid" | "timeline";
+
 export interface SettingsPayload {
   featuredAlbumId: string | null;
+  /** The account's default; the gallery toggle overrides it for one visit. */
+  photoLayout: PhotoLayout;
   storage: StorageStats;
 }
 

@@ -21,18 +21,19 @@ import { MoreMenu } from "@/components/ui/more-menu";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { formatEventDate, countLabel } from "@/lib/format";
+import { PHOTO_LAYOUT_OPTIONS } from "@/lib/photo-layout";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
 import { imageCache } from "@/features/image-cache/core/cache-manager";
 import { useImageCache } from "@/features/image-cache/react/image-cache-context";
-import { usePhotoLayout, type PhotoLayout } from "@/features/moments/use-photo-layout";
-import type { AlbumDetail, AssetView, MomentSummary, Page } from "@shared/types";
-
-const LAYOUT_OPTIONS: { value: PhotoLayout; label: string }[] = [
-  { value: "grid", label: "宫格" },
-  { value: "timeline", label: "时间线" },
-];
+import type {
+  AlbumDetail,
+  AssetView,
+  MomentSummary,
+  Page,
+  PhotoLayout,
+} from "@shared/types";
 
 export function MomentPage() {
   const { albumId = "", momentId = "" } = useParams();
@@ -41,7 +42,17 @@ export function MomentPage() {
   const { accountId } = useImageCache();
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [layout, chooseLayout] = usePhotoLayout();
+  /**
+   * The account default comes from settings; this only holds the switch made on
+   * this page, so choosing the strip here never rewrites the default for every
+   * other moment.
+   */
+  const [manualLayout, setManualLayout] = useState<PhotoLayout | null>(null);
+
+  const settingsQuery = useQuery({
+    queryKey: queryKeys.settings,
+    queryFn: ({ signal }) => api.settings.get({ signal }),
+  });
 
   const momentQuery = useQuery({
     queryKey: queryKeys.moment(momentId),
@@ -170,7 +181,11 @@ export function MomentPage() {
     }
   }, [viewerIndex, assetsQuery]);
 
-  if (momentQuery.isPending || assetsQuery.isPending) return <PageSkeleton />;
+  // Settings are read once per visit anyway; waiting on them keeps the grid
+  // from flashing before a preferred strip. A failed read falls back to grid.
+  if (momentQuery.isPending || assetsQuery.isPending || settingsQuery.isPending) {
+    return <PageSkeleton />;
+  }
 
   if (momentQuery.error || !momentQuery.data) {
     return (
@@ -183,6 +198,7 @@ export function MomentPage() {
   }
 
   const moment = momentQuery.data;
+  const layout: PhotoLayout = manualLayout ?? settingsQuery.data?.photoLayout ?? "grid";
 
   return (
     <div className="motion-fade space-y-10">
@@ -235,11 +251,11 @@ export function MomentPage() {
               aria-label="照片布局"
               className="flex items-center gap-4 text-[13px]"
             >
-              {LAYOUT_OPTIONS.map((option) => (
+              {PHOTO_LAYOUT_OPTIONS.map((option) => (
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => chooseLayout(option.value)}
+                  onClick={() => setManualLayout(option.value)}
                   aria-pressed={layout === option.value}
                   className={cn(
                     "transition-colors",

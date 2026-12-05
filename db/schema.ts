@@ -113,6 +113,10 @@ export const assets = sqliteTable(
 export const userPreferences = sqliteTable("user_preferences", {
   userId: text("user_id").primaryKey(),
   featuredAlbumId: text("featured_album_id"),
+  /** Default layout for a moment's photos; the gallery toggle overrides it per visit. */
+  photoLayout: text("photo_layout", { enum: ["grid", "timeline"] })
+    .notNull()
+    .default("grid"),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

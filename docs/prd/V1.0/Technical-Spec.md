@@ -406,6 +406,15 @@ Timeline 查询建议支持 `limit` 和 `cursor`。默认排序与 Database-Sche
 | `PATCH` | `/api/settings` | 更新用户偏好 |
 | `GET` | `/api/settings/storage` | 获取照片数量与空间统计 |
 
+`PATCH` 请求体字段均可选，至少传一个：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `featuredAlbumId` | `string \| null` | 精选相册；`null` 表示回到“最近更新” |
+| `photoLayout` | `"grid" \| "timeline"` | 瞬间照片的默认布局，默认 `grid` |
+
+`photoLayout` 只是账号级默认值：瞬间页面的临时切换不写回该字段，避免与默认值互相覆盖。
+
 ### 10.6 下载
 
 可以复用 `POST /api/assets/access-urls`，通过 `variant: "original"` 获取下载地址。若需要自定义文件名或 `Content-Disposition`，由签名参数或 Worker 下载代理实现，并保持与安全策略一致。
