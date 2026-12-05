@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { albums, assets, moments, userPreferences } from "@db/schema";
+import type { AlbumRow } from "@db/schema";
 import type { AlbumSummary } from "@shared/types";
 import { chunk, selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
@@ -445,20 +446,18 @@ export async function setFeaturedAlbum(
 }
 
 /**
- * Logical delete first, R2 cleanup later. D1 and R2 share no transaction, so
- * every object key becomes a `storage_deletion_jobs` row for the cron worker.
- *
- * Chunked statements mean a partial failure can leave assets un-flagged; the
- * cleanup cron reconciles those (see `reconcileDeletedContainers`), which is why
- * the album is soft-deleted first and cleanup follows, never the reverse.
+ * Statements that soft-delete an album with everything inside it, without
+ * executing them. Split out so the admin console can commit the same change
+ * plus its audit row in one `batch()` (Admin Console PRD §10.1) instead of
+ * growing a second, parallel delete path.
  */
-export async function deleteAlbum(
+export async function buildAlbumDeletionStatements(
   db: Database,
-  userId: string,
-  albumId: string,
-): Promise<void> {
-  await getOwnedAlbum(db, userId, albumId);
-  const now = Date.now();
+  album: AlbumRow,
+  now: number,
+): Promise<{ statements: unknown[]; assetCount: number }> {
+  const albumId = album.id;
+  const userId = album.userId;
 
   const albumMoments = await db
     .select({ id: moments.id })
@@ -518,13 +517,36 @@ export async function deleteAlbum(
     statements.push(...enqueueAssetDeletionJobs(db, asset, now));
   }
 
+  return { statements, assetCount: albumAssets.length };
+}
+
+/**
+ * Logical delete first, R2 cleanup later. D1 and R2 share no transaction, so
+ * every object key becomes a `storage_deletion_jobs` row for the cron worker.
+ *
+ * Chunked statements mean a partial failure can leave assets un-flagged; the
+ * cleanup cron reconciles those (see `reconcileDeletedContainers`), which is why
+ * the album is soft-deleted first and cleanup follows, never the reverse.
+ */
+export async function deleteAlbum(
+  db: Database,
+  userId: string,
+  albumId: string,
+): Promise<void> {
+  const album = await getOwnedAlbum(db, userId, albumId);
+  const { statements, assetCount } = await buildAlbumDeletionStatements(
+    db,
+    album,
+    Date.now(),
+  );
+
   await runBatch(db, statements);
   console.log(
     JSON.stringify({
       event: "album.deleted",
       albumId,
       userId,
-      assets: albumAssets.length,
+      assets: assetCount,
     }),
   );
 }

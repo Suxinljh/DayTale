@@ -1,3 +1,5 @@
+import type { DeploymentCommit } from "./schemas/deployment";
+
 export interface AlbumSummary {
   id: string;
   title: string;
@@ -110,4 +112,169 @@ export interface ApiErrorBody {
 export interface ApiResponse<T> {
   data: T;
   meta?: Record<string, unknown>;
+}
+
+/** ------------------------------------------------------------------ */
+/** Admin console (Admin Console PRD §8).                               */
+/** ------------------------------------------------------------------ */
+
+export interface AdminTrendPoint {
+  /** `YYYY-MM-DD` */
+  day: string;
+  uploads: number;
+  signups: number;
+}
+
+export interface AdminCleanupRun {
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  status: "ok" | "partial" | "failed";
+  /** Per-stage { processed, failed } counts, parsed from the stored JSON. */
+  stats: Record<string, { processed: number; failed: number }>;
+  errorSummary: string | null;
+}
+
+export interface AdminOverview {
+  users: { total: number; newLast7Days: number };
+  content: { albums: number; moments: number; photos: number };
+  storage: { bytesUsed: number; orphanJobs: number };
+  cleanup: {
+    pending: number;
+    processing: number;
+    failed: number;
+    staleDrafts: number;
+    lastRun: AdminCleanupRun | null;
+  };
+  trend: AdminTrendPoint[];
+}
+
+export interface AdminSessionSummary {
+  id: string;
+  createdAt: number;
+  expiresAt: number;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: number;
+  role: string | null;
+  banned: boolean;
+  banReason: string | null;
+  banExpires: number | null;
+  albumCount: number;
+  momentCount: number;
+  photoCount: number;
+}
+
+export interface AdminUserDetail extends AdminUserSummary {
+  bytesUsed: number;
+  sessions: AdminSessionSummary[];
+}
+
+export interface AdminDeletionJob {
+  id: string;
+  objectKey: string;
+  assetId: string | null;
+  status: "pending" | "processing" | "failed" | "done";
+  attemptCount: number;
+  nextAttemptAt: number;
+  lastError: string | null;
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  actorUserId: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  detail: Record<string, unknown> | null;
+  createdAt: number;
+}
+
+export interface AdminDeployment {
+  id: string;
+  version: string;
+  workerVersionId: string | null;
+  deployedAt: number;
+  headSha: string | null;
+  commits: DeploymentCommit[];
+}
+
+export interface AdminAlbumView {
+  id: string;
+  userId: string;
+  userEmail: string;
+  title: string;
+  momentCount: number;
+  photoCount: number;
+  coverUrl: string | null;
+  deletedAt: number | null;
+  createdAt: number;
+}
+
+export interface AdminMomentView {
+  id: string;
+  albumId: string;
+  userId: string;
+  title: string;
+  eventDate: string;
+  status: string;
+  photoCount: number;
+  deletedAt: number | null;
+  createdAt: number;
+}
+
+export interface AdminAssetView {
+  id: string;
+  momentId: string;
+  userId: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  status: string;
+  deletedAt: number | null;
+  createdAt: number;
+  thumbnailUrl: string | null;
+}
+
+export interface AdminStorageObject {
+  key: string;
+  size: number;
+  uploadedAt: number | null;
+}
+
+export interface AdminReconcileResult {
+  scanned: number;
+  nextCursor: string | null;
+  orphans: AdminStorageObject[];
+}
+
+export interface AdminMissingRef {
+  assetId: string;
+  key: string;
+  kind: "original" | "thumbnail";
+}
+
+export interface AdminMissingResult {
+  nextCursor: string | null;
+  missing: AdminMissingRef[];
+}
+
+export interface AdminSystemInfo {
+  upload: { maxBytes: number; maxFiles: number };
+  urls: { accessTtlSeconds: number; uploadTtlSeconds: number };
+  drafts: { retentionDays: number };
+  queue: { cronSchedule: string };
+  rateLimits: { read: number; write: number; upload: number; admin: number };
+  build: { commit: string | null; builtAt: string | null };
 }

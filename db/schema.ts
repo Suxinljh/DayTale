@@ -139,6 +139,71 @@ export const otpSendQuota = sqliteTable("otp_send_quota", {
   windowStart: integer("window_start").notNull(),
 });
 
+/**
+ * Admin console audit trail (Admin Console PRD §5.4).
+ *
+ * Append-only by design: there is no `deletedAt` and no update/delete path, so
+ * "every admin write is traceable" cannot be undone from the console itself.
+ */
+export const adminAuditLogs = sqliteTable(
+  "admin_audit_logs",
+  {
+    id: text("id").primaryKey(),
+    actorUserId: text("actor_user_id").notNull(),
+    /** Dotted verb, e.g. `user.ban`, `asset.delete`, `job.retry`. */
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id"),
+    /** JSON text; never contains passwords, session tokens or signed URLs. */
+    detail: text("detail"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_admin_audit_action_time").on(table.action, table.createdAt),
+    index("idx_admin_audit_target").on(table.targetType, table.targetId),
+  ],
+);
+
+/**
+ * One row per cron tick (Admin Console PRD §5.3). Telemetry, not a business
+ * entity: rows are purged after 90 days by `purgeExpiredRows`, so no `deletedAt`.
+ */
+export const cleanupRuns = sqliteTable(
+  "cleanup_runs",
+  {
+    id: text("id").primaryKey(),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at").notNull(),
+    status: text("status", { enum: ["ok", "partial", "failed"] }).notNull(),
+    /** JSON: per-stage processed/failed counts. */
+    stats: text("stats").notNull(),
+    errorSummary: text("error_summary"),
+  },
+  (table) => [index("idx_cleanup_runs_started").on(table.startedAt)],
+);
+
+/**
+ * One row per release, written by `scripts/release.mjs` right after a successful
+ * `wrangler deploy`. Append-only history for the console changelog, so no
+ * `deletedAt`; the version is the `package.json` value that was deployed.
+ */
+export const deployments = sqliteTable(
+  "deployments",
+  {
+    id: text("id").primaryKey(),
+    version: text("version").notNull(),
+    workerVersionId: text("worker_version_id"),
+    deployedAt: integer("deployed_at").notNull(),
+    headSha: text("head_sha"),
+    /** JSON: the commit messages that shipped with this deploy. */
+    commits: text("commits").notNull(),
+  },
+  (table) => [index("idx_deployments_deployed").on(table.deployedAt)],
+);
+
 export type AlbumRow = typeof albums.$inferSelect;
 export type MomentRow = typeof moments.$inferSelect;
 export type AssetRow = typeof assets.$inferSelect;
+export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;
+
+export type DeploymentRow = typeof deployments.$inferSelect;

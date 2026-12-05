@@ -8,6 +8,12 @@
     // Exposed to the Worker as `env.ASSETS` (needed since run_worker_first is on).
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
+    // The console host rewrites every non-API GET to `/admin.html`. With the
+    // default `auto-trailing-slash`, Static Assets answers that with a 307 back
+    // to `/admin`, which the Worker rewrites again — a redirect loop. `none`
+    // serves each HTML file at its exact path; unknown app routes still fall
+    // back to the SPA because `not_found_handling` is independent of this.
+    "html_handling": "none",
     "run_worker_first": true,
   },
   "observability": {
@@ -54,6 +60,12 @@
       "namespace_id": "1003",
       "simple": { "limit": 10, "period": 60 },
     },
+    {
+      // Admin console (Admin Console PRD §7.4): one bucket, reads and writes.
+      "name": "RATE_LIMIT_ADMIN",
+      "namespace_id": "1004",
+      "simple": { "limit": 60, "period": 60 },
+    },
   ],
   // The Worker is only reachable through its custom domains; `*.workers.dev`
   // would be a second entry point outside `trustedOrigins`.
@@ -65,11 +77,15 @@
   "routes": [
     { "pattern": "daytale.luckysuxin.top", "custom_domain": true },
     { "pattern": "img.luckysuxin.top", "custom_domain": true },
+    // Admin console: same Worker, separate hostname so Cloudflare Access and the
+    // browser cookie boundary apply to the console alone (Admin Console PRD §6).
+    { "pattern": "admin.luckysuxin.top", "custom_domain": true },
   ],
   "vars": {
     // Production values (used by `wrangler deploy`).
     // Local dev overrides both in .dev.vars, so `pnpm dev` still runs on localhost.
     "APP_BASE_URL": "https://daytale.luckysuxin.top",
+    "ADMIN_BASE_URL": "https://admin.luckysuxin.top",
     "IMAGE_BASE_URL": "https://img.luckysuxin.top/img",
     "R2_BUCKET_NAME": "daytale-img",
     "EMAIL_FROM": "noreply@bluetful.com",

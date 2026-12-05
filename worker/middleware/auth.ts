@@ -21,6 +21,8 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
     name: session.user.name,
     email: session.user.email,
     image: session.user.image ?? null,
+    // Present only because the admin plugin declares it on `user`.
+    role: (session.user as { role?: string | null }).role ?? null,
   });
 
   await next();

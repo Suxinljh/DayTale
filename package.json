@@ -1,6 +1,6 @@
 {
   "name": "daytale",
-  "version": "1.0.0",
+  "version": "0.1.10",
   "private": true,
   "type": "module",
   "description": "DayTale — a personal photo journal organized by time. Every day has a story.",
@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "node scripts/release.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -23,7 +23,8 @@
     "db:migrate:local": "wrangler d1 migrations apply daytale-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply daytale-db --remote",
     "db:studio": "drizzle-kit studio",
-    "auth:generate": "npx --yes @better-auth/cli@1.4.21 generate --config auth.cli.ts --output db/auth-schema.ts --yes"
+    "auth:generate": "npx --yes @better-auth/cli@1.4.21 generate --config auth.cli.ts --output db/auth-schema.ts --yes",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@heroui/react": "^3.2.8",

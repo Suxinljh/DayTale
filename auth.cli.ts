@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { emailOTP } from "better-auth/plugins";
+import { admin, emailOTP } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 
 /**
@@ -24,6 +24,10 @@ export const auth = betterAuth({
     minPasswordLength: 8,
   },
   plugins: [
+    admin({
+      defaultRole: "user",
+      adminRoles: ["admin"],
+    }),
     emailOTP({
       otpLength: 6,
       expiresIn: 60 * 10,

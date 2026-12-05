@@ -1,7 +1,14 @@
 import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
-import { albums, assets, moments, otpSendQuota, storageDeletionJobs } from "@db/schema";
+import {
+  albums,
+  assets,
+  cleanupRuns,
+  moments,
+  otpSendQuota,
+  storageDeletionJobs,
+} from "@db/schema";
 import { runBatch } from "@worker/lib/db-batch";
 import { numberFromEnv } from "@worker/lib/validate";
 import { enqueueAssetDeletionJobs } from "@worker/storage/deletion-jobs";
@@ -28,7 +35,7 @@ export async function processDeletionJobs(
   env: Env,
   db: Database,
   limit = JOB_BATCH_SIZE,
-): Promise<void> {
+): Promise<number> {
   const now = Date.now();
   const jobs = await db
     .select()
@@ -49,7 +56,7 @@ export async function processDeletionJobs(
     )
     .limit(limit);
 
-  if (jobs.length === 0) return;
+  if (jobs.length === 0) return 0;
 
   await runBatch(
     db,
@@ -104,6 +111,8 @@ export async function processDeletionJobs(
       }),
     );
   }
+
+  return jobs.length;
 }
 
 /**
@@ -111,7 +120,7 @@ export async function processDeletionJobs(
  * were PUT, but `complete` never ran. Nothing else deletes those rows or their
  * objects, so without this the bucket grows silently.
  */
-export async function cleanupAbandonedAssets(env: Env, db: Database): Promise<void> {
+export async function cleanupAbandonedAssets(env: Env, db: Database): Promise<number> {
   const hours = numberFromEnv(env.UPLOAD_ABANDON_HOURS, 48);
   const cutoff = Date.now() - hours * 60 * 60 * 1000;
 
@@ -131,7 +140,7 @@ export async function cleanupAbandonedAssets(env: Env, db: Database): Promise<vo
     )
     .limit(50);
 
-  if (stale.length === 0) return;
+  if (stale.length === 0) return 0;
 
   const now = Date.now();
   const statements: unknown[] = [];
@@ -147,6 +156,7 @@ export async function cleanupAbandonedAssets(env: Env, db: Database): Promise<vo
 
   await runBatch(db, statements);
   console.log(JSON.stringify({ event: "assets.abandoned", count: stale.length }));
+  return stale.length;
 }
 
 /**
@@ -158,7 +168,7 @@ export async function cleanupAbandonedAssets(env: Env, db: Database): Promise<vo
 export async function reconcileDeletedContainers(
   db: Database,
   limit = 100,
-): Promise<void> {
+): Promise<number> {
   const orphans = await db
     .select({
       id: assets.id,
@@ -176,7 +186,7 @@ export async function reconcileDeletedContainers(
     )
     .limit(limit);
 
-  if (orphans.length === 0) return;
+  if (orphans.length === 0) return 0;
 
   const now = Date.now();
   const statements: unknown[] = [];
@@ -192,6 +202,7 @@ export async function reconcileDeletedContainers(
 
   await runBatch(db, statements);
   console.log(JSON.stringify({ event: "assets.reconciled", count: orphans.length }));
+  return orphans.length;
 }
 
 /**
@@ -199,7 +210,7 @@ export async function reconcileDeletedContainers(
  * creation attempt does not live forever. Drafts with uploaded assets are kept
  * for the user to recover.
  */
-export async function cleanupStaleDrafts(env: Env, db: Database): Promise<void> {
+export async function cleanupStaleDrafts(env: Env, db: Database): Promise<number> {
   const retentionDays = numberFromEnv(env.DRAFT_RETENTION_DAYS, 7);
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
 
@@ -223,9 +234,11 @@ export async function cleanupStaleDrafts(env: Env, db: Database): Promise<void> 
   if (stale.length > 0) {
     console.log(JSON.stringify({ event: "drafts.cleaned", count: stale.length }));
   }
+
+  return stale.length;
 }
 
-/** Bounds D1 growth: finished jobs and stale OTP counters have no further use. */
+/** Bounds D1 growth: finished jobs, run history and stale OTP counters are spent. */
 export async function purgeExpiredRows(db: Database): Promise<void> {
   const now = Date.now();
 
@@ -237,6 +250,11 @@ export async function purgeExpiredRows(db: Database): Promise<void> {
         lt(storageDeletionJobs.completedAt, now - 7 * 24 * 60 * 60 * 1000),
       ),
     );
+
+  // `cleanup_runs` is telemetry: 90 days is plenty for "what happened lately".
+  await db
+    .delete(cleanupRuns)
+    .where(lt(cleanupRuns.startedAt, now - 90 * 24 * 60 * 60 * 1000));
 
   await db
     .delete(otpSendQuota)

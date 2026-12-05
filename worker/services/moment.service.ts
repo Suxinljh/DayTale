@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "@db/client";
 import { albums, assets, moments } from "@db/schema";
+import type { AlbumRow, MomentRow } from "@db/schema";
 import type { MomentDetail, MomentSummary } from "@shared/types";
 import { chunk, selectInChunks } from "@worker/lib/db-chunks";
 import { runBatch } from "@worker/lib/db-batch";
@@ -316,13 +317,14 @@ export async function updateMoment(
   ]);
 }
 
-export async function deleteMoment(
+/** Same statements as `deleteMoment`, returned instead of executed (see album). */
+export async function buildMomentDeletionStatements(
   db: Database,
-  userId: string,
-  momentId: string,
-): Promise<void> {
-  const { moment, album } = await getOwnedMoment(db, userId, momentId);
-  const now = Date.now();
+  moment: MomentRow,
+  album: AlbumRow,
+  now: number,
+): Promise<{ statements: unknown[]; assetCount: number }> {
+  const momentId = moment.id;
 
   const momentAssets = await db
     .select({
@@ -368,6 +370,22 @@ export async function deleteMoment(
   for (const asset of momentAssets) {
     statements.push(...enqueueAssetDeletionJobs(db, asset, now));
   }
+
+  return { statements, assetCount: momentAssets.length };
+}
+
+export async function deleteMoment(
+  db: Database,
+  userId: string,
+  momentId: string,
+): Promise<void> {
+  const { moment, album } = await getOwnedMoment(db, userId, momentId);
+  const { statements } = await buildMomentDeletionStatements(
+    db,
+    moment,
+    album,
+    Date.now(),
+  );
 
   await runBatch(db, statements);
 }

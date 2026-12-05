@@ -9,6 +9,7 @@ import { formatBytes, countLabel } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
+import { APP_VERSION } from "@shared/version";
 import { imageCache } from "@/features/image-cache/core/cache-manager";
 import {
   clearImageCache,
@@ -333,7 +334,11 @@ export function SettingsPage() {
 
           <section id="account" className="scroll-mt-24">
             <h2 className="sr-only">账号</h2>
-            <div className={cardClass}>
+            <div className={`${cardClass} rule-inset`}>
+              <div className={rowClass}>
+                <span className={labelClass}>版本</span>
+                <span className={valueClass}>{APP_VERSION}</span>
+              </div>
               <div className={rowClass}>
                 <div>
                   <p className={labelClass}>退出登录</p>

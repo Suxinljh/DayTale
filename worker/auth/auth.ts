@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { emailOTP } from "better-auth/plugins";
+import { admin, emailOTP } from "better-auth/plugins";
 
 import { createDb, type Database } from "@db/client";
 import { sendOtpEmail } from "@worker/lib/email";
@@ -18,9 +18,22 @@ import type { Env } from "@worker/types";
  * - password is opt-in, set later from settings, never required to sign up.
  */
 export function createAuth(env: Env, db: Database = createDb(env.DB)) {
+  const appUrl = new URL(env.APP_BASE_URL);
+  const adminHost = env.ADMIN_BASE_URL ? new URL(env.ADMIN_BASE_URL).host : null;
+
   return betterAuth({
     appName: "DayTale",
-    baseURL: env.APP_BASE_URL,
+    /**
+     * Two hostnames share this instance (product + console), so the base URL is
+     * resolved per request from an allowlist rather than pinned to one host.
+     * Pinning it would make the console's cookies and origin checks point at the
+     * product domain.
+     */
+    baseURL: {
+      allowedHosts: [appUrl.host, ...(adminHost ? [adminHost] : [])],
+      fallback: env.APP_BASE_URL,
+      protocol: appUrl.protocol === "http:" ? "http" : "https",
+    },
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(db, {
       provider: "sqlite",
@@ -36,6 +49,18 @@ export function createAuth(env: Env, db: Database = createDb(env.DB)) {
     // unverified address with a password they chose, so the route is closed.
     disabledPaths: ["/sign-up/email"],
     plugins: [
+      /**
+       * Admin console (Admin Console PRD §7.1): adds `role`, `banned`,
+       * `banReason`, `banExpires` to `user` plus ban / unban / revoke-session /
+       * set-password server capabilities. The plugin's own `/admin/*` HTTP paths
+       * stay reachable only because they sit behind `requireAdmin` in our
+       * `/api/admin/*` routes — the console never calls them from the browser.
+       */
+      admin({
+        defaultRole: "user",
+        adminRoles: ["admin"],
+        bannedUserMessage: "该账号已被停用，请联系管理员。",
+      }),
       emailOTP({
         otpLength: 6,
         expiresIn: 60 * 10,
@@ -80,7 +105,14 @@ export function createAuth(env: Env, db: Database = createDb(env.DB)) {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
     },
-    trustedOrigins: [env.APP_BASE_URL],
+    /**
+     * The admin console is a separate origin on the same Worker (PRD §6.2), so
+     * its sign-in POST carries that Origin. The session cookie stays host-only:
+     * widening `domain` to the whole zone would leak it to `img.*`.
+     */
+    trustedOrigins: [env.APP_BASE_URL, env.ADMIN_BASE_URL].filter(
+      (origin): origin is string => Boolean(origin),
+    ),
   });
 }
 

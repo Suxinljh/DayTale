@@ -6,6 +6,8 @@ export interface StoredObject {
   key: string;
   size: number;
   contentType: string | undefined;
+  /** Last modification time (ms); used by the console's orphan guard. */
+  uploadedAt: number | null;
 }
 
 /**
@@ -43,7 +45,10 @@ function markBindingDown(): void {
 
 function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    const timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${ms}ms`)),
+      ms,
+    );
     work.then(
       (value) => {
         clearTimeout(timer);
@@ -71,6 +76,7 @@ async function headViaSignedUrl(env: Env, key: string): Promise<StoredObject | n
     key,
     size: Number(response.headers.get("content-length") ?? 0),
     contentType: response.headers.get("content-type") ?? undefined,
+    uploadedAt: Date.parse(response.headers.get("last-modified") ?? "") || null,
   };
 }
 
@@ -98,13 +104,18 @@ export async function headObject(env: Env, key: string): Promise<StoredObject | 
   }
 
   try {
-    const object = await withTimeout(env.ALBUM_ASSETS.head(key), BINDING_TIMEOUT_MS, "r2 head");
+    const object = await withTimeout(
+      env.ALBUM_ASSETS.head(key),
+      BINDING_TIMEOUT_MS,
+      "r2 head",
+    );
     if (!object) return null;
 
     return {
       key,
       size: Number(object.size),
       contentType: object.httpMetadata?.contentType,
+      uploadedAt: object.uploaded ? object.uploaded.getTime() : null,
     };
   } catch (error) {
     markBindingDown();
@@ -174,7 +185,10 @@ async function streamViaSignedUrl(env: Env, key: string): Promise<StoredStream |
 }
 
 /** Whole object as a stream, for the image gateway. */
-export async function getObjectStream(env: Env, key: string): Promise<StoredStream | null> {
+export async function getObjectStream(
+  env: Env,
+  key: string,
+): Promise<StoredStream | null> {
   if (bindingIsDown()) {
     return streamViaSignedUrl(env, key).catch(() => {
       throw storageUnavailable();
@@ -182,7 +196,11 @@ export async function getObjectStream(env: Env, key: string): Promise<StoredStre
   }
 
   try {
-    const object = await withTimeout(env.ALBUM_ASSETS.get(key), BINDING_TIMEOUT_MS, "r2 get");
+    const object = await withTimeout(
+      env.ALBUM_ASSETS.get(key),
+      BINDING_TIMEOUT_MS,
+      "r2 get",
+    );
     if (!object) return null;
 
     return { body: object.body, etag: object.httpEtag, size: object.size };

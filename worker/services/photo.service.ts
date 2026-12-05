@@ -445,35 +445,44 @@ export async function createAccessUrls(
   return result;
 }
 
-export async function deleteAsset(
+/** Same statements as `deleteAsset`, returned instead of executed (see album). */
+export function buildAssetDeletionStatements(
   db: Database,
-  userId: string,
-  assetId: string,
-): Promise<void> {
-  const { asset, moment, album } = await getOwnedAsset(db, userId, assetId);
-  const now = Date.now();
-
+  asset: { id: string; originalKey: string; thumbnailKey: string | null },
+  moment: { id: string; coverAssetId: string | null },
+  album: { id: string; coverAssetId: string | null },
+  now: number,
+): unknown[] {
   const statements: unknown[] = [
     db
       .update(assets)
       .set({ deletedAt: now, status: "deleting", updatedAt: now })
-      .where(eq(assets.id, assetId)),
+      .where(eq(assets.id, asset.id)),
     db.update(moments).set({ updatedAt: now }).where(eq(moments.id, moment.id)),
     db.update(albums).set({ updatedAt: now }).where(eq(albums.id, album.id)),
   ];
 
-  if (moment.coverAssetId === assetId) {
+  if (moment.coverAssetId === asset.id) {
     statements.push(
       db.update(moments).set({ coverAssetId: null }).where(eq(moments.id, moment.id)),
     );
   }
-  if (album.coverAssetId === assetId) {
+  if (album.coverAssetId === asset.id) {
     statements.push(
       db.update(albums).set({ coverAssetId: null }).where(eq(albums.id, album.id)),
     );
   }
 
   statements.push(...enqueueAssetDeletionJobs(db, asset, now));
+  return statements;
+}
 
-  await runBatch(db, statements);
+export async function deleteAsset(
+  db: Database,
+  userId: string,
+  assetId: string,
+): Promise<void> {
+  const { asset, moment, album } = await getOwnedAsset(db, userId, assetId);
+
+  await runBatch(db, buildAssetDeletionStatements(db, asset, moment, album, Date.now()));
 }

@@ -18,6 +18,11 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   /** Public base URL of the app (also used as the auth trusted origin). */
   APP_BASE_URL: string;
+  /**
+   * Public base URL of the admin console (`https://admin.example.com`). A
+   * separate host on the same Worker; unset means the console is not served.
+   */
+  ADMIN_BASE_URL?: string;
   /** Base URL of the image gateway, e.g. `https://img.luckysuxin.top/img`. */
   IMAGE_BASE_URL: string;
   /** Optional dedicated HMAC secret for image URLs; falls back to BETTER_AUTH_SECRET. */
@@ -44,6 +49,9 @@ export interface Env {
   MAX_MOMENTS_PER_ALBUM?: string;
   MAX_PHOTOS_PER_USER?: string;
   MAX_BYTES_PER_USER?: string;
+  /** Optional build stamp shown on the console's system page. */
+  BUILD_COMMIT?: string;
+  BUILD_BUILT_AT?: string;
   /**
    * Edge rate limiters (`ratelimits` in wrangler.jsonc). Optional so a local
    * runtime without the binding still boots — the middleware then no-ops.
@@ -51,6 +59,7 @@ export interface Env {
   RATE_LIMIT_READ?: RateLimit;
   RATE_LIMIT_WRITE?: RateLimit;
   RATE_LIMIT_UPLOAD?: RateLimit;
+  RATE_LIMIT_ADMIN?: RateLimit;
 }
 
 export interface AuthUser {
@@ -58,6 +67,8 @@ export interface AuthUser {
   name: string;
   email: string;
   image?: string | null;
+  /** Better Auth `role`; only `admin` unlocks the console. */
+  role?: string | null;
 }
 
 export type AppEnv = {

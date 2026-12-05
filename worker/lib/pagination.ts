@@ -80,3 +80,53 @@ export const assetsCursorSchema = z.object({
 export type AlbumsCursor = z.infer<typeof albumsCursorSchema>;
 export type MomentsCursor = z.infer<typeof momentsCursorSchema>;
 export type AssetsCursor = z.infer<typeof assetsCursorSchema>;
+
+/** Admin console lists (Admin Console PRD §8). All sort newest-first. */
+export const adminUsersCursorSchema = z.object({
+  /** user.created_at (ms) */
+  c: z.number().int(),
+  /** user.id — tie-breaker */
+  i: z.string().min(1),
+});
+
+export const adminJobsCursorSchema = z.object({
+  /** storage_deletion_jobs.next_attempt_at */
+  n: z.number().int(),
+  /** id */
+  i: z.string().min(1),
+});
+
+export const adminRunsCursorSchema = z.object({
+  /** cleanup_runs.started_at */
+  s: z.number().int(),
+  /** id */
+  i: z.string().min(1),
+});
+
+export const adminAuditCursorSchema = z.object({
+  /** admin_audit_logs.created_at */
+  s: z.number().int(),
+  /** id */
+  i: z.string().min(1),
+});
+
+export const deploymentsCursorSchema = z.object({
+  /** deployments.deployed_at */
+  d: z.number().int(),
+  /** id */
+  i: z.string().min(1),
+});
+
+export type AdminUsersCursor = z.infer<typeof adminUsersCursorSchema>;
+export type AdminJobsCursor = z.infer<typeof adminJobsCursorSchema>;
+export type AdminRunsCursor = z.infer<typeof adminRunsCursorSchema>;
+export type AdminAuditCursor = z.infer<typeof adminAuditCursorSchema>;
+export type DeploymentsCursor = z.infer<typeof deploymentsCursorSchema>;
+
+/** Cross-user content lists: rows are ordered by (created_at, id) desc. */
+export const adminContentCursorSchema = z.object({
+  c: z.number().int(),
+  i: z.string().min(1),
+});
+
+export type AdminContentCursor = z.infer<typeof adminContentCursorSchema>;
