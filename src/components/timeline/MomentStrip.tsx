@@ -410,7 +410,7 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
               if (performance.now() < suppressClickUntilRef.current) return;
               centreCard(index);
             }}
-            className="h-[var(--moment-h)] shrink-0 snap-center overflow-hidden rounded-[24px] border p-0 transition-colors"
+            className="h-[var(--moment-h)] shrink-0 snap-center overflow-hidden rounded-[24px] border bg-neutral-900 p-0 transition-colors"
             style={{
               // No cropping: width follows the cover's own aspect ratio.
               aspectRatio: `${moment.coverWidth ?? 4} / ${moment.coverHeight ?? 3}`,

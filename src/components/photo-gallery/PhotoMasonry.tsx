@@ -20,7 +20,7 @@ export function PhotoMasonry({ assets, onOpen }: PhotoMasonryProps) {
           aria-label={`Open ${asset.filename}`}
         >
           <FadeImage
-            src={asset.thumbnailUrl ?? asset.originalUrl ?? ""}
+            src={asset.thumbnailUrl ?? asset.originalUrl ?? undefined}
             alt={asset.filename}
             width={asset.width ?? undefined}
             height={asset.height ?? undefined}

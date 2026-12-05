@@ -31,10 +31,14 @@ interface FadeImageProps extends ImgHTMLAttributes<HTMLImageElement> {
  * unaware of which one they got.
  */
 export function FadeImage({
+  alt,
   className,
+  height,
   onLoad,
   onReady,
   src,
+  style,
+  width,
   intent = "browse",
   ...props
 }: FadeImageProps) {
@@ -43,20 +47,41 @@ export function FadeImage({
   const onReadyRef = useRef(onReady);
   const cached = useCachedImage(src, intent);
   const resolvedSrc = cached.src;
+  /** Declared size, used to reserve the frame before any bitmap exists. */
+  const ratio =
+    typeof width === "number" && typeof height === "number" && height > 0
+      ? `${width} / ${height}`
+      : undefined;
 
   onReadyRef.current = onReady;
 
   useLayoutEffect(() => {
-    if (!ref.current?.complete) return;
+    const img = ref.current;
+    // A src-less <img> also reports `complete`, so painting it would flash the
+    // browser's broken-image icon and the alt text. Only a real bitmap counts.
+    if (!img || !resolvedSrc || !img.complete || img.naturalWidth === 0) return;
     setReady(true);
     onReadyRef.current?.();
   }, [resolvedSrc]);
+
+  if (!resolvedSrc) {
+    // Nothing to point at yet (cache lookup in flight, or an asset with no URL):
+    // hold the frame instead of mounting an <img> that renders as broken. The
+    // intrinsic ratio keeps the space reserved while the URL is being resolved.
+    return (
+      <div aria-hidden className={className} style={{ ...style, aspectRatio: ratio }} />
+    );
+  }
 
   return (
     <img
       {...props}
       ref={ref}
       src={resolvedSrc}
+      alt={alt}
+      width={width}
+      height={height}
+      style={{ ...style, aspectRatio: ratio }}
       onLoad={(event) => {
         setReady(true);
         onLoad?.(event);
