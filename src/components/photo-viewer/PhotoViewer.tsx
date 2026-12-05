@@ -13,6 +13,8 @@ import { Spinner } from "@heroui/react";
 import { FadeImage } from "@/components/ui/fade-image";
 import { formatBytes, formatEventDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { imagePreloader, preloadImage } from "@/features/image-cache/core/preload-queue";
+import { useImageCache } from "@/features/image-cache/react/image-cache-context";
 import type { AssetView } from "@shared/types";
 
 interface PhotoViewerProps {
@@ -35,6 +37,7 @@ export function PhotoViewer({
   const asset = assets[index];
   const isFirst = index === 0;
   const isLast = index === assets.length - 1;
+  const { accountId } = useImageCache();
 
   /** The exit has to play before the parent unmounts the dialog. */
   const [closing, setClosing] = useState(false);
@@ -74,6 +77,24 @@ export function PhotoViewer({
       document.body.style.overflow = previousOverflow;
     };
   }, [index, isFirst, isLast, closing, requestClose, onNavigate]);
+
+  /**
+   * The photo is on screen, so its neighbours are one arrow key away. Warm them
+   * once the current one is paintable — never before, or a slow first photo
+   * would be competing with two downloads it may never need.
+   */
+  useEffect(() => {
+    if (!loaded) return;
+
+    imagePreloader.cancelAll();
+    for (const neighbour of [assets[index - 1], assets[index + 1]]) {
+      if (!neighbour) continue;
+      preloadImage(accountId, neighbour.originalUrl ?? neighbour.thumbnailUrl, "view");
+    }
+  }, [loaded, index, assets, accountId]);
+
+  /** Closing the viewer cancels whatever the last navigation queued. */
+  useEffect(() => () => imagePreloader.cancelAll(), []);
 
   if (!asset) return null;
 
@@ -163,6 +184,7 @@ export function PhotoViewer({
             <FadeImage
               src={src}
               alt={asset.filename}
+              intent="view"
               onReady={() => setLoadedId(asset.id)}
               className="max-h-full max-w-full object-contain"
             />

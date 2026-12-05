@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
+import { preloadImage } from "@/features/image-cache/core/preload-queue";
+import { useImageCache } from "@/features/image-cache/react/image-cache-context";
 import type { MomentSummary } from "@shared/types";
 
 /**
@@ -84,6 +86,8 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
   const hasNextPageRef = useRef(false);
   const loadNextPageRef = useRef<() => void>(() => undefined);
   const [isDragging, setIsDragging] = useState(false);
+  const { accountId } = useImageCache();
+  const warmTimerRef = useRef<number | undefined>(undefined);
   const newMomentHref = `/albums/${albumId}/moments/new`;
 
   const {
@@ -103,6 +107,24 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
   const moments = useMemo(
     () => timeline?.pages.flatMap((page) => page.items),
     [timeline],
+  );
+
+  /**
+   * Warms the frames either side of the focus. The strip is a filmstrip: the
+   * only moment the user is likely to look at next is one arrow away, so the
+   * window stays small instead of preloading the album.
+   */
+  const warmNeighbours = useCallback(
+    (center: number) => {
+      window.clearTimeout(warmTimerRef.current);
+      warmTimerRef.current = window.setTimeout(() => {
+        for (let offset = -2; offset <= 2; offset += 1) {
+          const moment = moments?.[center + offset];
+          if (moment) preloadImage(accountId, moment.coverUrl);
+        }
+      }, 150);
+    },
+    [moments, accountId],
   );
 
   useEffect(() => {
@@ -176,8 +198,9 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     if (closest !== focusedIndexRef.current) {
       focusedIndexRef.current = closest;
       callbackRef.current?.(closest >= 0 ? (moments?.[closest] ?? null) : null);
+      if (closest >= 0) warmNeighbours(closest);
     }
-  }, [moments]);
+  }, [moments, warmNeighbours]);
 
   /** Bring one frame to the centre — a click selects, it never navigates. */
   const centreCard = useCallback((index: number) => {
@@ -316,6 +339,7 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(snapTimerRef.current);
+      window.clearTimeout(warmTimerRef.current);
       scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("scrollend", onScrollEnd);
       window.removeEventListener("resize", onResize);

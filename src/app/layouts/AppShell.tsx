@@ -6,6 +6,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { authClient } from "@/lib/auth-client";
 import { playRise } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { imageCache } from "@/features/image-cache/core/cache-manager";
 import { LogoMark } from "@/components/brand/LogoMark";
 import { LiquidGlassFilter } from "@/components/ui/liquid-glass-filter";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -70,6 +71,9 @@ export function AppShell() {
 
   const handleSignOut = async () => {
     setSigningOut(true);
+    // Clear this device's copies before the session that authorises them goes
+    // away. A failure must not keep the user signed in.
+    await imageCache.purgeAccount(session.user.id).catch(() => undefined);
     await authClient.signOut();
     window.location.assign("/login");
   };
