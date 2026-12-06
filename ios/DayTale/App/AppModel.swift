@@ -204,12 +204,24 @@ final class AppModel {
 
 enum AppConfig {
     /// `DayTaleAPIBaseURL` can be overridden in Info.plist for device testing
-    /// against a LAN address; the default matches `pnpm dev` on the Mac.
+    /// against a LAN address. Without an override a debug build talks to
+    /// `pnpm dev` on the Mac, while a release build must talk to production —
+    /// otherwise the archived app would point at localhost.
     static var baseURL: URL {
         if let raw = Bundle.main.object(forInfoDictionaryKey: "DayTaleAPIBaseURL") as? String,
            let url = URL(string: raw) {
             return url
         }
+        #if DEBUG
         return URL(string: "http://localhost:5173")!
+        #else
+        return URL(string: "https://daytale.luckysuxin.top")!
+        #endif
+    }
+
+    /// The legal pages are served by the web app, so the app links to the same
+    /// text App Review reads at the privacy policy URL.
+    static func legalURL(_ path: String) -> URL {
+        baseURL.appendingPathComponent(path)
     }
 }
