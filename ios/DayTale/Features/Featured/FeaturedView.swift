@@ -20,6 +20,7 @@ struct FeaturedView: View {
     @Namespace private var insertNamespace
     @State private var insertAnchorId: String?
     @State private var insertContentShown = false
+    @State private var insertTileShown = false
     @State private var insertRevealTask: Task<Void, Never>?
 
     /// The album the page follows: the one marked featured in settings, else the
@@ -179,6 +180,7 @@ struct FeaturedView: View {
                     insertAfterId: insertAnchorId,
                     insertNamespace: insertNamespace,
                     insertContentShown: insertContentShown,
+                    insertTileShown: insertTileShown,
                     onInsertTap: { isImporting = true },
                     onReachEnd: {
                         if let nextCursor {
@@ -198,7 +200,9 @@ struct FeaturedView: View {
                         openedMoment = displayedMoment
                     }
                 }
-                if insertAnchorId == nil {
+                // The button stays until its stand-in takes off, so the flight
+                // has a source the moment the tile appears.
+                if insertAnchorId == nil || !insertTileShown {
                     SquareActionButton(systemImage: "plus", label: "添加") {
                         openInsert()
                     }
@@ -214,25 +218,40 @@ struct FeaturedView: View {
         return displayedMoment?.title ?? ""
     }
 
-    /// The add button takes off: the slot opens after the focused moment and
-    /// the tile flies in via matched geometry; decoration reveals one beat
-    /// later. With no moments there is nothing to anchor to — import directly.
+    /// The add button takes off. Two beats on purpose: the strip first parks
+    /// the slot under the centre (its own quick curve), then the tile appears
+    /// and the button flies into a target that is already standing still —
+    /// animating both at once dragged the flight path sideways.
     private func openInsert() {
         guard insertAnchorId == nil else { return }
         guard let anchor = focusedMoment?.id else {
             isImporting = true
             return
         }
-        withAnimation(InsertMotion.open) {
-            insertAnchorId = anchor
-            // Centre the slot: a landscape cover can fill the strip's width,
-            // so the boundary after it is not guaranteed to be on screen.
-            focusedId = InsertMotion.slotId
-        }
         insertRevealTask?.cancel()
         insertRevealTask = Task { @MainActor in
+            // Put the slot into the layout first, without animating it: its own
+            // width shifts the cards, and a scroll that starts from a moving
+            // layout drifts — which is what dragged the flight path sideways.
+            var snap = Transaction()
+            snap.disablesAnimations = true
+            withTransaction(snap) {
+                insertAnchorId = anchor
+            }
+            withAnimation(InsertMotion.position) {
+                // Centre the slot: a landscape cover can fill the strip's
+                // width, so the boundary after it may start off screen.
+                focusedId = InsertMotion.slotId
+            }
+            // Let the strip come to rest before the flight begins.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            withAnimation(InsertMotion.open) {
+                insertTileShown = true
+            }
+            // Decoration follows the landing, not the takeoff.
             try? await Task.sleep(for: .milliseconds(InsertMotion.revealDelayMilliseconds))
-            guard !Task.isCancelled, insertAnchorId != nil else { return }
+            guard !Task.isCancelled else { return }
             withAnimation(InsertMotion.reveal) { insertContentShown = true }
         }
     }
@@ -243,6 +262,7 @@ struct FeaturedView: View {
         guard let anchor = insertAnchorId else { return }
         insertRevealTask?.cancel()
         withAnimation(InsertMotion.close) {
+            insertTileShown = false
             insertAnchorId = nil
             insertContentShown = false
             // Scroll back to the moment the slot opened after.
@@ -255,6 +275,7 @@ struct FeaturedView: View {
         insertRevealTask?.cancel()
         insertAnchorId = nil
         insertContentShown = false
+        insertTileShown = false
         if albums.isEmpty { isLoading = true }
         errorMessage = nil
         do {

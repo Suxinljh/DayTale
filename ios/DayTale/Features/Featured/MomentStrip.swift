@@ -20,6 +20,13 @@ enum InsertMotion {
             : .spring(response: 0.46, dampingFraction: 0.86, blendDuration: 0.15)
     }
 
+    /// The strip sliding the slot into view. Plain and quick, and deliberately
+    /// run *before* the flight: a tile still travelling would drag the flight
+    /// path sideways, so the target has to be parked first.
+    static var position: Animation {
+        reducesMotion ? .linear(duration: 0) : .easeOut(duration: 0.26)
+    }
+
     /// Rewind: shorter and tighter, so cancelling reads as decisive even when
     /// it interrupts a flight already in the air.
     static var close: Animation {
@@ -53,6 +60,9 @@ struct MomentStrip: View {
     var insertNamespace: Namespace.ID?
     /// Decoration reveal, one beat behind the flight.
     var insertContentShown = false
+    /// The add tile is the flight's landing pad: hidden (with its 48pt slot
+    /// kept) until the strip has parked, so the flight has a fixed target.
+    var insertTileShown = true
     /// The whole slot is the tap target; the tile inside is decoration.
     var onInsertTap: (() -> Void)?
     /// Cards are a scrub surface only; opening one is the page's job (the
@@ -180,7 +190,18 @@ struct MomentStrip: View {
 
     @ViewBuilder
     private var insertTile: some View {
-        let plate = Image(systemName: "plus")
+        if !insertTileShown {
+            // Keeps the slot's layout stable while the flight is still pending.
+            Color.clear.frame(width: 48, height: 48)
+        } else if let insertNamespace {
+            tilePlate.matchedGeometryEffect(id: "featured-add", in: insertNamespace)
+        } else {
+            tilePlate
+        }
+    }
+
+    private var tilePlate: some View {
+        Image(systemName: "plus")
             .font(.system(size: 18, weight: .regular))
             .foregroundStyle(Theme.ink)
             .frame(width: 48, height: 48)
@@ -188,10 +209,5 @@ struct MomentStrip: View {
                 Theme.raised,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
-        if let insertNamespace {
-            plate.matchedGeometryEffect(id: "featured-add", in: insertNamespace)
-        } else {
-            plate
-        }
     }
 }
