@@ -118,8 +118,13 @@ export function createAuth(env: Env, db: Database = createDb(env.DB)) {
      * The admin console is a separate origin on the same Worker (PRD §6.2), so
      * its sign-in POST carries that Origin. The session cookie stays host-only:
      * widening `domain` to the whole zone would leak it to `img.*`.
+     *
+     * `daytale://app` is the native client's declared origin. Better Auth's CSRF
+     * check rejects any state-changing auth call without a trusted Origin, and
+     * URLSession sends none by default (V2.0 PRD §6.1). A browser cannot set
+     * this scheme, so the cookie-based Web flow keeps its protection.
      */
-    trustedOrigins: [env.APP_BASE_URL, env.ADMIN_BASE_URL].filter(
+    trustedOrigins: [env.APP_BASE_URL, env.ADMIN_BASE_URL, "daytale://app"].filter(
       (origin): origin is string => Boolean(origin),
     ),
   });

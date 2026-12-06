@@ -6,6 +6,9 @@ import Foundation
 /// bearer token, decode the `{ data, meta? }` envelope, and translate the
 /// fixed error-code table into `APIError`. Business rules stay on the server.
 final class APIClient {
+    /// Must stay in sync with `trustedOrigins` in `worker/auth/auth.ts`.
+    static let nativeOrigin = "daytale://app"
+
     private let baseURL: URL
     private let urlSession: URLSession
     private let decoder = JSONDecoder()
@@ -133,6 +136,12 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Better Auth's CSRF check requires a trusted Origin on every
+        // state-changing auth call, and URLSession sends none. The scheme is in
+        // the Worker's trustedOrigins; a browser cannot forge it.
+        if relative.hasPrefix("api/auth") {
+            request.setValue(Self.nativeOrigin, forHTTPHeaderField: "Origin")
+        }
         if let token, !token.isEmpty {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
