@@ -4,13 +4,18 @@ struct TimelineView: View {
     let album: AlbumSummary
 
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
 
     @State private var moments: [MomentSummary] = []
+    @State private var detail: AlbumSummary?
     @State private var nextCursor: String?
     @State private var isLoading = true
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
+    @State private var actionError: String?
     @State private var isImporting = false
+    @State private var showsEdit = false
+    @State private var showDelete = false
 
     var body: some View {
         ScrollView {
@@ -64,40 +69,100 @@ struct TimelineView: View {
             .padding(.bottom, 32)
         }
         .background(Theme.paper)
-        .navigationTitle(album.title)
+        .navigationTitle(shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(reset: true) }
         .task { if moments.isEmpty { await load(reset: true) } }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    isImporting = true
+                Menu {
+                    Button {
+                        isImporting = true
+                    } label: {
+                        Label("添加瞬间", systemImage: "plus")
+                    }
+                    Button {
+                        showsEdit = true
+                    } label: {
+                        Label("编辑相册", systemImage: "pencil")
+                    }
+                    Button {
+                        Task { await toggleFeature() }
+                    } label: {
+                        Label(
+                            shown.featured ? "取消精选" : "设为精选",
+                            systemImage: shown.featured ? "star.slash" : "star"
+                        )
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        showDelete = true
+                    } label: {
+                        Label("删除相册", systemImage: "trash")
+                    }
                 } label: {
-                    Image(systemName: "plus")
+                    Image(systemName: "ellipsis.circle")
                         .foregroundStyle(Theme.ink)
                 }
             }
         }
         .sheet(isPresented: $isImporting) {
-            ImportSheet(mode: .newMoment(album))
+            ImportSheet(mode: .newMoment(shown))
                 .environment(app)
+        }
+        .sheet(isPresented: $showsEdit) {
+            AlbumFormView(mode: .edit(shown)) {
+                Task { await load(reset: true) }
+            }
+        }
+        .confirmationDialog("删除相册？", isPresented: $showDelete, titleVisibility: .visible) {
+            Button("删除相册", role: .destructive) {
+                Task { await deleteAlbum() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(
+                "相册和其中的 \(shown.momentCount) 个瞬间、\(shown.photoCount) 张照片会进入回收站，保留 7 天。"
+            )
+        }
+        .alert("操作失败", isPresented: showsError) {
+            Button("好", role: .cancel) { actionError = nil }
+        } message: {
+            Text(actionError ?? "")
         }
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load(reset: true) }
         }
     }
 
+    /// The row that opened us carries a snapshot; edits land here first.
+    private var shown: AlbumSummary { detail ?? album }
+
+    private var showsError: Binding<Bool> {
+        Binding(
+            get: { actionError != nil },
+            set: { if !$0 { actionError = nil } }
+        )
+    }
+
     private var albumHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(album.title)
-                .font(.display(.largeTitle))
-                .foregroundStyle(Theme.ink)
-            if let description = album.description, !description.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(shown.title)
+                    .font(.display(.largeTitle))
+                    .foregroundStyle(Theme.ink)
+                if shown.featured {
+                    Image(systemName: "star.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            if let description = shown.description, !description.isEmpty {
                 Text(description)
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
             }
-            Text("\(album.momentCount) 个瞬间 · \(album.photoCount) 张照片")
+            Text("\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片")
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
         }
@@ -108,10 +173,14 @@ struct TimelineView: View {
         if reset { isLoading = moments.isEmpty }
         errorMessage = nil
         do {
+            async let fresh: APIEnvelope<AlbumSummary> = app.client.get(
+                "/api/albums/\(album.id)"
+            )
             let page: APIEnvelope<[MomentSummary]> = try await app.client.get(
                 "/api/albums/\(album.id)/moments",
                 query: [URLQueryItem(name: "limit", value: "30")]
             )
+            detail = try await fresh.data
             if reset {
                 moments = page.data
             } else {
@@ -124,6 +193,38 @@ struct TimelineView: View {
             }
         }
         isLoading = false
+    }
+
+    private func toggleFeature() async {
+        do {
+            if shown.featured {
+                let _: APIEnvelope<FeaturedRef> = try await app.client.delete(
+                    "/api/albums/\(shown.id)/feature"
+                )
+            } else {
+                let _: APIEnvelope<FeaturedRef> = try await app.client.post(
+                    "/api/albums/\(shown.id)/feature",
+                    body: EmptyBody()
+                )
+            }
+            await load(reset: true)
+            app.notifyLibraryChanged()
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    private func deleteAlbum() async {
+        do {
+            let _: APIEnvelope<DeletedAlbumRef> = try await app.client.delete(
+                "/api/albums/\(shown.id)"
+            )
+            ImagePipeline.shared.invalidateAlbum(shown.id)
+            app.notifyLibraryChanged()
+            dismiss()
+        } catch {
+            actionError = error.localizedDescription
+        }
     }
 
     private func loadMore(cursor: String) async {
@@ -143,6 +244,15 @@ struct TimelineView: View {
             errorMessage = error.localizedDescription
         }
     }
+}
+
+private struct FeaturedRef: Decodable {
+    let featuredAlbumId: String?
+}
+
+private struct DeletedAlbumRef: Decodable {
+    let id: String
+    let deleted: Bool
 }
 
 struct MomentCard: View {

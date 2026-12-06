@@ -82,9 +82,12 @@ struct AlbumsView: View {
         .refreshable { await load(reset: true) }
         .task { if albums.isEmpty { await load(reset: true) } }
         .sheet(isPresented: $showCreate) {
-            AlbumFormView {
+            AlbumFormView(mode: .create) {
                 Task { await load(reset: true) }
             }
+        }
+        .onChange(of: app.libraryRevision) { _, _ in
+            Task { await load(reset: true) }
         }
     }
 
