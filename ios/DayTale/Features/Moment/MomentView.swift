@@ -170,6 +170,7 @@ struct MomentView: View {
             let _: APIEnvelope<DeletedRef> = try await app.client.delete(
                 "/api/moments/\(shown.id)"
             )
+            ImagePipeline.shared.invalidateMoment(shown.id)
             app.notifyLibraryChanged()
             dismiss()
         } catch {
@@ -184,6 +185,7 @@ struct MomentView: View {
                 "/api/assets/\(asset.id)"
             )
             assets.removeAll { $0.id == asset.id }
+            ImagePipeline.shared.invalidateAsset(asset.id)
             app.notifyLibraryChanged()
             return true
         } catch {

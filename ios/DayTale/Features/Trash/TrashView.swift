@@ -210,6 +210,11 @@ struct TrashView: View {
             let _: APIEnvelope<PurgeResult> = try await app.client.delete(
                 "/api/trash/\(item.type)/\(item.id)"
             )
+            switch item.type {
+            case "album": ImagePipeline.shared.invalidateAlbum(item.id)
+            case "moment": ImagePipeline.shared.invalidateMoment(item.id)
+            default: ImagePipeline.shared.invalidateAsset(item.id)
+            }
             items.removeAll { $0.id == item.id && $0.type == item.type }
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription
@@ -219,10 +224,15 @@ struct TrashView: View {
 
     private func emptyTrash() async {
         do {
-            let _: APIEnvelope<EmptyTrashResult> = try await app.client.post(
-                "/api/trash/empty",
-                body: EmptyBody()
-            )
+            // The endpoint purges a bounded batch per call and reports what is
+            // left, so keep calling until the trash really is empty.
+            for _ in 0..<5 {
+                let result: APIEnvelope<EmptyTrashResult> = try await app.client.post(
+                    "/api/trash/empty",
+                    body: EmptyBody()
+                )
+                if result.data.remaining == 0 { break }
+            }
             await load(reset: true)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription

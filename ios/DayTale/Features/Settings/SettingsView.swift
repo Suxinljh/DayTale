@@ -4,9 +4,11 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
     @State private var settings: SettingsPayload?
-    @State private var cacheSize: Int64 = 0
+    @State private var usage = DiskUsage()
+    @State private var cacheMessage: String?
     @State private var isLoading = false
     @State private var showSignOut = false
+    @State private var showClearCache = false
 
     var body: some View {
         ScrollView {
@@ -118,27 +120,44 @@ struct SettingsView: View {
     private var cacheSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "本地缓存")
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("图片缓存")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.ink)
-                    Text(Format.bytes(cacheSize))
+            VStack(spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("图片缓存")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink)
+                        Text(Format.bytes(usage.total))
+                            .font(.caption)
+                            .foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    Button("清理") {
+                        showClearCache = true
+                    }
+                    .font(.footnote)
+                    .buttonStyle(.bordered)
+                    .tint(Theme.muted)
+                    .disabled(usage.total == 0)
+                }
+                Divider().overlay(Theme.line)
+                metricRow("缩略图", Format.bytes(usage.thumbnails))
+                metricRow("原图", Format.bytes(usage.originals))
+                if let message = cacheMessage {
+                    Text(message)
                         .font(.caption)
                         .foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Spacer()
-                Button("清理") {
-                    ImagePipeline.shared.reset()
-                    cacheSize = 0
-                }
-                .font(.footnote)
-                .buttonStyle(.bordered)
-                .tint(Theme.muted)
             }
             .padding(16)
             .background(Theme.raised)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .confirmationDialog("清理本地缓存？", isPresented: $showClearCache, titleVisibility: .visible) {
+            Button("清理", role: .destructive) { clearCache() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("只删除手机上的缓存文件，云端照片不受影响。")
         }
     }
 
@@ -190,7 +209,16 @@ struct SettingsView: View {
         if let envelope: APIEnvelope<SettingsPayload> = try? await app.client.get("/api/settings") {
             settings = envelope.data
         }
-        cacheSize = ImagePipeline.shared.diskSize()
+        usage = ImagePipeline.shared.diskUsage()
         isLoading = false
+    }
+
+    private func clearCache() {
+        let freed = usage.total
+        ImagePipeline.shared.reset()
+        usage = ImagePipeline.shared.diskUsage()
+        cacheMessage = freed > 0
+            ? "已清理 \(Format.bytes(freed))，下拉或重新进入可继续浏览。"
+            : "缓存已经是空的。"
     }
 }

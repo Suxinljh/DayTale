@@ -1,6 +1,14 @@
 import SwiftUI
 import UIKit
 
+/// Disk split by variant, so 设置 can show the two budgets apart.
+struct DiskUsage {
+    var thumbnails: Int64 = 0
+    var originals: Int64 = 0
+
+    var total: Int64 { thumbnails + originals }
+}
+
 /// Two-level image cache: NSCache for decoded images, disk for persistence.
 ///
 /// Cache identity follows the Web cache PRD (§5.4): `accountId + asset path +
@@ -70,22 +78,64 @@ final class ImagePipeline {
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    /// Settings shows the two budgets separately (§8.4): thumbnails are cheap and
+    /// kept, originals are the ones worth clearing first.
+    func diskUsage() -> DiskUsage {
+        var usage = DiskUsage()
+        forEachFile { name, size in
+            if name.contains("_thumbnails_") {
+                usage.thumbnails += size
+            } else {
+                usage.originals += size
+            }
+        }
+        return usage
+    }
+
     func diskSize() -> Int64 {
+        diskUsage().total
+    }
+
+    /// A deleted photo must not come back from the cache (§8.5.2).
+    func invalidateAsset(_ assetId: String) {
+        invalidate { $0.contains(assetId) }
+    }
+
+    func invalidateMoment(_ momentId: String) {
+        invalidate { $0.contains(momentId) }
+    }
+
+    func invalidateAlbum(_ albumId: String) {
+        invalidate { $0.contains(albumId) }
+    }
+
+    // MARK: - Internals
+
+    private func forEachFile(_ body: (String, Int64) -> Void) {
         guard let enumerator = fileManager.enumerator(
             at: directory,
             includingPropertiesForKeys: [.fileSizeKey],
             options: [.skipsHiddenFiles]
-        ) else { return 0 }
+        ) else { return }
 
-        var total: Int64 = 0
         for case let url as URL in enumerator {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            total += Int64(size)
+            body(url.lastPathComponent, Int64(size))
         }
-        return total
     }
 
-    // MARK: - Internals
+    private func invalidate(_ matches: (String) -> Bool) {
+        guard let enumerator = fileManager.enumerator(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        for case let url as URL in enumerator where matches(url.lastPathComponent) {
+            try? fileManager.removeItem(at: url)
+            memory.removeObject(forKey: url.lastPathComponent as NSString)
+        }
+    }
 
     private func key(for url: URL) -> String {
         // `url.path` already contains the asset id and extension and excludes
