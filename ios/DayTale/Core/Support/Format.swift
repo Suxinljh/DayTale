@@ -9,8 +9,10 @@ enum Format {
         return "\(parts[0]).\(parts[1]).\(parts[2])"
     }
 
+    /// `ByteCountFormatter` spells zero out as "Zero KB"; the UI wants a number.
     static func bytes(_ value: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+        guard value > 0 else { return "0 KB" }
+        return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 
     /// Absolute capture time for the info sheet, in the device's time zone.

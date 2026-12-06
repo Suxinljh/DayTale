@@ -84,7 +84,7 @@ struct PasswordSheet: View {
                 if !required {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("取消") { dismiss() }
-                            .foregroundStyle(Theme.muted)
+                            .foregroundStyle(Theme.accent)
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {

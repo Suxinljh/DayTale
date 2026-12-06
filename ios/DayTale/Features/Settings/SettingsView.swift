@@ -5,10 +5,8 @@ struct SettingsView: View {
 
     @State private var settings: SettingsPayload?
     @State private var usage = DiskUsage()
-    @State private var cacheMessage: String?
     @State private var isLoading = false
     @State private var showSignOut = false
-    @State private var showClearCache = false
     @State private var showsPassword = false
     @State private var showsDeletion = false
     @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = false
@@ -30,6 +28,9 @@ struct SettingsView: View {
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
         .task { await load() }
+        // The cache has its own screen now, so the row's figure is refreshed on
+        // every return instead of only on the first appearance.
+        .onAppear { usage = ImagePipeline.shared.diskUsage() }
         .sheet(isPresented: $showsPassword) {
             PasswordSheet(passwordSet: app.passwordSet ?? true)
                 .environment(app)
@@ -50,40 +51,46 @@ struct SettingsView: View {
 
     // MARK: - Sections
 
+    /// Identity in one line: who you are on the left, how you sign in on the right.
     private var profileCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(currentUser?.email ?? "—")
-                .font(.subheadline)
+        HStack(spacing: 12) {
+            Text(displayName)
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Theme.ink)
-            if let name = currentUser?.name, !name.isEmpty {
-                Text(name)
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
-            }
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text(currentUser?.email ?? "—")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Theme.raised)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// Three independent stats rather than one card split by rules: quota,
+    /// library size and in-flight uploads are read separately, not compared.
     private var storageSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "云端存储")
             if let storage = settings?.storage {
-                VStack(spacing: 10) {
-                    metricRow("已使用", "\(Format.bytes(storage.bytesUsed)) / \(Format.bytes(storage.bytesLimit))")
-                    metricRow("照片", "\(storage.photoCount) 张")
-                    if storage.pendingPhotoCount > 0 {
-                        metricRow("上传中", "\(storage.pendingPhotoCount) 张 · \(Format.bytes(storage.pendingBytes))")
-                    }
-                    if storage.trashItemCount > 0 {
-                        metricRow("回收站", "\(storage.trashItemCount) 项 · 不占配额")
-                    }
+                HStack(spacing: 10) {
+                    statCard(
+                        "已使用",
+                        Format.bytes(storage.bytesUsed),
+                        note: "共 \(Format.bytes(storage.bytesLimit))"
+                    )
+                    statCard("照片", "\(storage.photoCount) 张", note: "已上传")
+                    statCard(
+                        "上传中",
+                        "\(storage.pendingPhotoCount) 张",
+                        note: storage.pendingPhotoCount > 0
+                            ? Format.bytes(storage.pendingBytes)
+                            : "暂无"
+                    )
                 }
-                .padding(16)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 Text(isLoading ? "读取中…" : "暂时无法读取存储信息。")
                     .font(.footnote)
@@ -95,26 +102,23 @@ struct SettingsView: View {
     private var uploadSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "上传")
-            Toggle(isOn: $wifiOnlyUploads) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("仅 Wi-Fi 上传")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.ink)
-                    Text("蜂窝网络下不传照片，连上 Wi-Fi 后自动继续。")
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
+            Toggle("仅 Wi-Fi 上传", isOn: $wifiOnlyUploads)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+                .tint(Theme.accent)
+                .padding(16)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .onChange(of: wifiOnlyUploads) { _, newValue in
+                    // Turning the limit off should not wait for a network change.
+                    if !newValue {
+                        Task { await app.importCoordinator.resumePending() }
+                    }
                 }
-            }
-            .tint(Theme.accent)
-            .padding(16)
-            .background(Theme.raised)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .onChange(of: wifiOnlyUploads) { _, newValue in
-                // Turning the limit off should not wait for a network change.
-                if !newValue {
-                    Task { await app.importCoordinator.resumePending() }
-                }
-            }
+            Text("蜂窝网络下不传照片，连上 Wi-Fi 后自动继续。")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 4)
         }
     }
 
@@ -124,33 +128,17 @@ struct SettingsView: View {
             NavigationLink {
                 TrashView()
             } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("已删除的内容")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink)
-                        Text(trashSummary)
-                            .font(.caption)
-                            .foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
-                }
-                .padding(16)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                linkRow(title: "已删除的内容", subtitle: trashSummary)
             }
             .buttonStyle(.plain)
         }
     }
 
     /// Deleting frees quota immediately, so the count is the only hint that
-    /// something is waiting to be purged.
-    private var trashSummary: String {
+    /// something is waiting to be purged. An empty trash needs no subtitle.
+    private var trashSummary: String? {
         guard let count = settings?.storage.trashItemCount, count > 0 else {
-            return "空 · 删除的项目保留 7 天"
+            return nil
         }
         return "\(count) 项 · 保留 7 天"
     }
@@ -158,78 +146,46 @@ struct SettingsView: View {
     private var cacheSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "本地缓存")
-            VStack(spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("图片缓存")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink)
-                        Text(Format.bytes(usage.total))
-                            .font(.caption)
-                            .foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Button("清理") {
-                        showClearCache = true
-                    }
-                    .font(.footnote)
-                    .buttonStyle(.bordered)
-                    .tint(Theme.muted)
-                    .disabled(usage.total == 0)
-                }
-                Divider().overlay(Theme.line)
-                metricRow("缩略图", Format.bytes(usage.thumbnails))
-                metricRow("原图", Format.bytes(usage.originals))
-                if let message = cacheMessage {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+            NavigationLink {
+                CacheView()
+            } label: {
+                linkRow(title: "图片缓存", subtitle: nil, value: Format.bytes(usage.total))
             }
-            .padding(16)
-            .background(Theme.raised)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .confirmationDialog("清理本地缓存？", isPresented: $showClearCache, titleVisibility: .visible) {
-            Button("清理", role: .destructive) { clearCache() }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只删除手机上的缓存文件，云端照片不受影响。")
+            .buttonStyle(.plain)
         }
     }
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "账号")
-            Button {
-                showsPassword = true
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(app.passwordSet == false ? "设置密码" : "修改密码")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink)
-                        Text(
-                            app.passwordSet == false
-                                ? "目前只能用邮箱验证码登录"
-                                : "用当前密码换一个新密码"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
+            VStack(spacing: 0) {
+                Button {
+                    showsPassword = true
+                } label: {
+                    rowLabel(
+                        title: app.passwordSet == false ? "设置密码" : "修改密码",
+                        subtitle: app.passwordSet == false ? "目前只能用邮箱验证码登录" : nil
+                    )
                 }
-                .padding(16)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(app.passwordSet == nil)
+                .buttonStyle(.plain)
+                .disabled(app.passwordSet == nil)
 
+                rowDivider
+
+                Button {
+                    showsDeletion = true
+                } label: {
+                    rowLabel(title: "注销账号", subtitle: nil)
+                }
+                .buttonStyle(.plain)
+                // Needs a password to prove identity server-side (plan §4.1).
+                .disabled(app.passwordSet != true)
+            }
+            .background(Theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            // Signing out leaves the account, not just the screen, so it keeps its
+            // own card and the destructive tint instead of becoming a quiet row.
             Button {
                 showSignOut = true
             } label: {
@@ -257,28 +213,6 @@ struct SettingsView: View {
             // deleted, so the door is closed until one exists (plan §6.1).
             .disabled(app.passwordSet == false)
 
-            Button {
-                showsDeletion = true
-            } label: {
-                VStack(spacing: 4) {
-                    Text("注销账号")
-                        .font(.subheadline)
-                        .foregroundStyle(
-                            app.passwordSet == true ? Theme.danger : Theme.muted
-                        )
-                    Text("永久删除账号与全部照片，不可恢复")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.muted)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            // Needs a password to prove identity server-side (plan §4.1).
-            .disabled(app.passwordSet != true)
-
             Text("DayTale \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                 .font(.caption2)
                 .foregroundStyle(Theme.muted)
@@ -294,16 +228,91 @@ struct SettingsView: View {
         return nil
     }
 
-    private func metricRow(_ label: String, _ value: String) -> some View {
-        HStack {
+    /// Accounts registered by email code get the local part as their name, so
+    /// the fallback keeps the left side from rendering an empty label.
+    private var displayName: String {
+        if let name = currentUser?.name, !name.isEmpty { return name }
+        let email = currentUser?.email ?? ""
+        return email.split(separator: "@").first.map(String.init) ?? "—"
+    }
+
+    private func statCard(_ label: String, _ value: String, note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text(label)
+                .font(.caption2)
+                .foregroundStyle(Theme.muted)
+            Text(value)
+                .font(.system(.title3, design: .default).weight(.semibold).monospacedDigit())
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(note ?? " ")
+                .font(.caption2)
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .background(Theme.raised)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func linkRow(title: String, subtitle: String?, value: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            Spacer(minLength: 8)
+            if let value {
+                Text(value)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Theme.muted)
+            }
+            Image(systemName: "chevron.right")
                 .font(.footnote)
                 .foregroundStyle(Theme.muted)
-            Spacer()
-            Text(value)
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(Theme.ink)
         }
+        .padding(16)
+        .background(Theme.raised)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Row inside a shared card: no background of its own, just the chevron.
+    private func rowLabel(title: String, subtitle: String?) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 15)
+        .contentShape(Rectangle())
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Theme.line)
+            .frame(height: 1)
+            .padding(.leading, 16)
     }
 
     private func load() async {
@@ -314,14 +323,5 @@ struct SettingsView: View {
         await app.refreshPasswordState()
         usage = ImagePipeline.shared.diskUsage()
         isLoading = false
-    }
-
-    private func clearCache() {
-        let freed = usage.total
-        ImagePipeline.shared.reset()
-        usage = ImagePipeline.shared.diskUsage()
-        cacheMessage = freed > 0
-            ? "已清理 \(Format.bytes(freed))，下拉或重新进入可继续浏览。"
-            : "缓存已经是空的。"
     }
 }
