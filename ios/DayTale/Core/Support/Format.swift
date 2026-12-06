@@ -13,6 +13,27 @@ enum Format {
         ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 
+    /// Absolute capture time for the info sheet, in the device's time zone.
+    static func timestamp(_ milliseconds: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy.MM.dd HH:mm"
+        return formatter.string(from: date)
+    }
+
+    /// EXIF stores `2018:09:18 12:34:56`; show it the way the rest of the UI
+    /// writes dates, and keep the time so near-identical timestamps stay apart.
+    static func exifDate(_ value: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        guard let date = formatter.date(from: value) else { return value }
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy.MM.dd HH:mm"
+        return formatter.string(from: date)
+    }
+
     static func relative(_ milliseconds: Int64) -> String {
         let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
         let formatter = RelativeDateTimeFormatter()

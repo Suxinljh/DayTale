@@ -70,6 +70,22 @@ final class ImagePipeline {
         return image
     }
 
+    /// Raw bytes for export and EXIF reading. Same cache file the viewer already
+    /// wrote, so sharing a photo that is on screen costs no extra traffic.
+    func data(for url: URL) async -> Data? {
+        let fileURL = directory.appendingPathComponent(key(for: url))
+        if let data = try? Data(contentsOf: fileURL) {
+            return data
+        }
+        guard
+            let (data, response) = try? await URLSession.shared.data(from: url),
+            let http = response as? HTTPURLResponse,
+            (200..<300).contains(http.statusCode)
+        else { return nil }
+        try? data.write(to: fileURL, options: .atomic)
+        return data
+    }
+
     func reset() {
         memory.removeAllObjects()
         inflight.values.forEach { $0.cancel() }

@@ -12,6 +12,13 @@ struct PhotoViewerView: View {
     @State private var isConfirmingDelete = false
     @State private var isDeleting = false
     @State private var deleteError: String?
+    @State private var shareURL: URL?
+    @State private var isSharing = false
+    @State private var showsInfo = false
+    @State private var info = PhotoInfo?.none
+    @State private var isLoadingInfo = false
+    @State private var actionMessage: String?
+    @State private var isBusy = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -64,10 +71,11 @@ struct PhotoViewerView: View {
 
                 Spacer()
 
-                if let deleteError {
-                    Text(deleteError)
+                if let message = actionMessage ?? deleteError {
+                    Text(message)
                         .font(.footnote)
                         .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(.black.opacity(0.6))
@@ -75,17 +83,21 @@ struct PhotoViewerView: View {
                         .padding(.bottom, 8)
                 }
 
-                Button {
-                    isConfirmingDelete = true
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                        .padding(14)
-                        .background(.black.opacity(0.45))
-                        .clipShape(Circle())
+                HStack(spacing: 18) {
+                    circleButton("square.and.arrow.up", label: "分享") {
+                        Task { await shareCurrent() }
+                    }
+                    circleButton("square.and.arrow.down", label: "保存到相册") {
+                        Task { await saveCurrent() }
+                    }
+                    circleButton("info.circle", label: "信息") {
+                        Task { await showInfo() }
+                    }
+                    circleButton("trash", label: "删除") {
+                        isConfirmingDelete = true
+                    }
+                    .disabled(isDeleting || isBusy)
                 }
-                .disabled(isDeleting)
                 .padding(.bottom, 24)
             }
         }
@@ -99,7 +111,21 @@ struct PhotoViewerView: View {
             Text("照片会进入回收站，保留 7 天。")
         }
         .onAppear { preloadNeighbours() }
-        .onChange(of: index) { _, _ in preloadNeighbours() }
+        .onChange(of: index) { _, _ in
+            actionMessage = nil
+            preloadNeighbours()
+        }
+        .sheet(isPresented: $isSharing) {
+            if let shareURL {
+                ShareSheet(items: [shareURL])
+                    .ignoresSafeArea()
+            }
+        }
+        .sheet(isPresented: $showsInfo) {
+            if let info {
+                PhotoInfoSheet(info: info, isLoading: isLoadingInfo)
+            }
+        }
     }
 
     private func deleteCurrent() async {
@@ -113,6 +139,81 @@ struct PhotoViewerView: View {
         } else {
             deleteError = "删除失败，请稍后重试。"
         }
+    }
+
+    private var current: PhotoAsset? {
+        assets.indices.contains(index) ? assets[index] : nil
+    }
+
+    private func circleButton(
+        _ systemName: String,
+        label: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 46, height: 46)
+                .background(.black.opacity(0.45))
+                .clipShape(Circle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    /// Shares the original file, falling back to the cached thumbnail only when
+    /// the original could not be fetched.
+    private func shareCurrent() async {
+        guard let asset = current else { return }
+        isBusy = true
+        actionMessage = nil
+        defer { isBusy = false }
+
+        guard
+            let url = originalURL(for: asset),
+            let data = await ImagePipeline.shared.data(for: url),
+            let file = try? PhotoExport.temporaryFile(data, filename: asset.filename)
+        else {
+            actionMessage = PhotoExportError.noData.errorDescription
+            return
+        }
+        shareURL = file
+        isSharing = true
+    }
+
+    private func saveCurrent() async {
+        guard let asset = current else { return }
+        isBusy = true
+        actionMessage = nil
+        defer { isBusy = false }
+
+        guard
+            let url = originalURL(for: asset),
+            let data = await ImagePipeline.shared.data(for: url)
+        else {
+            actionMessage = PhotoExportError.noData.errorDescription
+            return
+        }
+        do {
+            try await PhotoExport.saveToLibrary(data, filename: asset.filename)
+            actionMessage = "已保存到相册"
+        } catch {
+            actionMessage = error.localizedDescription
+        }
+    }
+
+    /// Opens the sheet immediately with what the asset row knows, then fills in
+    /// EXIF once the original bytes arrive.
+    private func showInfo() async {
+        guard let asset = current else { return }
+        info = PhotoInfo.read(asset, data: nil)
+        isLoadingInfo = true
+        showsInfo = true
+        defer { isLoadingInfo = false }
+
+        guard let url = originalURL(for: asset) else { return }
+        let data = await ImagePipeline.shared.data(for: url)
+        info = PhotoInfo.read(asset, data: data)
     }
 
     private func originalURL(for asset: PhotoAsset) -> URL? {
