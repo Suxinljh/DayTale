@@ -101,6 +101,7 @@ final class AppModel {
         keychain.delete()
         client.token = nil
         ImagePipeline.shared.reset()
+        OfflineCache.clear()
         phase = .signedOut
     }
 

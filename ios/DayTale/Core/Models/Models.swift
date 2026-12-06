@@ -4,7 +4,7 @@ import Foundation
 /// envelope, so these types are the iOS counterpart of the Zod contract — the
 /// Technical-Spec §10 API contract remains the single source of truth.
 
-struct AlbumSummary: Decodable, Identifiable, Hashable {
+struct AlbumSummary: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let description: String?
@@ -30,7 +30,7 @@ struct AlbumSummary: Decodable, Identifiable, Hashable {
     }
 }
 
-struct MomentSummary: Decodable, Identifiable, Hashable {
+struct MomentSummary: Codable, Identifiable, Hashable {
     let id: String
     let albumId: String
     let title: String
@@ -65,7 +65,7 @@ struct PhotoAsset: Decodable, Identifiable, Hashable {
     let originalUrl: String?
 }
 
-struct LibraryTotals: Decodable, Hashable {
+struct LibraryTotals: Codable, Hashable {
     let albums: Int
     let moments: Int
     let photos: Int

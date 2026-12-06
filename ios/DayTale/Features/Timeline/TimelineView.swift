@@ -16,11 +16,16 @@ struct TimelineView: View {
     @State private var isImporting = false
     @State private var showsEdit = false
     @State private var showDelete = false
+    @State private var cachedAt: Date?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.cardGap) {
                 albumHeader
+
+            if let cachedAt {
+                OfflineBanner(savedAt: cachedAt)
+            }
 
                 if isLoading {
                     ProgressView()
@@ -183,13 +188,33 @@ struct TimelineView: View {
             detail = try await fresh.data
             if reset {
                 moments = page.data
+                cachedAt = nil
+                OfflineCache.save(
+                    TimelineSnapshot(
+                        album: detail,
+                        moments: page.data,
+                        nextCursor: page.meta?.nextCursor
+                    ),
+                    for: "timeline.\(album.id)"
+                )
             } else {
                 moments.append(contentsOf: page.data)
             }
             nextCursor = page.meta?.nextCursor
         } catch {
             if (error as? APIError)?.isCancellation != true {
-                errorMessage = error.localizedDescription
+                if reset, moments.isEmpty,
+                   let (snapshot, savedAt) = OfflineCache.load(
+                       TimelineSnapshot.self,
+                       for: "timeline.\(album.id)"
+                   ) {
+                    detail = snapshot.album
+                    moments = snapshot.moments
+                    nextCursor = snapshot.nextCursor
+                    cachedAt = savedAt
+                } else {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
         isLoading = false
@@ -282,4 +307,10 @@ struct MomentCard: View {
             }
         }
     }
+}
+
+private struct TimelineSnapshot: Codable {
+    let album: AlbumSummary?
+    let moments: [MomentSummary]
+    let nextCursor: String?
 }

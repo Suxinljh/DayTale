@@ -9,6 +9,7 @@ struct AlbumsView: View {
     @State private var isLoading = true
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
+    @State private var cachedAt: Date?
     @State private var showCreate = false
 
     var body: some View {
@@ -18,6 +19,10 @@ struct AlbumsView: View {
                     Text("\(totals.albums) 个相册 · \(totals.moments) 个瞬间 · \(totals.photos) 张照片")
                         .font(.caption)
                         .foregroundStyle(Theme.muted)
+                }
+
+                if let cachedAt {
+                    OfflineBanner(savedAt: cachedAt)
                 }
 
                 if isLoading {
@@ -102,12 +107,29 @@ struct AlbumsView: View {
             if reset {
                 albums = page.data
                 totals = page.meta?.totals
+                cachedAt = nil
+                OfflineCache.save(
+                    AlbumSnapshot(albums: page.data, totals: page.meta?.totals),
+                    for: "albums.first"
+                )
             } else {
                 albums.append(contentsOf: page.data)
             }
             nextCursor = page.meta?.nextCursor
         } catch {
-            errorMessage = error.localizedDescription
+            // A failed first page falls back to the last snapshot; a failed
+            // "load more" keeps whatever is already on screen.
+            if reset, albums.isEmpty,
+               let (snapshot, savedAt) = OfflineCache.load(
+                   AlbumSnapshot.self,
+                   for: "albums.first"
+               ) {
+                albums = snapshot.albums
+                totals = snapshot.totals
+                cachedAt = savedAt
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
         isLoading = false
     }
@@ -129,4 +151,9 @@ struct AlbumsView: View {
             errorMessage = error.localizedDescription
         }
     }
+}
+
+private struct AlbumSnapshot: Codable {
+    let albums: [AlbumSummary]
+    let totals: LibraryTotals?
 }

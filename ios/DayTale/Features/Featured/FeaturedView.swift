@@ -7,6 +7,7 @@ struct FeaturedView: View {
     @State private var featuredAlbumId: String?
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var cachedAt: Date?
 
     private var featured: AlbumSummary? {
         if let featuredAlbumId,
@@ -25,6 +26,10 @@ struct FeaturedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
+
+                if let cachedAt {
+                    OfflineBanner(savedAt: cachedAt)
+                }
 
                 if isLoading {
                     ProgressView()
@@ -119,11 +124,32 @@ struct FeaturedView: View {
             let (page, current) = try await (list, settings)
             albums = page.data
             featuredAlbumId = current.data.featuredAlbumId
+            cachedAt = nil
+            OfflineCache.save(
+                FeaturedSnapshot(albums: page.data, featuredAlbumId: current.data.featuredAlbumId),
+                for: "featured"
+            )
         } catch {
-            errorMessage = error.localizedDescription
+            // Offline: show the last snapshot rather than an empty error screen.
+            if albums.isEmpty,
+               let (snapshot, savedAt) = OfflineCache.load(
+                   FeaturedSnapshot.self,
+                   for: "featured"
+               ) {
+                albums = snapshot.albums
+                featuredAlbumId = snapshot.featuredAlbumId
+                cachedAt = savedAt
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
         isLoading = false
     }
+}
+
+private struct FeaturedSnapshot: Codable {
+    let albums: [AlbumSummary]
+    let featuredAlbumId: String?
 }
 
 struct AlbumRow: View {
