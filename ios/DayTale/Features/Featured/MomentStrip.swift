@@ -49,32 +49,12 @@ struct MomentStrip: View {
         .frame(height: height)
     }
 
+    /// Every frame is the same square: the Web's cover is a fanned stack, and a
+    /// stack needs a square to sit in, so the cover's own ratio no longer sizes
+    /// the card — it decides nothing the front photo keeps anyway.
     private func frame(_ moment: MomentSummary, maxWidth: CGFloat) -> some View {
-        let size = frameSize(for: moment, maxWidth: maxWidth)
-        return Color.clear
-            .frame(width: size.width, height: size.height)
-            .overlay {
-                RemoteImage(url: moment.displayCoverUrl)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    /// Frames keep their cover's own ratio at the shared height: landscape fills
-    /// the width, portrait fills the height, and either way the next frame stays
-    /// partly visible.
-    private func frameSize(for moment: MomentSummary, maxWidth: CGFloat) -> CGSize {
-        let ratio = coverRatio(moment)
-        if ratio >= 1 {
-            let width = min(height * ratio, maxWidth)
-            return CGSize(width: width, height: width / ratio)
-        }
-        return CGSize(width: height * ratio, height: height)
-    }
-
-    private func coverRatio(_ moment: MomentSummary) -> CGFloat {
-        guard let width = moment.coverWidth,
-              let coverHeight = moment.coverHeight,
-              width > 0, coverHeight > 0 else { return 1 }
-        return max(CGFloat(width) / CGFloat(coverHeight), 0.4)
+        let side = min(height, maxWidth)
+        return CoverStack(urls: moment.coverImages.map(AlbumSummary.url))
+            .frame(width: side, height: side)
     }
 }
