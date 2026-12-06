@@ -678,7 +678,12 @@ iOS 工程置于本仓库 `ios/` 目录（monorepo），与 `docs/`、`shared/sc
 
 实施状态（2026-12-06）：第 1 项已完成（§6.4）；第 2 项隐私清单已随 target 打包
 （`DayTale/PrivacyInfo.xcprivacy`，不追踪、不收集，声明 UserDefaults 与文件时间戳），
-nutrition label 与其余材料待上架时填写；第 3 项权限文案与行为一致。
+隐私标签逐项答案、审核备注、截图清单与提交前核查已写入
+`App-Store-Submission.md`；第 3 项权限文案与行为一致。
+
+同日补齐上架阻塞项：`ITSAppUsesNonExemptEncryption = false`；Release 构建默认指向
+生产域名（此前默认值只有 localhost，归档件连不上后端）；登录页增加《用户协议》
+《隐私政策》入口，指向 Web 端同一份文本；新增 1024×1024 App 图标并打进 `Assets.car`。
 
 ## 11.3 P0 总验收标准
 

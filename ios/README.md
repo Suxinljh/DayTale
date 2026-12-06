@@ -42,8 +42,12 @@ V2.0 原生客户端（SwiftUI，最低 iOS 18）。产品与契约基线见
   文件时间戳两项 required-reason API。
 - 单元测试 target `DayTaleTests`（XCTest）：缓存分级淘汰与签名缓存行为，共 8 条。
 
-未实现：Web 端 HEIC → JPEG 统一转换（PRD §4.5，P1）、隐私标签与审核材料
-（§11.2）、真机矩阵与 TestFlight 分发。
+- 上架准备：App 图标（`DayTale.icon`，Icon Composer）、登录页《用户协议》《隐私政策》入口、Release 构建
+  默认指向生产域名、`ITSAppUsesNonExemptEncryption = false`；隐私标签、审核备注与
+  截图清单见 `docs/prd/V2.0-iOS/App-Store-Submission.md`。
+
+未实现：真机矩阵与 TestFlight 分发（需要付费开发者账号与真机）；Web 端 HEIC → JPEG
+已随 `2272ff5` 完成（PRD §4.5）。
 
 ## 测试
 
