@@ -5,6 +5,9 @@ import SwiftUI
 /// yet, so they set the first one without a current-password field.
 struct PasswordSheet: View {
     let passwordSet: Bool
+    /// Forced first-password setup: no cancel, no swipe-away (deletion plan §6.1).
+    let required: Bool
+    let onCompleted: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
@@ -15,6 +18,16 @@ struct PasswordSheet: View {
     @State private var busy = false
     @State private var message: String?
     @State private var done = false
+
+    init(
+        passwordSet: Bool,
+        required: Bool = false,
+        onCompleted: @escaping () -> Void = {}
+    ) {
+        self.passwordSet = passwordSet
+        self.required = required
+        self.onCompleted = onCompleted
+    }
 
     private var trimmedCurrent: String { currentPassword }
     private var isValid: Bool {
@@ -48,7 +61,11 @@ struct PasswordSheet: View {
                         hint(message)
                     }
 
-                    if passwordSet {
+                    if required {
+                        Text("设置密码后才能退出登录，也才能在需要时注销账号。")
+                            .font(.caption)
+                            .foregroundStyle(Theme.muted)
+                    } else if passwordSet {
                         Text("修改后其他设备上的登录会保留，可在需要时手动退出。")
                             .font(.caption)
                             .foregroundStyle(Theme.muted)
@@ -61,12 +78,14 @@ struct PasswordSheet: View {
                 .padding(20)
             }
             .background(Theme.paper)
-            .navigationTitle(passwordSet ? "修改密码" : "设置密码")
+            .navigationTitle(required ? "设置密码" : (passwordSet ? "修改密码" : "设置密码"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .foregroundStyle(Theme.muted)
+                if !required {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { dismiss() }
+                            .foregroundStyle(Theme.muted)
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(passwordSet ? "保存" : "设置") {
@@ -77,8 +96,12 @@ struct PasswordSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(required)
         .alert("已完成", isPresented: $done) {
-            Button("好", role: .cancel) { dismiss() }
+            Button("好", role: .cancel) {
+                dismiss()
+                onCompleted()
+            }
         } message: {
             Text(passwordSet ? "密码已更新。" : "密码已设置，下次可以用它登录。")
         }

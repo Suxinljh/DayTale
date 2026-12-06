@@ -15,11 +15,27 @@ struct RootView: View {
                 MainTabView(user: user)
             }
         }
+        // First sign-in by email code leaves the account without a password.
+        // Deletion only accepts a password, so this gate is not skippable
+        // (deletion plan §6.1).
+        .sheet(isPresented: passwordGate) {
+            PasswordSheet(passwordSet: false, required: true) {
+                Task { await app.refreshPasswordState() }
+            }
+            .environment(app)
+        }
         .task {
             if case .loading = app.phase {
                 await app.bootstrap()
             }
         }
+    }
+
+    private var passwordGate: Binding<Bool> {
+        Binding(
+            get: { app.passwordSet == false },
+            set: { _ in }
+        )
     }
 }
 

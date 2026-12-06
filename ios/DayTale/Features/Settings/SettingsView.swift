@@ -9,7 +9,6 @@ struct SettingsView: View {
     @State private var isLoading = false
     @State private var showSignOut = false
     @State private var showClearCache = false
-    @State private var passwordSet: Bool?
     @State private var showsPassword = false
     @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = false
 
@@ -31,7 +30,7 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.large)
         .task { await load() }
         .sheet(isPresented: $showsPassword) {
-            PasswordSheet(passwordSet: passwordSet ?? true)
+            PasswordSheet(passwordSet: app.passwordSet ?? true)
                 .environment(app)
         }
         .confirmationDialog("退出登录？", isPresented: $showSignOut, titleVisibility: .visible) {
@@ -203,11 +202,11 @@ struct SettingsView: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(passwordSet == false ? "设置密码" : "修改密码")
+                        Text(app.passwordSet == false ? "设置密码" : "修改密码")
                             .font(.subheadline)
                             .foregroundStyle(Theme.ink)
                         Text(
-                            passwordSet == false
+                            app.passwordSet == false
                                 ? "目前只能用邮箱验证码登录"
                                 : "用当前密码换一个新密码"
                         )
@@ -224,20 +223,34 @@ struct SettingsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
-            .disabled(passwordSet == nil)
+            .disabled(app.passwordSet == nil)
 
             Button {
                 showSignOut = true
             } label: {
-                Text("退出登录")
-                    .font(.subheadline)
-                    .foregroundStyle(Color(red: 0.95, green: 0.45, blue: 0.45))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                    .background(Theme.raised)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(spacing: 4) {
+                    Text("退出登录")
+                        .font(.subheadline)
+                        .foregroundStyle(
+                            app.passwordSet == false
+                                ? Theme.muted
+                                : Color(red: 0.95, green: 0.45, blue: 0.45)
+                        )
+                    if app.passwordSet == false {
+                        Text("先设置密码，才能退出登录与注销账号")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
+            // Without a password the account could neither sign back in nor be
+            // deleted, so the door is closed until one exists (plan §6.1).
+            .disabled(app.passwordSet == false)
 
             Text("DayTale \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                 .font(.caption2)
@@ -271,11 +284,7 @@ struct SettingsView: View {
         if let envelope: APIEnvelope<SettingsPayload> = try? await app.client.get("/api/settings") {
             settings = envelope.data
         }
-        if let state: APIEnvelope<PasswordState> = try? await app.client.get(
-            "/api/settings/security"
-        ) {
-            passwordSet = state.data.passwordSet
-        }
+        await app.refreshPasswordState()
         usage = ImagePipeline.shared.diskUsage()
         isLoading = false
     }

@@ -25,6 +25,9 @@ final class AppModel {
     private(set) var libraryRevision = 0
 
     private(set) var phase: Phase = .loading
+    /// Nil until `/api/settings/security` answers. False means the account has no
+    /// password yet, which blocks sign-out and deletion (deletion plan §6.1).
+    private(set) var passwordSet: Bool?
 
     init(baseURL: URL = AppConfig.baseURL) {
         let client = APIClient(baseURL: baseURL)
@@ -45,6 +48,20 @@ final class AppModel {
             Task { await self.importCoordinator.resumePending() }
         }
         NetworkMonitor.shared.start()
+    }
+
+    /// Re-reads whether the signed-in account has a password credential. Called
+    /// on sign-in, on launch and after the password sheet completes.
+    func refreshPasswordState() async {
+        guard case .signedIn = phase else {
+            passwordSet = nil
+            return
+        }
+        if let state: APIEnvelope<PasswordState> = try? await client.get(
+            "/api/settings/security"
+        ) {
+            passwordSet = state.data.passwordSet
+        }
     }
 
     /// Lets a screen announce that library data changed outside the import queue
@@ -102,6 +119,7 @@ final class AppModel {
         client.token = nil
         ImagePipeline.shared.reset()
         OfflineCache.clear()
+        passwordSet = nil
         phase = .signedOut
     }
 
@@ -135,7 +153,10 @@ final class AppModel {
         phase = .signedIn(user)
         // Photo uploads may have been cut off by a kill or a logout; the queue
         // picks them up as soon as a session exists again (§5.2.4).
-        Task { await importCoordinator.resumePending() }
+        Task {
+            await refreshPasswordState()
+            await importCoordinator.resumePending()
+        }
     }
 }
 
