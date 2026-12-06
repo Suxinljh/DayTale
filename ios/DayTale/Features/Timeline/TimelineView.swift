@@ -287,8 +287,13 @@ struct MomentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            CoverImage(url: moment.displayCoverUrl)
-                .frame(height: 220)
+            // The Web cover is a fanned stack, so the card body is a square —
+            // the front photo is cropped square either way.
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    CoverStack(urls: moment.coverImages.map(AlbumSummary.url))
+                }
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(Format.eventDate(moment.eventDate))

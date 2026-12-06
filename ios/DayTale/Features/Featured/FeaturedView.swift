@@ -246,7 +246,7 @@ struct AlbumRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            CoverImage(url: album.displayCoverUrl)
+            CoverStack(urls: album.coverImages.map(AlbumSummary.url), cornerRadius: 12)
                 .frame(width: 64, height: 64)
 
             VStack(alignment: .leading, spacing: 3) {
