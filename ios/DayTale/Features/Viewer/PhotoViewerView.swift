@@ -88,14 +88,15 @@ private struct ZoomablePhoto: View {
                 .offset(offset)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .contentShape(Rectangle())
-                .gesture(magnification.simultaneously(with: drag))
+                // The drag exists to pan a zoomed photo. Attached unconditionally
+                // it also swallows horizontal swipes, so the pager dies as soon
+                // as a pinch leaves a scale slightly above 1.
+                .gesture(drag, including: scale > 1.01 ? .all : .none)
+                .simultaneousGesture(magnification)
                 .onTapGesture(count: 2) {
                     withAnimation(.easeInOut(duration: 0.22)) {
                         if scale > 1 {
-                            scale = 1
-                            lastScale = 1
-                            offset = .zero
-                            lastOffset = .zero
+                            reset()
                         } else {
                             scale = 2.5
                             lastScale = 2.5
@@ -105,20 +106,25 @@ private struct ZoomablePhoto: View {
         }
     }
 
+    private func reset() {
+        scale = 1
+        lastScale = 1
+        offset = .zero
+        lastOffset = .zero
+    }
+
     private var magnification: some Gesture {
         MagnificationGesture()
             .onChanged { value in
                 scale = min(max(lastScale * value, 1), 6)
             }
             .onEnded { _ in
-                lastScale = scale
-                if scale <= 1.01 {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        scale = 1
-                        lastScale = 1
-                        offset = .zero
-                        lastOffset = .zero
-                    }
+                // A pinch rarely lands exactly on 1. Snapping the dead zone back
+                // keeps the photo unzoomed — and the pager usable.
+                if scale < 1.1 {
+                    withAnimation(.easeInOut(duration: 0.2)) { reset() }
+                } else {
+                    lastScale = scale
                 }
             }
     }
