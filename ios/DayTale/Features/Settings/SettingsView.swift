@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var showSignOut = false
     @State private var showClearCache = false
     @State private var showsPassword = false
+    @State private var showsDeletion = false
     @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = false
 
     var body: some View {
@@ -31,6 +32,10 @@ struct SettingsView: View {
         .task { await load() }
         .sheet(isPresented: $showsPassword) {
             PasswordSheet(passwordSet: app.passwordSet ?? true)
+                .environment(app)
+        }
+        .sheet(isPresented: $showsDeletion) {
+            AccountDeletionView()
                 .environment(app)
         }
         .confirmationDialog("退出登录？", isPresented: $showSignOut, titleVisibility: .visible) {
@@ -251,6 +256,28 @@ struct SettingsView: View {
             // Without a password the account could neither sign back in nor be
             // deleted, so the door is closed until one exists (plan §6.1).
             .disabled(app.passwordSet == false)
+
+            Button {
+                showsDeletion = true
+            } label: {
+                VStack(spacing: 4) {
+                    Text("注销账号")
+                        .font(.subheadline)
+                        .foregroundStyle(
+                            app.passwordSet == true ? Theme.danger : Theme.muted
+                        )
+                    Text("永久删除账号与全部照片，不可恢复")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            // Needs a password to prove identity server-side (plan §4.1).
+            .disabled(app.passwordSet != true)
 
             Text("DayTale \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                 .font(.caption2)

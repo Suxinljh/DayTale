@@ -61,6 +61,19 @@ final class ImportCoordinator {
         items = []
     }
 
+    /// Account deletion: forget the whole queue and delete its staged bytes.
+    /// Staged files belong to an account that no longer exists, so keeping them
+    /// would leave photos on the device after the user asked for removal.
+    func purgeAll() {
+        let records = (try? context.fetch(FetchDescriptor<ImportRecord>())) ?? []
+        for record in records {
+            ImportStaging.removeFiles(for: record)
+            context.delete(record)
+        }
+        try? context.save()
+        items = []
+    }
+
     /// Called after a publish so timelines can refetch.
     var onLibraryChanged: (() -> Void)?
 

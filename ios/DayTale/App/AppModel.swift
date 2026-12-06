@@ -123,6 +123,30 @@ final class AppModel {
         phase = .signedOut
     }
 
+    /// Deletes the account on the server, then removes every local trace.
+    ///
+    /// The server revokes sessions before it answers, so a failed local cleanup
+    /// can never be retried with this token — the upload queue is purged first,
+    /// then the usual sign-out sweep runs (deletion plan §6.2).
+    func deleteAccount(password: String) async throws {
+        struct Body: Encodable {
+            let confirmation: String
+            let password: String
+        }
+        struct Acknowledgement: Decodable {
+            let requestedAt: Int64
+            let status: String
+        }
+
+        let _: APIEnvelope<Acknowledgement> = try await client.post(
+            "/api/account/delete",
+            body: Body(confirmation: "注销账号", password: password)
+        )
+
+        importCoordinator.purgeAll()
+        signOut()
+    }
+
     // MARK: - Internals
 
     private func complete(_ result: AuthResult, email: String) async throws {
