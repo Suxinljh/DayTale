@@ -1,6 +1,21 @@
 import SwiftUI
 import UIKit
 
+/// Budgets from PRD §8.3: thumbnails are cheap and kept, originals are the
+/// first thing to give back when the disk gets tight. A value type so tests can
+/// run the eviction with kilobyte budgets instead of real ones.
+struct ImageCacheBudgets {
+    var thumbnails: Int64 = 200 * 1024 * 1024
+    var originals: Int64 = 300 * 1024 * 1024
+    /// Soft ceiling for the two tiers together; eviction starts at the limit
+    /// rather than waiting for the system to reclaim the cache directory.
+    var total: Int64 = 500 * 1024 * 1024
+    /// A single original this large is shown but never cached.
+    var maxOriginal: Int = 25 * 1024 * 1024
+
+    static let standard = ImageCacheBudgets()
+}
+
 /// Disk split by variant, so 设置 can show the two budgets apart.
 struct DiskUsage {
     var thumbnails: Int64 = 0
@@ -25,12 +40,24 @@ final class ImagePipeline {
     private var inflight: [String: Task<UIImage?, Never>] = [:]
     private let directory: URL
     private let fileManager = FileManager.default
+    private var lastBudgetRun = Date.distantPast
+
+    var budgets = ImageCacheBudgets.standard
 
     private init() {
         memory.countLimit = 400
         memory.totalCostLimit = 220 * 1024 * 1024
         let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         directory = caches.appendingPathComponent("DayTaleImages", isDirectory: true)
+        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    /// Test seam: same pipeline, a scratch directory and shrunken budgets.
+    init(directory: URL, budgets: ImageCacheBudgets = .standard) {
+        memory.countLimit = 400
+        memory.totalCostLimit = 220 * 1024 * 1024
+        self.directory = directory
+        self.budgets = budgets
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
@@ -48,8 +75,12 @@ final class ImagePipeline {
         }
 
         let fileURL = directory.appendingPathComponent(cacheKey)
+        // Read the ceiling before leaving the actor: the download decides against
+        // a snapshot, never against mutable state from a background task.
+        let maxCachedOriginal = budgets.maxOriginal
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
             if let data = try? Data(contentsOf: fileURL), let image = UIImage(data: data) {
+                Self.touch(fileURL)
                 return image
             }
             guard
@@ -58,7 +89,10 @@ final class ImagePipeline {
                 (200..<300).contains(http.statusCode),
                 let image = UIImage(data: data)
             else { return nil }
-            try? data.write(to: fileURL, options: .atomic)
+            // Originals above the ceiling are shown but never persisted (§8.3).
+            if cacheKey.contains("_thumbnails_") || data.count <= maxCachedOriginal {
+                try? data.write(to: fileURL, options: .atomic)
+            }
             return image
         }
         inflight[cacheKey] = task
@@ -67,11 +101,12 @@ final class ImagePipeline {
         if let image {
             memory.setObject(image, forKey: cacheKey as NSString, cost: cost(of: image))
         }
+        enforceBudgets()
         return image
     }
 
-    /// Raw bytes for export and EXIF reading. Same cache file the viewer already
-    /// wrote, so sharing a photo that is on screen costs no extra traffic.
+    /// Raw bytes for export and EXIF reading. Reuses the viewer's cache file when
+    /// it is there, but never writes one: 保存到相册 is not a cache trigger.
     func data(for url: URL) async -> Data? {
         let fileURL = directory.appendingPathComponent(key(for: url))
         if let data = try? Data(contentsOf: fileURL) {
@@ -82,7 +117,6 @@ final class ImagePipeline {
             let http = response as? HTTPURLResponse,
             (200..<300).contains(http.statusCode)
         else { return nil }
-        try? data.write(to: fileURL, options: .atomic)
         return data
     }
 
@@ -98,7 +132,7 @@ final class ImagePipeline {
     /// kept, originals are the ones worth clearing first.
     func diskUsage() -> DiskUsage {
         var usage = DiskUsage()
-        forEachFile { name, size in
+        forEachFile { name, size, _ in
             if name.contains("_thumbnails_") {
                 usage.thumbnails += size
             } else {
@@ -125,18 +159,97 @@ final class ImagePipeline {
         invalidate { $0.contains(albumId) }
     }
 
+    /// Evicts until both tiers fit their budget. Originals go first and are
+    /// cleaned to their own budget before anything else is touched, so clearing
+    /// the settings' "清除缓存" is never needed for the cache to stay bounded.
+    func enforceBudgets(force: Bool = false) {
+        let now = Date()
+        guard force || now.timeIntervalSince(lastBudgetRun) >= 5 else { return }
+        lastBudgetRun = now
+
+        var entries: [CacheEntry] = []
+        forEachFile { name, size, date in
+            entries.append(
+                CacheEntry(
+                    name: name,
+                    size: size,
+                    date: date,
+                    isThumbnail: name.contains("_thumbnails_")
+                )
+            )
+        }
+
+        var thumbnails = entries.filter(\.isThumbnail).sorted { $0.date < $1.date }
+        var originals = entries.filter { !$0.isThumbnail }.sorted { $0.date < $1.date }
+        var thumbnailBytes = thumbnails.reduce(0) { $0 + $1.size }
+        var originalBytes = originals.reduce(0) { $0 + $1.size }
+
+        func evict(_ entry: CacheEntry) {
+            remove(named: entry.name)
+        }
+
+        while originalBytes > budgets.originals, let entry = originals.first {
+            originals.removeFirst()
+            originalBytes -= entry.size
+            evict(entry)
+        }
+
+        while originalBytes + thumbnailBytes > budgets.total, let entry = originals.first {
+            originals.removeFirst()
+            originalBytes -= entry.size
+            evict(entry)
+        }
+
+        while thumbnailBytes > budgets.thumbnails, let entry = thumbnails.first {
+            thumbnails.removeFirst()
+            thumbnailBytes -= entry.size
+            evict(entry)
+        }
+
+        // Thumbnails are the last resort: only when they alone cannot fit.
+        while originalBytes + thumbnailBytes > budgets.total, let entry = thumbnails.first {
+            thumbnails.removeFirst()
+            thumbnailBytes -= entry.size
+            evict(entry)
+        }
+    }
+
     // MARK: - Internals
 
-    private func forEachFile(_ body: (String, Int64) -> Void) {
+    private struct CacheEntry {
+        let name: String
+        let size: Int64
+        let date: Date
+        let isThumbnail: Bool
+    }
+
+    /// LRU uses the file's modification date, so a read counts as a touch.
+    private nonisolated static func touch(_ url: URL) {
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date()],
+            ofItemAtPath: url.path
+        )
+    }
+
+    private func remove(named name: String) {
+        let url = directory.appendingPathComponent(name)
+        try? fileManager.removeItem(at: url)
+        memory.removeObject(forKey: name as NSString)
+    }
+
+    private func forEachFile(_ body: (String, Int64, Date) -> Void) {
         guard let enumerator = fileManager.enumerator(
             at: directory,
-            includingPropertiesForKeys: [.fileSizeKey],
+            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
             options: [.skipsHiddenFiles]
         ) else { return }
 
         for case let url as URL in enumerator {
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            body(url.lastPathComponent, Int64(size))
+            let values = try? url.resourceValues(
+                forKeys: [.fileSizeKey, .contentModificationDateKey]
+            )
+            let size = values?.fileSize ?? 0
+            body(url.lastPathComponent, Int64(size), values?.contentModificationDate ?? .distantPast)
         }
     }
 
