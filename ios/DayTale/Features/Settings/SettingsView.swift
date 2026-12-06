@@ -4,7 +4,9 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
     @State private var settings: SettingsPayload?
+    @State private var albums: [AlbumSummary] = []
     @State private var usage = DiskUsage()
+    @State private var isSavingPreference = false
     @State private var isLoading = false
     @State private var showSignOut = false
     @State private var showsPassword = false
@@ -15,6 +17,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 profileCard
+                preferenceSection
                 storageSection
                 uploadSection
                 trashSection
@@ -68,6 +71,93 @@ struct SettingsView: View {
         .padding(16)
         .background(Theme.raised)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Two account-level defaults the Web has had since V1.0: which album the
+    /// featured page opens, and how a moment's photos are laid out.
+    private var preferenceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "偏好")
+            VStack(spacing: 0) {
+                preferenceRow(title: "精选相册", subtitle: nil) {
+                    Menu {
+                        Button("最新") { savePreference(featuredAlbumId: .some(nil)) }
+                        ForEach(albums) { album in
+                            Button(album.title) {
+                                savePreference(featuredAlbumId: .some(album.id))
+                            }
+                        }
+                    } label: {
+                        pillValue(featuredAlbumTitle)
+                    }
+                    .disabled(isSavingPreference || albums.isEmpty)
+                }
+
+                rowDivider
+
+                preferenceRow(
+                    title: "照片布局",
+                    subtitle: "打开任意瞬间时的默认排列。在瞬间页面临时切换不会改这里。"
+                ) {
+                    Menu {
+                        Button("宫格") { savePreference(photoLayout: "grid") }
+                        Button("时间线") { savePreference(photoLayout: "timeline") }
+                    } label: {
+                        pillValue(settings?.photoLayout == "timeline" ? "时间线" : "宫格")
+                    }
+                    .disabled(isSavingPreference)
+                }
+            }
+            .background(Theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private var featuredAlbumTitle: String {
+        guard
+            let id = settings?.featuredAlbumId,
+            let album = albums.first(where: { $0.id == id })
+        else { return "最新" }
+        return album.title
+    }
+
+    private func preferenceRow<Accessory: View>(
+        title: String,
+        subtitle: String?,
+        @ViewBuilder accessory: () -> Accessory
+    ) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 12)
+            accessory()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+    }
+
+    private func pillValue(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(Color.white.opacity(0.06), in: Capsule())
     }
 
     /// Three independent stats rather than one card split by rules: quota,
@@ -320,8 +410,68 @@ struct SettingsView: View {
         if let envelope: APIEnvelope<SettingsPayload> = try? await app.client.get("/api/settings") {
             settings = envelope.data
         }
+        if let page: APIEnvelope<[AlbumSummary]> = try? await app.client.get(
+            "/api/albums",
+            query: [URLQueryItem(name: "limit", value: "50")]
+        ) {
+            albums = page.data
+        }
         await app.refreshPasswordState()
         usage = ImagePipeline.shared.diskUsage()
         isLoading = false
+    }
+
+    /// PATCH only the field that changed; the server replies with the whole
+    /// settings payload, which is the freshest truth for both rows.
+    private func savePreference(featuredAlbumId: String?? = nil, photoLayout: String? = nil) {
+        Task { await patch(featuredAlbumId: featuredAlbumId, photoLayout: photoLayout) }
+    }
+
+    private func patch(featuredAlbumId: String??, photoLayout: String?) async {
+        guard !isSavingPreference else { return }
+        isSavingPreference = true
+        defer { isSavingPreference = false }
+
+        var body: [String: String?] = [:]
+        if let featuredAlbumId { body["featuredAlbumId"] = featuredAlbumId }
+        if let photoLayout { body["photoLayout"] = photoLayout }
+
+        do {
+            let envelope: APIEnvelope<SettingsPayload> = try await app.client.patch(
+                "/api/settings",
+                body: PreferenceBody(values: body)
+            )
+            settings = envelope.data
+            await app.refreshPreferences()
+            // The featured page reads the same preference, so it has to reload.
+            app.notifyLibraryChanged()
+        } catch {
+            // A failed preference write leaves the stored value on screen.
+        }
+    }
+}
+
+/// Sends only the keys that changed, and keeps an explicit `null` for
+/// `featuredAlbumId` instead of dropping it (that is how 「最新」 is stored).
+private struct PreferenceBody: Encodable {
+    let values: [String: String?]
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: DynamicKey.self)
+        for (key, value) in values {
+            let codingKey = DynamicKey(stringValue: key)!
+            if let value {
+                try container.encode(value, forKey: codingKey)
+            } else {
+                try container.encodeNil(forKey: codingKey)
+            }
+        }
+    }
+
+    struct DynamicKey: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
     }
 }
