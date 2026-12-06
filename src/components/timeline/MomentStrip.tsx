@@ -633,15 +633,15 @@ export function MomentStrip({
                   rx="23"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeDasharray="5 8"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 5"
                   strokeLinecap="round"
                 />
               </svg>
             </span>
           </Link>
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-5">
-            <span className="flex flex-col items-center gap-3">
+            <span className="flex h-full flex-col items-center justify-between py-7">
               <span
                 aria-hidden
                 className="insertion-item insertion-item-1 grid size-14 place-items-center rounded-2xl bg-neutral-800 text-neutral-450"
@@ -658,7 +658,7 @@ export function MomentStrip({
             </span>
             <span
               aria-hidden
-              className="insertion-item insertion-item-2 font-display text-[13px] leading-[1.8] text-neutral-450"
+              className="insertion-item insertion-item-2 font-display text-[15px] leading-[1.8] text-neutral-450"
             >
               在此
               <br />

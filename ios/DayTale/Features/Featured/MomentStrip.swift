@@ -118,15 +118,19 @@ struct MomentStrip: View {
             onInsertTap?()
         } label: {
             ZStack {
+                // strokeBorder keeps the dash inside the slot's bounds — a
+                // centred stroke loses its outer half to the scroll view's clip.
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(
+                    .strokeBorder(
                         Theme.muted.opacity(0.55),
-                        style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [5, 8])
+                        style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [3, 5])
                     )
                     .opacity(insertContentShown ? 1 : 0)
 
                 HStack(spacing: 20) {
-                    VStack(spacing: 12) {
+                    // Example plate up top, add tile down below — they bracket
+                    // the box instead of huddling in its middle.
+                    VStack(spacing: 0) {
                         Image(systemName: "photo")
                             .font(.system(size: 22))
                             .foregroundStyle(Theme.muted)
@@ -137,15 +141,19 @@ struct MomentStrip: View {
                             )
                             .opacity(insertContentShown ? 1 : 0)
 
+                        Spacer(minLength: 16)
+
                         insertTile
                     }
+                    .frame(maxHeight: .infinity)
+                    .padding(.vertical, 28)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("在此")
                         Text("添加")
                         Text("瞬间")
                     }
-                    .font(.display(.footnote))
+                    .font(.display(.body))
                     .foregroundStyle(Theme.muted)
                     .opacity(insertContentShown ? 1 : 0)
                 }
