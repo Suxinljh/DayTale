@@ -130,6 +130,7 @@ final class ImportCoordinator {
                 FetchDescriptor<ImportRecord>(predicate: #Predicate {
                     $0.stateRaw == "staged" || $0.stateRaw == "uploading"
                         || $0.stateRaw == "completing"
+                        || ($0.stateRaw == "failed" && $0.autoRetry == true)
                 })
             )
         } catch {
@@ -137,6 +138,15 @@ final class ImportCoordinator {
             return
         }
         guard !pending.isEmpty else { return }
+
+        // A transient failure gets one more shot per launch, then it stays
+        // manual so an abandoned import cannot publish itself.
+        for record in pending where record.state == .failed {
+            record.state = .staged
+            record.failure = nil
+            record.autoRetry = false
+        }
+        try? context.save()
 
         isBusy = true
         defer { isBusy = false }
@@ -188,6 +198,7 @@ final class ImportCoordinator {
             clientId: clientId,
             momentId: momentId,
             filename: ImageNormalizer.uploadFilename(filename, mimeType: imported.mimeType),
+            stagedFilename: originalName,
             mimeType: imported.mimeType,
             byteSize: imported.originalData.count,
             width: imported.pixelWidth,
@@ -259,16 +270,21 @@ final class ImportCoordinator {
             for record in fresh {
                 guard let intent = byClientId[record.clientId] else { continue }
                 record.assetId = intent.assetId
+                // These URLs are fresh, so re-signing would only burn one of the
+                // five attempts the server allows per asset.
+                record.uploadURL = intent.originalUploadUrl
+                record.thumbnailUploadURL = intent.thumbnailUploadUrl
             }
             try? context.save()
         }
 
-        for record in records where record.assetId != nil {
+        for record in records where record.assetId != nil && record.uploadURL == nil {
             guard record.state != .uploading, record.state != .completing else { continue }
             do {
                 let intent = try await service.retry(assetId: record.assetId!)
                 record.uploadURL = intent.originalUploadUrl
                 record.thumbnailUploadURL = intent.thumbnailUploadUrl
+                log.notice("retry-upload ok \(record.filename, privacy: .public)")
             } catch {
                 fail(record, error)
             }
@@ -292,6 +308,7 @@ final class ImportCoordinator {
             try await withRetries {
                 try await self.uploadFiles(for: record)
             }
+            log.notice("bytes uploaded \(record.filename, privacy: .public)")
 
             record.state = .completing
             record.progress = 1
@@ -301,6 +318,7 @@ final class ImportCoordinator {
             try await withRetries {
                 try await self.service.complete(assetId: assetId)
             }
+            log.notice("complete ok \(record.filename, privacy: .public)")
 
             record.state = .done
             record.progress = 1
@@ -329,6 +347,7 @@ final class ImportCoordinator {
                 if let record { self.sync(record) }
             }
         }
+        log.notice("original put ok \(record.filename, privacy: .public)")
 
         if let thumbURL = record.thumbnailUploadURL.flatMap(URL.init(string:)),
            let thumbFile = record.thumbnailURL {
@@ -342,13 +361,16 @@ final class ImportCoordinator {
                     if let record { self.sync(record) }
                 }
             }
+            log.notice("thumbnail put ok \(record.filename, privacy: .public)")
         }
     }
 
     /// Retries only what looks transient: transport failures and 5xx. A 4xx is
     /// a decision (quota, validation), so repeating it wastes the user's time.
     private func withRetries(_ work: () async throws -> Void) async throws {
-        let delays: [UInt64] = [2, 5]
+        // The worker trips a 60s breaker on any R2 failure, so short retries only
+        // hammer a closed door. Spread them past the breaker window instead.
+        let delays: [UInt64] = [3, 15, 45]
         var attempt = 0
         while true {
             do {
@@ -370,13 +392,14 @@ final class ImportCoordinator {
             return true
         case let .server(status, _, _):
             return status >= 500
-        case .invalidURL, .unauthorized, .decoding:
+        case .invalidURL, .missingFile, .unauthorized, .decoding:
             return false
         }
     }
 
     private func fail(_ record: ImportRecord, _ error: Error) {
         record.state = .failed
+        record.autoRetry = Self.isTransient(error)
         record.failure = (error as? LocalizedError)?.errorDescription
             ?? error.localizedDescription
         log.error("upload failed \(record.filename, privacy: .public): \(record.failure ?? "", privacy: .public)")

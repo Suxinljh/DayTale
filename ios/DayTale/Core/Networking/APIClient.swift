@@ -75,6 +75,13 @@ final class APIClient {
         request.httpMethod = "PUT"
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
 
+        // URLSession sends an empty body instead of failing when the file is
+        // unreadable, which used to store 0-byte objects that only broke later
+        // at `complete`. Fail here instead, where the message is actionable.
+        guard FileManager.default.isReadableFile(atPath: fileURL.path) else {
+            throw APIError.missingFile
+        }
+
         let delegate = UploadProgressDelegate(onProgress: onProgress)
         do {
             let (_, response) = try await urlSession.upload(

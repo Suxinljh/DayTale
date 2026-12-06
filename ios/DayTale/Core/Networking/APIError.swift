@@ -4,6 +4,7 @@ import Foundation
 /// `details` is intentionally not decoded — nothing in V2.0 renders it.
 enum APIError: LocalizedError {
     case invalidURL
+    case missingFile
     case unauthorized
     case server(status: Int, code: String, message: String)
     case transport(Error)
@@ -13,6 +14,8 @@ enum APIError: LocalizedError {
         switch self {
         case .invalidURL:
             return "请求地址无效。"
+        case .missingFile:
+            return "本地暂存的文件已丢失，请重新选择这张照片。"
         case .unauthorized:
             return "登录已失效，请重新登录。"
         case let .server(_, _, message):

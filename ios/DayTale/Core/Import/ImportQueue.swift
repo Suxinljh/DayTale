@@ -18,7 +18,11 @@ final class ImportRecord {
     var clientId: String = ""
     var momentId: String = ""
     var assetId: String?
+    /// Display name sent to the API (`photo-1.jpg`), never a path on disk.
     var filename: String = ""
+    /// The staged copy's name under `imports/` (`<clientId>.jpg`). Optional so
+    /// older queue rows keep opening; `originalURL` derives it when absent.
+    var stagedFilename: String?
     var mimeType: String = ""
     var byteSize: Int = 0
     var width: Int = 0
@@ -29,6 +33,9 @@ final class ImportRecord {
     var thumbnailHeight: Int = 0
     var stateRaw: String = ImportState.staged.rawValue
     var failure: String?
+    /// Set when the failure looked transient (5xx / transport), consumed once on
+    /// the next launch. Optional so SwiftData can add it without a migration.
+    var autoRetry: Bool?
     var progress: Double = 0
     var createdAt: Date = Date()
     /// Freshly signed URLs for this run. Never reused across launches (§5.2.4).
@@ -39,6 +46,7 @@ final class ImportRecord {
         clientId: String,
         momentId: String,
         filename: String,
+        stagedFilename: String,
         mimeType: String,
         byteSize: Int,
         width: Int,
@@ -51,6 +59,7 @@ final class ImportRecord {
         self.clientId = clientId
         self.momentId = momentId
         self.filename = filename
+        self.stagedFilename = stagedFilename
         self.mimeType = mimeType
         self.byteSize = byteSize
         self.width = width
@@ -66,7 +75,11 @@ final class ImportRecord {
         set { stateRaw = newValue.rawValue }
     }
 
-    var originalURL: URL { ImportStaging.url(filename) }
+    /// `filename` is what the server records; the bytes on disk are named after
+    /// the client id, so the two must never be confused.
+    var originalURL: URL {
+        ImportStaging.url(stagedFilename ?? "\(clientId).\((filename as NSString).pathExtension)")
+    }
     var thumbnailURL: URL? { thumbnailFilename.map(ImportStaging.url) }
 }
 
@@ -93,7 +106,7 @@ enum ImportStaging {
     }
 
     static func removeFiles(for record: ImportRecord) {
-        remove(record.filename)
+        remove(record.stagedFilename ?? "\(record.clientId).\((record.filename as NSString).pathExtension)")
         remove(record.thumbnailFilename)
     }
 }
