@@ -18,11 +18,10 @@ struct MomentView: View {
     /// without waiting for the parent list to refetch.
     @State private var detail: MomentSummary?
     @State private var isConfirmingDelete = false
+    /// Per-visit override; the account default stays in `AppModel` (PRD §7.2).
+    @State private var layoutOverride: String?
 
-    private let columns = Array(
-        repeating: GridItem(.flexible(), spacing: 2),
-        count: 3
-    )
+    private var layout: String { layoutOverride ?? app.photoLayout }
 
     var body: some View {
         ScrollView {
@@ -40,27 +39,10 @@ struct MomentView: View {
                     }
                 } else if assets.isEmpty {
                     EmptyStateView(title: "还没有照片", message: "这个瞬间里还没有照片。")
+                } else if layout == "timeline" {
+                    strip
                 } else {
-                    LazyVGrid(columns: columns, spacing: 2) {
-                        ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
-                            Button {
-                                viewer = ViewerSelection(index: index)
-                            } label: {
-                                Color.clear
-                                    .aspectRatio(1, contentMode: .fit)
-                                    .overlay {
-                                        RemoteImage(url: URL(string: asset.thumbnailUrl ?? ""))
-                                    }
-                                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            .onAppear {
-                                if asset.id == assets.last?.id, let nextCursor {
-                                    Task { await loadMore(cursor: nextCursor) }
-                                }
-                            }
-                        }
-                    }
+                    masonry
 
                     if isLoadingMore {
                         ProgressView()
@@ -71,12 +53,30 @@ struct MomentView: View {
                 }
             }
             .padding(.horizontal, 2)
-            .padding(.bottom, 32)
+            // Clear the floating tab bar, which the scroll view runs under.
+            .padding(.bottom, 104)
         }
         .background(Theme.paper)
         .navigationTitle(shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        layoutOverride = "grid"
+                    } label: {
+                        Label("宫格", systemImage: layout == "grid" ? "checkmark" : "square.grid.3x3")
+                    }
+                    Button {
+                        layoutOverride = "timeline"
+                    } label: {
+                        Label("时间线", systemImage: layout == "timeline" ? "checkmark" : "rectangle.grid.1x2")
+                    }
+                } label: {
+                    Image(systemName: layout == "timeline" ? "rectangle.grid.1x2" : "square.grid.3x3")
+                }
+                .tint(Theme.accent)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -193,6 +193,116 @@ struct MomentView: View {
         }
     }
 
+    /// Masonry grid, the Web gallery's default (`PhotoMasonry`): two columns of
+    /// natural-ratio tiles, so a portrait and a landscape photo stay honest.
+    private var masonry: some View {
+        HStack(alignment: .top, spacing: 2) {
+            ForEach(0..<2, id: \.self) { column in
+                LazyVStack(spacing: 2) {
+                    ForEach(columnAssets(column)) { asset in
+                        Button {
+                            if let index = assets.firstIndex(of: asset) {
+                                viewer = ViewerSelection(index: index)
+                            }
+                        } label: {
+                            Color.clear
+                                .aspectRatio(aspectRatio(of: asset), contentMode: .fit)
+                                .overlay { thumbnail(asset) }
+                                .clipShape(
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .onAppear { loadMoreIfNeeded(asset) }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// Filmstrip, matching `PhotoStrip`: one frame centered at full size, the
+    /// neighbours shrinking away, snapped to a frame at a time. The geometry
+    /// reader pins the viewport to the page width — a horizontal scroll view
+    /// nested in a vertical one otherwise sizes itself to its first frame.
+    private var strip: some View {
+        GeometryReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
+                        Button {
+                            viewer = ViewerSelection(index: index)
+                        } label: {
+                            let size = stripFrameSize(for: asset, maxWidth: proxy.size.width - 56)
+                            Color.clear
+                                .frame(width: size.width, height: size.height)
+                                .overlay { thumbnail(asset) }
+                                .clipShape(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                            content
+                                .scaleEffect(phase.isIdentity ? 1 : 0.88)
+                                .opacity(phase.isIdentity ? 1 : 0.55)
+                        }
+                        .onAppear { loadMoreIfNeeded(asset) }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+        }
+        .frame(height: stripHeight)
+    }
+
+    private var stripHeight: CGFloat {
+        min(max(UIScreen.main.bounds.height * 0.4, 200), 360)
+    }
+
+    /// Frames keep their own ratio but never outgrow the row or the viewport:
+    /// landscape fills the width, portrait fills the height, and either way the
+    /// next frame stays partly visible.
+    private func stripFrameSize(for asset: PhotoAsset, maxWidth: CGFloat) -> CGSize {
+        let ratio = max(aspectRatio(of: asset), 0.4)
+        if ratio >= 1 {
+            let width = min(stripHeight * ratio, maxWidth)
+            return CGSize(width: width, height: width / ratio)
+        }
+        return CGSize(width: stripHeight * ratio, height: stripHeight)
+    }
+
+    private func columnAssets(_ column: Int) -> [PhotoAsset] {
+        assets.enumerated()
+            .filter { $0.offset % 2 == column }
+            .map(\.element)
+    }
+
+    private func aspectRatio(of asset: PhotoAsset) -> CGFloat {
+        guard let width = asset.width, let height = asset.height, width > 0, height > 0 else {
+            return 1
+        }
+        return CGFloat(width) / CGFloat(height)
+    }
+
+    private func thumbnail(_ asset: PhotoAsset) -> some View {
+        RemoteImage(
+            url: AccessURLStore.shared.url(
+                assetId: asset.id,
+                variant: .thumbnail,
+                fallback: asset.thumbnailUrl
+            ),
+            assetId: asset.id
+        )
+    }
+
+    private func loadMoreIfNeeded(_ asset: PhotoAsset) {
+        guard asset.id == assets.last?.id, let nextCursor else { return }
+        Task { await loadMore(cursor: nextCursor) }
+    }
+
     private func load(reset: Bool) async {
         if reset { isLoading = assets.isEmpty }
         errorMessage = nil
@@ -207,6 +317,9 @@ struct MomentView: View {
                 assets.append(contentsOf: page.data)
             }
             nextCursor = page.meta?.nextCursor
+            // One request signs the whole page; anything already valid is kept
+            // (PRD §8.1).
+            Task { await AccessURLStore.shared.warm(page.data.map(\.id), variant: .thumbnail) }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -227,6 +340,7 @@ struct MomentView: View {
             )
             assets.append(contentsOf: page.data)
             nextCursor = page.meta?.nextCursor
+            Task { await AccessURLStore.shared.warm(page.data.map(\.id), variant: .thumbnail) }
         } catch {
             errorMessage = error.localizedDescription
         }

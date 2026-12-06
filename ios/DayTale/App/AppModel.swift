@@ -28,6 +28,9 @@ final class AppModel {
     /// Nil until `/api/settings/security` answers. False means the account has no
     /// password yet, which blocks sign-out and deletion (deletion plan §6.1).
     private(set) var passwordSet: Bool?
+    /// Account default for the moment gallery (`grid` / `timeline`, PRD §7.2).
+    /// The per-visit toggle never writes back to this value.
+    private(set) var photoLayout: String = "grid"
 
     init(baseURL: URL = AppConfig.baseURL) {
         let client = APIClient(baseURL: baseURL)
@@ -61,6 +64,16 @@ final class AppModel {
             "/api/settings/security"
         ) {
             passwordSet = state.data.passwordSet
+        }
+    }
+
+    /// Reads the account preference the moment gallery falls back to. Called on
+    /// sign-in; a stale value only means the wrong default for one visit.
+    func refreshPreferences() async {
+        guard case .signedIn = phase else { return }
+        struct Preferences: Decodable { let photoLayout: String }
+        if let envelope: APIEnvelope<Preferences> = try? await client.get("/api/settings") {
+            photoLayout = envelope.data.photoLayout
         }
     }
 
@@ -118,6 +131,7 @@ final class AppModel {
         keychain.delete()
         client.token = nil
         ImagePipeline.shared.reset()
+        AccessURLStore.shared.reset(with: nil)
         OfflineCache.clear()
         passwordSet = nil
         phase = .signedOut
@@ -174,11 +188,15 @@ final class AppModel {
 
     private func enter(_ user: AuthUser) {
         ImagePipeline.shared.accountId = user.id
+        // Signed URLs are object-scoped bearer tokens: minting them requires
+        // the session, and the cache dies with the account (PRD §8.5).
+        AccessURLStore.shared.reset(with: client)
         phase = .signedIn(user)
         // Photo uploads may have been cut off by a kill or a logout; the queue
         // picks them up as soon as a session exists again (§5.2.4).
         Task {
             await refreshPasswordState()
+            await refreshPreferences()
             await importCoordinator.resumePending()
         }
     }
