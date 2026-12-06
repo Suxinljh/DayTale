@@ -32,9 +32,12 @@ struct CoverStack: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
+        // Same tray grey as the settings cards, so covers sit on the same
+        // surface language as the rest of the app instead of a 3.5% white
+        // wash that reads as near-black on the OLED paper.
         .background(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.white.opacity(0.035))
+                .fill(Theme.raised)
         )
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
@@ -43,10 +46,14 @@ struct CoverStack: View {
         RemoteImage(url: url)
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(Color.white.opacity(0.2), lineWidth: 1.5)
-            )
+            // Only a loaded photo needs an edge to separate it from the tray;
+            // an empty slot is just tray, not a ghost outline.
+            .overlay {
+                if url != nil {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                }
+            }
             .shadow(color: .black.opacity(0.35), radius: 7, x: 0, y: 4)
     }
 }
