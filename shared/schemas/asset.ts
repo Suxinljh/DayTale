@@ -10,6 +10,13 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/heif",
 ] as const;
 
+/**
+ * Thumbnail encodings the client may declare. Web encodes WebP; the iOS client
+ * uses ImageIO, which cannot emit WebP, so JPEG is also accepted (V2.0 iOS PRD
+ * §4.4). The object key extension follows the declared type.
+ */
+export const ALLOWED_THUMBNAIL_MIME_TYPES = ["image/webp", "image/jpeg"] as const;
+
 export const uploadFileSchema = z.object({
   /** Client-side stable id so upload results can be matched back to File objects. */
   clientId: z.string().min(1).max(64),
@@ -20,7 +27,7 @@ export const uploadFileSchema = z.object({
   height: z.number().int().positive().optional(),
   thumbnail: z
     .object({
-      mimeType: z.literal("image/webp"),
+      mimeType: z.enum(ALLOWED_THUMBNAIL_MIME_TYPES),
       size: z.number().int().positive(),
       width: z.number().int().positive(),
       height: z.number().int().positive(),

@@ -7,8 +7,28 @@ const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
   "image/heif": "heif",
 };
 
+const MIME_TYPE_BY_EXTENSION: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  avif: "image/avif",
+  heic: "image/heic",
+  heif: "image/heif",
+};
+
 export function extensionForMimeType(mimeType: string): string {
   return EXTENSION_BY_MIME_TYPE[mimeType] ?? "bin";
+}
+
+/**
+ * The image type an object key claims, derived from its extension. Object keys
+ * are server-generated, so the extension is the authority for what a stored
+ * object is allowed to contain — never the client-declared MIME alone.
+ */
+export function imageMimeTypeForKey(objectKey: string): string | null {
+  const extension = objectKey.split(".").pop()?.toLowerCase() ?? "";
+  return MIME_TYPE_BY_EXTENSION[extension] ?? null;
 }
 
 /** Encodes a key for use in a URL path without double-encoding slashes. */
@@ -25,12 +45,17 @@ export function buildAssetObjectKeys(input: {
   momentId: string;
   assetId: string;
   mimeType: string;
+  /** Declared thumbnail encoding; defaults to WebP (the Web client's format). */
+  thumbnailMimeType?: string;
 }) {
   const extension = extensionForMimeType(input.mimeType);
+  const thumbnailExtension = extensionForMimeType(
+    input.thumbnailMimeType ?? "image/webp",
+  );
   const base = `albums/${input.albumId}/moments/${input.momentId}`;
 
   return {
     originalKey: `${base}/originals/${input.assetId}.${extension}`,
-    thumbnailKey: `${base}/thumbnails/${input.assetId}.webp`,
+    thumbnailKey: `${base}/thumbnails/${input.assetId}.${thumbnailExtension}`,
   };
 }

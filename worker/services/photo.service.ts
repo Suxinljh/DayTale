@@ -25,7 +25,7 @@ import {
   enqueueDeletionJob,
 } from "@worker/storage/deletion-jobs";
 import { matchesDeclaredImageType } from "@worker/storage/image-signature";
-import { buildAssetObjectKeys } from "@worker/storage/object-keys";
+import { buildAssetObjectKeys, imageMimeTypeForKey } from "@worker/storage/object-keys";
 import { createPresignedUrl } from "@worker/storage/presign";
 import { buildImageUrl } from "@worker/storage/image-url";
 import { headObject, readObjectPrefix } from "@worker/storage/r2-client";
@@ -98,6 +98,7 @@ export async function createUploadIntents(
       momentId,
       assetId,
       mimeType: file.mimeType,
+      thumbnailMimeType: file.thumbnail?.mimeType,
     });
 
     statements.push(
@@ -297,8 +298,10 @@ export async function completeAssetUpload(
     const thumbnail = await headObject(env, asset.thumbnailKey);
     if (thumbnail) {
       const prefix = await readObjectPrefix(env, asset.thumbnailKey);
-      // Thumbnails are always re-encoded to WebP in the browser.
-      if (prefix && matchesDeclaredImageType(prefix, "image/webp")) {
+      // The key extension is what the server promised to store (WebP from the
+      // browser, JPEG from iOS); the bytes must match that, not a fixed type.
+      const expectedType = imageMimeTypeForKey(asset.thumbnailKey) ?? "image/webp";
+      if (prefix && matchesDeclaredImageType(prefix, expectedType)) {
         thumbnailStatus = "ready";
       }
     }

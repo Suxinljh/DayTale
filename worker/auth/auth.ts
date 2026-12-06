@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin, emailOTP } from "better-auth/plugins";
+import { admin, bearer, emailOTP } from "better-auth/plugins";
 
 import { createDb, type Database } from "@db/client";
 import { sendOtpEmail } from "@worker/lib/email";
@@ -49,6 +49,15 @@ export function createAuth(env: Env, db: Database = createDb(env.DB)) {
     // unverified address with a password they chose, so the route is closed.
     disabledPaths: ["/sign-up/email"],
     plugins: [
+      /**
+       * Native clients (V2.0 iOS PRD §6.1) authenticate with
+       * `Authorization: Bearer <token>` instead of a browser cookie. The plugin
+       * accepts the header on every auth endpoint and echoes the session token
+       * in the `set-auth-token` response header when a session is issued, which
+       * is how the app captures it after sign-in. Cookie sessions keep working
+       * unchanged for the Web client.
+       */
+      bearer(),
       /**
        * Admin console (Admin Console PRD §7.1): adds `role`, `banned`,
        * `banReason`, `banExpires` to `user` plus ban / unban / revoke-session /
