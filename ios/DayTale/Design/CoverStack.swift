@@ -11,6 +11,11 @@ struct CoverStack: View {
     /// Frame radius; the inner cards take a smaller radius derived from it.
     var cornerRadius: CGFloat = 18
 
+    /// Slots without a photo still need to look like a photo surface, so they
+    /// borrow the same tinted placeholder the Web uses instead of an icon or a
+    /// bare tray-coloured hole.
+    private static let placeholderURL = URL(string: "https://cdn.luckysuxin.top/example-phone.jpg")
+
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
@@ -42,19 +47,20 @@ struct CoverStack: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
+    /// No drop shadow: on the raised tray the cards read as one surface, and the
+    /// hairline is what separates a photo from the grey behind it.
     private func tile(_ url: URL?, size: CGFloat, radius: CGFloat) -> some View {
-        RemoteImage(url: url)
+        RemoteImage(url: url ?? Self.placeholderURL)
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            // Only a loaded photo needs an edge to separate it from the tray;
-            // an empty slot is just tray, not a ghost outline.
+            // The hairline is what separates a photo from the tray; the
+            // placeholder already has its own tint, so it needs no edge.
             .overlay {
                 if url != nil {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.22), lineWidth: 2)
                 }
             }
-            .shadow(color: .black.opacity(0.35), radius: 7, x: 0, y: 4)
     }
 }
 
