@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var isLoading = false
     @State private var showSignOut = false
     @State private var showClearCache = false
+    @State private var passwordSet: Bool?
+    @State private var showsPassword = false
 
     var body: some View {
         ScrollView {
@@ -26,6 +28,10 @@ struct SettingsView: View {
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
         .task { await load() }
+        .sheet(isPresented: $showsPassword) {
+            PasswordSheet(passwordSet: passwordSet ?? true)
+                .environment(app)
+        }
         .confirmationDialog("退出登录？", isPresented: $showSignOut, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) {
                 app.signOut()
@@ -165,6 +171,34 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "账号")
             Button {
+                showsPassword = true
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(passwordSet == false ? "设置密码" : "修改密码")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink)
+                        Text(
+                            passwordSet == false
+                                ? "目前只能用邮箱验证码登录"
+                                : "用当前密码换一个新密码"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                }
+                .padding(16)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(passwordSet == nil)
+
+            Button {
                 showSignOut = true
             } label: {
                 Text("退出登录")
@@ -208,6 +242,11 @@ struct SettingsView: View {
         isLoading = true
         if let envelope: APIEnvelope<SettingsPayload> = try? await app.client.get("/api/settings") {
             settings = envelope.data
+        }
+        if let state: APIEnvelope<PasswordState> = try? await app.client.get(
+            "/api/settings/security"
+        ) {
+            passwordSet = state.data.passwordSet
         }
         usage = ImagePipeline.shared.diskUsage()
         isLoading = false

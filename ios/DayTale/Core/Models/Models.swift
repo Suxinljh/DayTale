@@ -82,6 +82,11 @@ struct StorageStats: Decodable, Hashable {
     let trashBytes: Int64
 }
 
+/// `GET /api/settings/security` and the password endpoints share this shape.
+struct PasswordState: Decodable, Hashable {
+    let passwordSet: Bool
+}
+
 struct SettingsPayload: Decodable, Hashable {
     let featuredAlbumId: String?
     let photoLayout: String
