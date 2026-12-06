@@ -17,6 +17,10 @@ struct TimelineView: View {
     @State private var showsEdit = false
     @State private var showDelete = false
     @State private var cachedAt: Date?
+    /// How far the page has been pulled up, for the title hand-off to the bar.
+    @State private var scrollOffset: CGFloat = 0
+    @State private var descriptionTruncated = false
+    @State private var showsFullDescription = false
 
     var body: some View {
         ScrollView {
@@ -81,13 +85,28 @@ struct TimelineView: View {
             .padding(.bottom, 32)
         }
         .background(Theme.paper)
-        .navigationTitle(shown.title)
+        // The page owns its title; the bar's copy only appears once the page
+        // one has scrolled up under it.
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, offset in
+            scrollOffset = offset
+        }
         // An album is a place of its own; the tab bar stays on the root screens.
         .toolbar(.hidden, for: .tabBar)
         .refreshable { await load(reset: true) }
         .task { if moments.isEmpty { await load(reset: true) } }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(shown.title)
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .opacity(titleCollapsed)
+                    .allowsHitTesting(false)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -119,6 +138,16 @@ struct TimelineView: View {
                         .foregroundStyle(Theme.ink)
                 }
             }
+        }
+        .sheet(isPresented: $showsFullDescription) {
+            AlbumDescriptionSheet(
+                title: shown.title,
+                text: shown.description ?? "",
+                counts: "\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片"
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Theme.paper)
         }
         .sheet(isPresented: $isImporting) {
             ImportSheet(mode: .newMoment(shown))
@@ -159,6 +188,11 @@ struct TimelineView: View {
         )
     }
 
+    /// 0 while the page title is still on show, 1 once it has slid under the bar.
+    private var titleCollapsed: CGFloat {
+        min(max(scrollOffset / 36, 0), 1)
+    }
+
     private var albumHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -171,16 +205,49 @@ struct TimelineView: View {
                         .foregroundStyle(Theme.accent)
                 }
             }
+            // Crossfades into the bar's copy instead of repeating it.
+            .opacity(1 - titleCollapsed)
+
             if let description = shown.description, !description.isEmpty {
                 Text(description)
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .background {
+                        // The hidden copy measures the untruncated text against
+                        // the two-line height it was given.
+                        ViewThatFits(in: .vertical) {
+                            Text(description)
+                                .font(.subheadline)
+                                .preference(key: DescriptionOverflowKey.self, value: false)
+                            Color.clear
+                                .preference(key: DescriptionOverflowKey.self, value: true)
+                        }
+                        .hidden()
+                    }
+                    .onPreferenceChange(DescriptionOverflowKey.self) { overflow in
+                        descriptionTruncated = overflow
+                    }
             }
-            Text("\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片")
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
+
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片")
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+                Spacer(minLength: 12)
+                if descriptionTruncated {
+                    Text("展开")
+                        .font(.caption)
+                        .foregroundStyle(Theme.accent)
+                }
+            }
         }
         .padding(.top, 6)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if descriptionTruncated { showsFullDescription = true }
+        }
     }
 
     private func load(reset: Bool) async {
@@ -330,4 +397,41 @@ private struct TimelineSnapshot: Codable {
     let album: AlbumSummary?
     let moments: [MomentSummary]
     let nextCursor: String?
+}
+
+/// The album blurb at full length, opened by tapping the two-line preview.
+private struct AlbumDescriptionSheet: View {
+    let title: String
+    let text: String
+    let counts: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.display(.title2))
+                .foregroundStyle(Theme.ink)
+            Text(counts)
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+            ScrollView {
+                Text(text)
+                    .font(.body)
+                    .foregroundStyle(Theme.ink.opacity(0.86))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.paper)
+    }
+}
+
+private struct DescriptionOverflowKey: PreferenceKey {
+    static var defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
 }

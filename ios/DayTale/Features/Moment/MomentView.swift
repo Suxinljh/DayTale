@@ -20,6 +20,8 @@ struct MomentView: View {
     @State private var isConfirmingDelete = false
     /// Per-visit override; the account default stays in `AppModel` (PRD §7.2).
     @State private var layoutOverride: String?
+    /// How far the page has been pulled up, for the title hand-off to the bar.
+    @State private var scrollOffset: CGFloat = 0
 
     private var layout: String { layoutOverride ?? app.photoLayout }
 
@@ -57,11 +59,26 @@ struct MomentView: View {
         }
         .sensoryFeedback(.selection, trigger: layout)
         .background(Theme.paper)
-        .navigationTitle(shown.title)
+        // The page owns its title; the bar's copy only appears once the page
+        // one has scrolled up under it.
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, offset in
+            scrollOffset = offset
+        }
         // A moment is its own place: the tab bar would only cover photos.
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(shown.title)
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .opacity(titleCollapsed)
+                    .allowsHitTesting(false)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -137,23 +154,33 @@ struct MomentView: View {
 
     private var shown: MomentSummary { detail ?? moment }
 
+    /// 0 while the page title is still on show, 1 once it has slid under the bar.
+    private var titleCollapsed: CGFloat {
+        min(max(scrollOffset / 36, 0), 1)
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Format.eventDate(shown.eventDate))
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(Theme.muted)
+            HStack(alignment: .firstTextBaseline) {
+                Text(Format.eventDate(shown.eventDate))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.muted)
+                Spacer(minLength: 12)
+                Text("\(photoCount) 张照片")
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+            }
             Text(shown.title)
                 .font(.display(.title))
                 .foregroundStyle(Theme.ink)
+                // Crossfades into the bar's copy instead of repeating it.
+                .opacity(1 - titleCollapsed)
             if let description = shown.description, !description.isEmpty {
                 Text(description)
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
             }
-            Text("\(photoCount) 张照片")
-                .font(.caption2)
-                .foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18)
