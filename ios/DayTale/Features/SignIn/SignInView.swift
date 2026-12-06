@@ -41,6 +41,8 @@ struct SignInView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
+                legalFooter
+
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24)
@@ -64,6 +66,22 @@ struct SignInView: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.muted)
         }
+    }
+
+    /// App Review expects the terms and privacy policy to be reachable inside
+    /// an app that creates accounts (App Store checklist §11.2).
+    private var legalFooter: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("继续即表示你已阅读并同意")
+                .foregroundStyle(Theme.muted)
+            HStack(spacing: 4) {
+                Link("《用户协议》", destination: AppConfig.legalURL("terms"))
+                Text("与").foregroundStyle(Theme.muted)
+                Link("《隐私政策》", destination: AppConfig.legalURL("privacy"))
+            }
+        }
+        .font(.caption)
+        .padding(.top, 4)
     }
 
     private var modePicker: some View {
