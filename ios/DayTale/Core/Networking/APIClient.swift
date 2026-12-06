@@ -61,6 +61,11 @@ final class APIClient {
         return try decode(data)
     }
 
+    func delete<Value: Decodable>(_ path: String) async throws -> APIEnvelope<Value> {
+        let data = try await perform(path, method: "DELETE", query: [], body: nil)
+        return try decode(data)
+    }
+
     // MARK: - Raw
 
     /// Presigned R2 PUT. The URL is absolute and already carries the signature,

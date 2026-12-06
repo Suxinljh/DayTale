@@ -107,7 +107,9 @@ struct MomentView: View {
         .refreshable { await load(reset: true) }
         .task { if assets.isEmpty { await load(reset: true) } }
         .fullScreenCover(item: $viewer) { selection in
-            PhotoViewerView(assets: assets, startIndex: selection.index)
+            PhotoViewerView(assets: assets, startIndex: selection.index) { asset in
+                await delete(asset)
+            }
         }
     }
 
@@ -141,6 +143,19 @@ struct MomentView: View {
     private var photoCount: Int {
         if nextCursor == nil, !assets.isEmpty { return assets.count }
         return max(moment.photoCount, assets.count)
+    }
+
+    private func delete(_ asset: PhotoAsset) async -> Bool {
+        do {
+            let _: APIEnvelope<DeletedRef> = try await app.client.delete(
+                "/api/assets/\(asset.id)"
+            )
+            assets.removeAll { $0.id == asset.id }
+            app.notifyLibraryChanged()
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func load(reset: Bool) async {
@@ -181,6 +196,11 @@ struct MomentView: View {
             errorMessage = error.localizedDescription
         }
     }
+}
+
+private struct DeletedRef: Decodable {
+    let id: String
+    let deleted: Bool
 }
 
 private struct ViewerSelection: Identifiable {

@@ -5,12 +5,23 @@ import SwiftUI
 /// pipeline so paging feels immediate (V2.0 PRD §8.4).
 struct PhotoViewerView: View {
     let assets: [PhotoAsset]
+    /// Deletes the current photo on the server; the caller owns the refresh and
+    /// tells us whether the photo is gone so we only close on success.
+    let onDelete: (PhotoAsset) async -> Bool
     @State private var index: Int
+    @State private var isConfirmingDelete = false
+    @State private var isDeleting = false
+    @State private var deleteError: String?
 
     @Environment(\.dismiss) private var dismiss
 
-    init(assets: [PhotoAsset], startIndex: Int) {
+    init(
+        assets: [PhotoAsset],
+        startIndex: Int,
+        onDelete: @escaping (PhotoAsset) async -> Bool
+    ) {
         self.assets = assets
+        self.onDelete = onDelete
         _index = State(initialValue: min(max(startIndex, 0), max(assets.count - 1, 0)))
     }
 
@@ -52,11 +63,56 @@ struct PhotoViewerView: View {
                 .padding(.top, 8)
 
                 Spacer()
+
+                if let deleteError {
+                    Text(deleteError)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.6))
+                        .clipShape(Capsule())
+                        .padding(.bottom, 8)
+                }
+
+                Button {
+                    isConfirmingDelete = true
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .padding(14)
+                        .background(.black.opacity(0.45))
+                        .clipShape(Circle())
+                }
+                .disabled(isDeleting)
+                .padding(.bottom, 24)
             }
         }
         .statusBarHidden()
+        .confirmationDialog("删除这张照片？", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                Task { await deleteCurrent() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("照片会进入回收站，保留 7 天。")
+        }
         .onAppear { preloadNeighbours() }
         .onChange(of: index) { _, _ in preloadNeighbours() }
+    }
+
+    private func deleteCurrent() async {
+        guard assets.indices.contains(index) else { return }
+        isDeleting = true
+        defer { isDeleting = false }
+        deleteError = nil
+
+        if await onDelete(assets[index]) {
+            dismiss()
+        } else {
+            deleteError = "删除失败，请稍后重试。"
+        }
     }
 
     private func originalURL(for asset: PhotoAsset) -> URL? {
