@@ -42,7 +42,14 @@ struct TimelineView: View {
                         message: "这个相册里还没有记录任何瞬间。"
                     )
                 } else {
-                    LazyVStack(alignment: .leading, spacing: Theme.cardGap) {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 12, alignment: .top),
+                            GridItem(.flexible(), spacing: 12, alignment: .top),
+                        ],
+                        alignment: .leading,
+                        spacing: 22
+                    ) {
                         ForEach(moments) { moment in
                             NavigationLink {
                                 MomentView(moment: moment)
@@ -282,37 +289,40 @@ private struct DeletedAlbumRef: Decodable {
     let deleted: Bool
 }
 
+/// Moment tile in the album's 2-column grid: the Web's `MomentCard` cover
+/// stack, then the event date, title and photo count stacked underneath.
 struct MomentCard: View {
     let moment: MomentSummary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // The Web cover is a fanned stack, so the card body is a square —
-            // the front photo is cropped square either way.
+        VStack(alignment: .leading, spacing: 0) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     CoverStack(urls: moment.coverImages.map(AlbumSummary.url))
                 }
 
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(Format.eventDate(moment.eventDate))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.muted)
+            Text(Format.eventDate(moment.eventDate))
+                .font(.system(size: 10))
+                .tracking(1.4)
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .padding(.top, 11)
 
-                Text(moment.title)
-                    .font(.display(.title3))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
+            Text(moment.title)
+                .font(.system(size: 17))
+                .tracking(-0.2)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .padding(.top, 5)
 
-                Spacer()
-
-                Text("\(moment.photoCount) 张")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.muted)
-            }
+            Text("\(moment.photoCount) 张照片")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.muted)
+                .padding(.top, 6)
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
