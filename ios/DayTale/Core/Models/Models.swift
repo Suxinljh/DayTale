@@ -88,6 +88,28 @@ struct SettingsPayload: Decodable, Hashable {
     let storage: StorageStats
 }
 
+/// One deletion root in `/api/trash`: an album, a moment or a single photo.
+struct TrashItem: Decodable, Identifiable, Hashable {
+    let type: String
+    let id: String
+    let title: String
+    let thumbnailUrl: String?
+    /// Moments cascade-deleted inside an album root; always 0 for other types.
+    let momentCount: Int
+    let photoCount: Int
+    let bytes: Int64
+    let deletedAt: Int64
+    let expiresAt: Int64
+
+    var typeLabel: String {
+        switch type {
+        case "album": return "相册"
+        case "moment": return "瞬间"
+        default: return "照片"
+        }
+    }
+}
+
 // MARK: - Auth
 
 struct AuthUser: Decodable, Identifiable, Hashable {

@@ -4,6 +4,7 @@ struct MomentView: View {
     let moment: MomentSummary
 
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
 
     @State private var assets: [PhotoAsset] = []
     @State private var nextCursor: String?
@@ -16,6 +17,7 @@ struct MomentView: View {
     /// Set after a successful edit so the header and title reflect the new values
     /// without waiting for the parent list to refetch.
     @State private var detail: MomentSummary?
+    @State private var isConfirmingDelete = false
 
     private let columns = Array(
         repeating: GridItem(.flexible(), spacing: 2),
@@ -87,6 +89,12 @@ struct MomentView: View {
                     } label: {
                         Label("添加照片", systemImage: "plus")
                     }
+                    Divider()
+                    Button(role: .destructive) {
+                        isConfirmingDelete = true
+                    } label: {
+                        Label("删除瞬间", systemImage: "trash")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -95,6 +103,18 @@ struct MomentView: View {
         }
         .sheet(isPresented: $isImporting) {
             ImportSheet(mode: .append(moment))
+        }
+        .confirmationDialog(
+            "删除这个瞬间？",
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                Task { await deleteMoment() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("瞬间和里面的 \(photoCount) 张照片会进入回收站，保留 7 天。")
         }
         .sheet(isPresented: $isEditing) {
             EditMomentSheet(moment: shown, assets: assets) { updated in
@@ -143,6 +163,19 @@ struct MomentView: View {
     private var photoCount: Int {
         if nextCursor == nil, !assets.isEmpty { return assets.count }
         return max(moment.photoCount, assets.count)
+    }
+
+    private func deleteMoment() async {
+        do {
+            let _: APIEnvelope<DeletedRef> = try await app.client.delete(
+                "/api/moments/\(shown.id)"
+            )
+            app.notifyLibraryChanged()
+            dismiss()
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
     }
 
     private func delete(_ asset: PhotoAsset) async -> Bool {

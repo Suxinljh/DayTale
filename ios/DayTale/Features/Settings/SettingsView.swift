@@ -13,6 +13,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 26) {
                 profileCard
                 storageSection
+                trashSection
                 cacheSection
                 accountSection
             }
@@ -75,6 +76,43 @@ struct SettingsView: View {
                     .foregroundStyle(Theme.muted)
             }
         }
+    }
+
+    private var trashSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "回收站")
+            NavigationLink {
+                TrashView()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("已删除的内容")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink)
+                        Text(trashSummary)
+                            .font(.caption)
+                            .foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                }
+                .padding(16)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Deleting frees quota immediately, so the count is the only hint that
+    /// something is waiting to be purged.
+    private var trashSummary: String {
+        guard let count = settings?.storage.trashItemCount, count > 0 else {
+            return "空 · 删除的项目保留 7 天"
+        }
+        return "\(count) 项 · 保留 7 天"
     }
 
     private var cacheSection: some View {
