@@ -97,9 +97,12 @@ struct AuthUser: Decodable, Identifiable, Hashable {
     let image: String?
 }
 
+/// `/api/auth/get-session` serialises the session row as-is: dates are ISO-8601
+/// strings, not epoch millis. Only "a session exists" is load-bearing here, so
+/// every field stays optional and typed to the wire format.
 struct SessionInfo: Decodable, Hashable {
-    let id: String
-    let expiresAt: Int64?
+    let id: String?
+    let expiresAt: String?
 }
 
 struct SessionPayload: Decodable, Hashable {

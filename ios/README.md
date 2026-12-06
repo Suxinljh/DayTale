@@ -39,6 +39,11 @@ xcrun --sdk iphonesimulator swiftc -typecheck -sdk "$SDK" \
   -target arm64-apple-ios18.0-simulator $(find DayTale -name '*.swift')
 ```
 
+命令行构建**不要**加 `CODE_SIGNING_ALLOWED=NO`。未签名的 App 没有
+`application-identifier` / `keychain-access-groups`，`SecItemAdd` 会以
+`errSecMissingEntitlement (-34018)` 静默失败，表现为"每次重启都掉登录态"。
+这两条 entitlement 由 `DayTale.entitlements` 提供，ad-hoc 签名即可生效。
+
 ## 结构
 
 ```text

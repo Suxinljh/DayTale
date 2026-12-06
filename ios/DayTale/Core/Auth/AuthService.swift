@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Better Auth REST calls made directly (the Web client uses `authClient`).
 /// Only the four flows the app needs: password sign-in, OTP send, OTP verify,
@@ -8,6 +9,7 @@ import Foundation
 final class AuthService {
     private let client: APIClient
     private let decoder = JSONDecoder()
+    private let log = Logger(subsystem: "top.luckysuxin.daytale", category: "auth")
 
     init(client: APIClient) {
         self.client = client
@@ -45,8 +47,16 @@ final class AuthService {
     /// Returns nil when the token is absent or no longer valid.
     func currentSession() async throws -> SessionPayload? {
         let (data, _) = try await client.performRaw("/api/auth/get-session")
-        guard !data.isEmpty else { return nil }
-        return try? decoder.decode(Optional<SessionPayload>.self, from: data)
+        guard !data.isEmpty, data != Data("null".utf8) else {
+            log.error("get-session returned an empty payload")
+            return nil
+        }
+        do {
+            return try decoder.decode(Optional<SessionPayload>.self, from: data)
+        } catch {
+            log.error("get-session decode failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
     }
 
     // MARK: - Internals
@@ -61,7 +71,13 @@ final class AuthService {
         }
         let headerToken = response.value(forHTTPHeaderField: "set-auth-token")
         let body = try? decoder.decode(Body.self, from: data)
-        guard let token = headerToken ?? body?.token, !token.isEmpty else {
+        // The body carries the raw session token; the header carries the signed
+        // cookie value (`token.signature`). The bearer plugin signs an unsigned
+        // token server-side (it never requires a signature), so the raw form is
+        // the simpler, verifiable one to persist.
+        let chosen = body?.token?.isEmpty == false ? body?.token : headerToken
+        log.notice("sign-in token \(chosen.map(TokenShape.describe) ?? "nil", privacy: .public)")
+        guard let token = chosen, !token.isEmpty else {
             throw APIError.server(
                 status: response.statusCode,
                 code: "UNAUTHENTICATED",

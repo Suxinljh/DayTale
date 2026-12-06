@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import os
 
 /// App-wide auth and dependency container. The only place that owns the bearer
 /// token lifetime; views never touch the Keychain directly.
@@ -16,6 +17,7 @@ final class AppModel {
     let client: APIClient
     private let auth: AuthService
     private let keychain = KeychainStore()
+    private let log = Logger(subsystem: "top.luckysuxin.daytale", category: "app")
 
     private(set) var phase: Phase = .loading
 
@@ -31,19 +33,24 @@ final class AppModel {
     /// `/api/auth/get-session`. An invalid token is dropped, not retried.
     func bootstrap() async {
         guard let token = keychain.read(), !token.isEmpty else {
+            log.notice("bootstrap: no stored token")
             phase = .signedOut
             return
         }
         client.token = token
         do {
             if let session = try await auth.currentSession(), let user = session.user {
+                log.notice("bootstrap: session restored")
                 enter(user)
             } else {
+                // The stored token no longer maps to a live session.
+                log.notice("bootstrap: stored token rejected")
                 signOut()
             }
         } catch {
             // Offline launch: keep the token so the next launch can retry, but
             // the UI needs a session to render, so show the sign-in screen.
+            log.error("bootstrap: session check failed \(error.localizedDescription, privacy: .public)")
             phase = .signedOut
         }
     }
