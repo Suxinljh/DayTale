@@ -1,0 +1,115 @@
+import Foundation
+import Observation
+import SwiftUI
+
+/// App-wide auth and dependency container. The only place that owns the bearer
+/// token lifetime; views never touch the Keychain directly.
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case loading
+        case signedOut
+        case signedIn(AuthUser)
+    }
+
+    let client: APIClient
+    private let auth: AuthService
+    private let keychain = KeychainStore()
+
+    private(set) var phase: Phase = .loading
+
+    init(baseURL: URL = AppConfig.baseURL) {
+        let client = APIClient(baseURL: baseURL)
+        self.client = client
+        self.auth = AuthService(client: client)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Restores a Keychain token on launch and validates it against
+    /// `/api/auth/get-session`. An invalid token is dropped, not retried.
+    func bootstrap() async {
+        guard let token = keychain.read(), !token.isEmpty else {
+            phase = .signedOut
+            return
+        }
+        client.token = token
+        do {
+            if let session = try await auth.currentSession(), let user = session.user {
+                enter(user)
+            } else {
+                signOut()
+            }
+        } catch {
+            // Offline launch: keep the token so the next launch can retry, but
+            // the UI needs a session to render, so show the sign-in screen.
+            phase = .signedOut
+        }
+    }
+
+    // MARK: - Auth actions
+
+    func signIn(email: String, password: String) async throws {
+        let result = try await auth.signInWithPassword(email: email, password: password)
+        try await complete(result, email: email)
+    }
+
+    func requestCode(email: String) async throws {
+        try await auth.sendEmailCode(email: email)
+    }
+
+    func signIn(email: String, code: String) async throws {
+        let result = try await auth.signInWithCode(email: email, code: code)
+        try await complete(result, email: email)
+    }
+
+    func signOut() {
+        keychain.delete()
+        client.token = nil
+        ImagePipeline.shared.reset()
+        phase = .signedOut
+    }
+
+    // MARK: - Internals
+
+    private func complete(_ result: AuthResult, email: String) async throws {
+        keychain.save(result.token)
+        client.token = result.token
+
+        if let user = result.user {
+            enter(user)
+            return
+        }
+        if let session = try? await auth.currentSession(), let user = session.user {
+            enter(user)
+            return
+        }
+        // The token exists but the profile could not be read; rather than show
+        // a half-empty account, keep the user signed out.
+        keychain.delete()
+        client.token = nil
+        throw APIError.server(
+            status: 401,
+            code: "UNAUTHENTICATED",
+            message: "无法读取账号信息，请重新登录。"
+        )
+    }
+
+    private func enter(_ user: AuthUser) {
+        ImagePipeline.shared.accountId = user.id
+        phase = .signedIn(user)
+    }
+}
+
+enum AppConfig {
+    /// `DayTaleAPIBaseURL` can be overridden in Info.plist for device testing
+    /// against a LAN address; the default matches `pnpm dev` on the Mac.
+    static var baseURL: URL {
+        if let raw = Bundle.main.object(forInfoDictionaryKey: "DayTaleAPIBaseURL") as? String,
+           let url = URL(string: raw) {
+            return url
+        }
+        return URL(string: "http://localhost:5173")!
+    }
+}

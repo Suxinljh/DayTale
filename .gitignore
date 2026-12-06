@@ -32,3 +32,10 @@ coverage/
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# iOS / Xcode
+ios/build/
+ios/DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult

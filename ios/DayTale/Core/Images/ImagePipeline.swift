@@ -1,0 +1,101 @@
+import SwiftUI
+import UIKit
+
+/// Two-level image cache: NSCache for decoded images, disk for persistence.
+///
+/// Cache identity follows the Web cache PRD (§5.4): `accountId + asset path +
+/// variant`. The signed query (`exp`/`sig`) is never part of the key, so a
+/// re-signed URL for the same asset hits the same entry. `reset()` runs on
+/// sign-out so one account can never read another's cached photos.
+@MainActor
+final class ImagePipeline {
+    static let shared = ImagePipeline()
+
+    var accountId: String = "anonymous"
+
+    private let memory = NSCache<NSString, UIImage>()
+    private var inflight: [String: Task<UIImage?, Never>] = [:]
+    private let directory: URL
+    private let fileManager = FileManager.default
+
+    private init() {
+        memory.countLimit = 400
+        memory.totalCostLimit = 220 * 1024 * 1024
+        let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        directory = caches.appendingPathComponent("DayTaleImages", isDirectory: true)
+        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    func cachedImage(for url: URL) -> UIImage? {
+        memory.object(forKey: key(for: url) as NSString)
+    }
+
+    func image(for url: URL) async -> UIImage? {
+        let cacheKey = key(for: url)
+        if let hit = memory.object(forKey: cacheKey as NSString) {
+            return hit
+        }
+        if let existing = inflight[cacheKey] {
+            return await existing.value
+        }
+
+        let fileURL = directory.appendingPathComponent(cacheKey)
+        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+            if let data = try? Data(contentsOf: fileURL), let image = UIImage(data: data) {
+                return image
+            }
+            guard
+                let (data, response) = try? await URLSession.shared.data(from: url),
+                let http = response as? HTTPURLResponse,
+                (200..<300).contains(http.statusCode),
+                let image = UIImage(data: data)
+            else { return nil }
+            try? data.write(to: fileURL, options: .atomic)
+            return image
+        }
+        inflight[cacheKey] = task
+        let image = await task.value
+        inflight[cacheKey] = nil
+        if let image {
+            memory.setObject(image, forKey: cacheKey as NSString, cost: cost(of: image))
+        }
+        return image
+    }
+
+    func reset() {
+        memory.removeAllObjects()
+        inflight.values.forEach { $0.cancel() }
+        inflight.removeAll()
+        try? fileManager.removeItem(at: directory)
+        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    func diskSize() -> Int64 {
+        guard let enumerator = fileManager.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            total += Int64(size)
+        }
+        return total
+    }
+
+    // MARK: - Internals
+
+    private func key(for url: URL) -> String {
+        // `url.path` already contains the asset id and extension and excludes
+        // the signature query, which is exactly the identity we want.
+        let sanitized = url.path.replacingOccurrences(of: "/", with: "_")
+        return "\(accountId)_\(sanitized)"
+    }
+
+    private func cost(of image: UIImage) -> Int {
+        guard let cgImage = image.cgImage else { return 0 }
+        return cgImage.bytesPerRow * cgImage.height
+    }
+}

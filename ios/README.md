@@ -1,0 +1,56 @@
+# DayTale iOS
+
+V2.0 原生客户端（SwiftUI，最低 iOS 18）。产品与契约基线见
+`docs/prd/V2.0-iOS/PRD.md`；后端、数据库与对象存储完全复用 V1.0。
+
+## 当前进度（M1）
+
+已实现：
+
+- 邮箱验证码登录 / 密码登录 / Keychain 会话恢复（Better Auth Bearer）。
+- 精选、相册列表与创建、相册时间线、瞬间照片网格。
+- 全屏查看器：左右翻页、双指 / 双击缩放、下拉关闭、相邻预载。
+- 二级图片缓存：`accountId + assetPath` 为键，签名参数不参与，登出即清空。
+- 设置页：云端存储用量、本地缓存占用与清理、退出登录。
+
+未实现（按 PRD 后续里程碑）：照片导入与上传队列、HEIC 转换、编辑 / 删除、
+回收站、后台上传、注销账号。
+
+## 运行
+
+1. 安装 iOS 平台运行时：Xcode → Settings → Components → 下载 iOS 模拟器。
+   本机当前只有 iOS 26.1 SDK，没有模拟器运行时，`xcodebuild` 无法选择
+   destination，但命令行编译（见下）可用。
+2. 启动后端：仓库根目录 `pnpm dev`（默认 `http://localhost:5173`）。
+3. 打开 `ios/DayTale.xcodeproj`，选择模拟器运行。
+
+真机调试时把服务器地址改成 Mac 的局域网地址：在 `Info.plist` 增加
+`DayTaleAPIBaseURL` 键（如 `http://192.168.1.10:5173`），并确保
+`pnpm dev -- --host` 监听局域网。
+
+## 命令行编译检查
+
+没有模拟器时，用 SDK 直接做类型检查 / 整模块编译：
+
+```bash
+cd ios
+SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+xcrun --sdk iphonesimulator swiftc -typecheck -sdk "$SDK" \
+  -target arm64-apple-ios18.0-simulator $(find DayTale -name '*.swift')
+```
+
+## 结构
+
+```text
+DayTale/
+  App/            应用入口、根视图、AppModel（认证与依赖容器）
+  Core/Networking APIClient、错误码映射、信封解码
+  Core/Auth       Better Auth 调用、Keychain
+  Core/Images     图片缓存与异步图片视图
+  Core/Models     与 shared/types.ts 对齐的 DTO
+  Design          设计令牌与通用组件
+  Features/       登录、精选、相册、时间线、瞬间、查看器、设置
+```
+
+后端契约以 `docs/prd/V1.0/Technical-Spec.md` §10 为准，Swift DTO 不做
+二次定义，字段名原样解码。

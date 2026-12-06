@@ -1,0 +1,158 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+
+    @State private var settings: SettingsPayload?
+    @State private var cacheSize: Int64 = 0
+    @State private var isLoading = false
+    @State private var showSignOut = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                profileCard
+                storageSection
+                cacheSection
+                accountSection
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 40)
+        }
+        .background(Theme.paper)
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.large)
+        .task { await load() }
+        .confirmationDialog("退出登录？", isPresented: $showSignOut, titleVisibility: .visible) {
+            Button("退出登录", role: .destructive) {
+                app.signOut()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("本地缓存的照片会被清除，云端数据不受影响。")
+        }
+    }
+
+    // MARK: - Sections
+
+    private var profileCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(currentUser?.email ?? "—")
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+            if let name = currentUser?.name, !name.isEmpty {
+                Text(name)
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Theme.raised)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var storageSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "云端存储")
+            if let storage = settings?.storage {
+                VStack(spacing: 10) {
+                    metricRow("已使用", "\(Format.bytes(storage.bytesUsed)) / \(Format.bytes(storage.bytesLimit))")
+                    metricRow("照片", "\(storage.photoCount) 张")
+                    if storage.pendingPhotoCount > 0 {
+                        metricRow("上传中", "\(storage.pendingPhotoCount) 张 · \(Format.bytes(storage.pendingBytes))")
+                    }
+                    if storage.trashItemCount > 0 {
+                        metricRow("回收站", "\(storage.trashItemCount) 项 · 不占配额")
+                    }
+                }
+                .padding(16)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                Text(isLoading ? "读取中…" : "暂时无法读取存储信息。")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    private var cacheSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "本地缓存")
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("图片缓存")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                    Text(Format.bytes(cacheSize))
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                Button("清理") {
+                    ImagePipeline.shared.reset()
+                    cacheSize = 0
+                }
+                .font(.footnote)
+                .buttonStyle(.bordered)
+                .tint(Theme.muted)
+            }
+            .padding(16)
+            .background(Theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private var accountSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "账号")
+            Button {
+                showSignOut = true
+            } label: {
+                Text("退出登录")
+                    .font(.subheadline)
+                    .foregroundStyle(Color(red: 0.95, green: 0.45, blue: 0.45))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 15)
+                    .background(Theme.raised)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            Text("DayTale \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                .font(.caption2)
+                .foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 8)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private var currentUser: AuthUser? {
+        if case let .signedIn(user) = app.phase { return user }
+        return nil
+    }
+
+    private func metricRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+            Spacer()
+            Text(value)
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(Theme.ink)
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        if let envelope: APIEnvelope<SettingsPayload> = try? await app.client.get("/api/settings") {
+            settings = envelope.data
+        }
+        cacheSize = ImagePipeline.shared.diskSize()
+        isLoading = false
+    }
+}
