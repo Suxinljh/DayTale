@@ -640,8 +640,8 @@ export function MomentStrip({
               </svg>
             </span>
           </Link>
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-5">
-            <span className="flex h-full flex-col items-center justify-between py-7">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-[22px]">
+            <span className="flex flex-col items-center gap-4">
               <span
                 aria-hidden
                 className="insertion-item insertion-item-1 grid size-14 place-items-center rounded-2xl bg-neutral-800 text-neutral-450"

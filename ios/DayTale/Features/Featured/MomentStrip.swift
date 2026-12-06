@@ -127,10 +127,11 @@ struct MomentStrip: View {
                     )
                     .opacity(insertContentShown ? 1 : 0)
 
-                HStack(spacing: 20) {
+                HStack(spacing: 22) {
                     // Example plate up top, add tile down below — they bracket
-                    // the box instead of huddling in its middle.
-                    VStack(spacing: 0) {
+                    // the three text lines instead of huddling in its middle,
+                    // and the pair stays as tall as the text block, not the box.
+                    VStack(spacing: 16) {
                         Image(systemName: "photo")
                             .font(.system(size: 22))
                             .foregroundStyle(Theme.muted)
@@ -141,12 +142,8 @@ struct MomentStrip: View {
                             )
                             .opacity(insertContentShown ? 1 : 0)
 
-                        Spacer(minLength: 16)
-
                         insertTile
                     }
-                    .frame(maxHeight: .infinity)
-                    .padding(.vertical, 28)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("在此")
