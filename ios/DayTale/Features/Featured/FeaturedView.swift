@@ -189,8 +189,9 @@ struct FeaturedView: View {
             }
 
             // The Web's pair of rounded-square actions: the strip scrubs,
-            // these decide. While inserting, the add button has flown into
-            // the strip — its slot here stays reserved but empty.
+            // these decide. The add button leaves for the strip while the slot
+            // is up, so 查看 keeps the row to itself and sits centred; when the
+            // insert is cancelled the returned add button pushes it back left.
             HStack(spacing: 12) {
                 if displayedMoment != nil {
                     SquareActionButton(systemImage: "eye", label: "查看") {
@@ -202,8 +203,6 @@ struct FeaturedView: View {
                         openInsert()
                     }
                     .matchedGeometryEffect(id: "featured-add", in: insertNamespace)
-                } else {
-                    Color.clear.frame(width: 40, height: 40)
                 }
             }
             .padding(.top, 2)
@@ -224,7 +223,7 @@ struct FeaturedView: View {
             isImporting = true
             return
         }
-        withAnimation(InsertMotion.curve(InsertMotion.openDuration)) {
+        withAnimation(InsertMotion.open) {
             insertAnchorId = anchor
             // Centre the slot: a landscape cover can fill the strip's width,
             // so the boundary after it is not guaranteed to be on screen.
@@ -234,7 +233,7 @@ struct FeaturedView: View {
         insertRevealTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(InsertMotion.revealDelayMilliseconds))
             guard !Task.isCancelled, insertAnchorId != nil else { return }
-            withAnimation(.easeOut(duration: 0.25)) { insertContentShown = true }
+            withAnimation(InsertMotion.reveal) { insertContentShown = true }
         }
     }
 
@@ -243,7 +242,7 @@ struct FeaturedView: View {
     private func closeInsert() {
         guard let anchor = insertAnchorId else { return }
         insertRevealTask?.cancel()
-        withAnimation(InsertMotion.curve(InsertMotion.closeDuration)) {
+        withAnimation(InsertMotion.close) {
             insertAnchorId = nil
             insertContentShown = false
             // Scroll back to the moment the slot opened after.

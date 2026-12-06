@@ -4,19 +4,35 @@ import SwiftUI
 /// mirrored on iOS): the add button flies into the strip, the dashed slot
 /// opens after the focused card, everything rewinds faster on cancel.
 enum InsertMotion {
-    static let openDuration = 0.35
-    static let closeDuration = 0.26
     /// Delay before the slot's decoration (border, placeholder, hint) fades in.
-    static let revealDelayMilliseconds = 180
+    static let revealDelayMilliseconds = 200
     /// Scroll-position id of the slot: opening centres it, closing returns to
     /// the anchor moment. A landscape cover can fill the strip's width, so
     /// "after the focused card" is not guaranteed to be on screen otherwise.
     static let slotId = "insert-slot"
 
-    static func curve(_ duration: Double) -> Animation {
-        UIAccessibility.isReduceMotionEnabled
+    /// Takeoff and the cards making way. A spring instead of a fixed-duration
+    /// curve: the button arrives with a little weight and settles, rather than
+    /// stopping dead at the end of a linear-ish ease.
+    static var open: Animation {
+        reducesMotion
             ? .linear(duration: 0)
-            : .timingCurve(0.32, 0.72, 0, 1, duration: duration)
+            : .spring(response: 0.46, dampingFraction: 0.86, blendDuration: 0.15)
+    }
+
+    /// Rewind: shorter and tighter, so cancelling reads as decisive even when
+    /// it interrupts a flight already in the air.
+    static var close: Animation {
+        reducesMotion ? .linear(duration: 0) : .spring(response: 0.34, dampingFraction: 0.9)
+    }
+
+    /// The slot's decoration, one beat behind the flight.
+    static var reveal: Animation {
+        reducesMotion ? .linear(duration: 0) : .easeOut(duration: 0.3)
+    }
+
+    private static var reducesMotion: Bool {
+        UIAccessibility.isReduceMotionEnabled
     }
 }
 
