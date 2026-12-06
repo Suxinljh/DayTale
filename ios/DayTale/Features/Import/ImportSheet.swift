@@ -86,6 +86,8 @@ struct ImportSheet: View {
             }
         }
         .interactiveDismissDisabled(app.importCoordinator.isBusy)
+        // Reopening the sheet should start from the picker, not the last batch.
+        .onAppear { app.importCoordinator.clearFinishedItems() }
     }
 
     private var isAppend: Bool {

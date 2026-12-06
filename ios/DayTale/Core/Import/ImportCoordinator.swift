@@ -54,6 +54,13 @@ final class ImportCoordinator {
     /// UI mirror of the current batch: SwiftData records are not a view model,
     /// and the sheet needs per-photo progress without querying.
     private(set) var items: [ImportItem] = []
+    /// Drops the previous batch's rows when the sheet is reopened, so a fresh
+    /// import starts from the picker instead of an old "已完成" list.
+    func clearFinishedItems() {
+        guard !isBusy else { return }
+        items = []
+    }
+
     /// Called after a publish so timelines can refetch.
     var onLibraryChanged: (() -> Void)?
 

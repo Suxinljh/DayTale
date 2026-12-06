@@ -87,16 +87,15 @@ final class APIClient {
             throw APIError.missingFile
         }
 
-        let delegate = UploadProgressDelegate(onProgress: onProgress)
         do {
-            let (_, response) = try await urlSession.upload(
-                for: request,
-                fromFile: fileURL,
-                delegate: delegate
+            // Background session: the PUT survives the app being backgrounded,
+            // which is when the slowest photos actually finish (§5.4.2).
+            let http = try await BackgroundUploader.shared.upload(
+                fileURL: fileURL,
+                to: url,
+                contentType: contentType,
+                onProgress: onProgress
             )
-            guard let http = response as? HTTPURLResponse else {
-                throw APIError.transport(URLError(.badServerResponse))
-            }
             guard (200..<300).contains(http.statusCode) else {
                 throw APIError.server(status: http.statusCode, code: "UPLOAD_FAILED", message: "上传失败（\(http.statusCode)）。")
             }
@@ -220,23 +219,3 @@ final class APIClient {
     }
 }
 
-/// Streams upload percentage back to the caller. A per-task delegate keeps this
-/// off the shared session, so no other request inherits the callbacks.
-private final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate {
-    private let onProgress: @Sendable (Double) -> Void
-
-    init(onProgress: @escaping @Sendable (Double) -> Void) {
-        self.onProgress = onProgress
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        didSendBodyData bytesSent: Int64,
-        totalBytesSent: Int64,
-        totalBytesExpectedToSend: Int64
-    ) {
-        guard totalBytesExpectedToSend > 0 else { return }
-        onProgress(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
-    }
-}
