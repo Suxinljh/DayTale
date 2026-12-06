@@ -17,7 +17,7 @@ enum Theme {
     /// Destructive actions and inline failures (matches the Web `destructive`).
     static let danger = Color(red: 1, green: 0.271, blue: 0.227)
 
-    static let corner: CGFloat = 14
+    static let corner: CGFloat = 18
     static let cardGap: CGFloat = 20
 }
 

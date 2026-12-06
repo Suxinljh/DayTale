@@ -70,16 +70,19 @@ struct SettingsView: View {
         }
         .padding(16)
         .background(Theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
     }
 
     /// Two account-level defaults the Web has had since V1.0: which album the
-    /// featured page opens, and how a moment's photos are laid out.
+    /// featured page opens, and how a moment's photos are laid out. Each is its
+    /// own card, and the layout explanation sits outside the card so the row
+    /// itself stays a single line of label plus value.
     private var preferenceSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "偏好")
-            VStack(spacing: 0) {
-                preferenceRow(title: "精选相册", subtitle: nil) {
+
+            card {
+                preferenceRow(title: "精选相册") {
                     Menu {
                         Button("最新") { savePreference(featuredAlbumId: .some(nil)) }
                         ForEach(albums) { album in
@@ -92,13 +95,10 @@ struct SettingsView: View {
                     }
                     .disabled(isSavingPreference || albums.isEmpty)
                 }
+            }
 
-                rowDivider
-
-                preferenceRow(
-                    title: "照片布局",
-                    subtitle: "打开任意瞬间时的默认排列。在瞬间页面临时切换不会改这里。"
-                ) {
+            card {
+                preferenceRow(title: "照片布局") {
                     Menu {
                         Button("宫格") { savePreference(photoLayout: "grid") }
                         Button("时间线") { savePreference(photoLayout: "timeline") }
@@ -108,8 +108,11 @@ struct SettingsView: View {
                     .disabled(isSavingPreference)
                 }
             }
-            .background(Theme.raised)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            Text("打开任意瞬间时的默认排列。在瞬间页面临时切换不会改这里。")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 4)
         }
     }
 
@@ -123,30 +126,24 @@ struct SettingsView: View {
 
     private func preferenceRow<Accessory: View>(
         title: String,
-        subtitle: String?,
         @ViewBuilder accessory: () -> Accessory
     ) -> some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
             Spacer(minLength: 12)
             accessory()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 15)
     }
 
+    /// The current value reads as plain text plus a caret: the row already
+    /// looks tappable, and a filled pill made the preference cards taller than
+    /// every other card on the page.
     private func pillValue(_ text: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(text)
                 .font(.footnote)
                 .foregroundStyle(Theme.ink)
@@ -155,9 +152,8 @@ struct SettingsView: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Theme.muted)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .background(Color.white.opacity(0.06), in: Capsule())
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
     }
 
     /// Three independent stats rather than one card split by rules: quota,
@@ -198,7 +194,7 @@ struct SettingsView: View {
                 .tint(Theme.accent)
                 .padding(16)
                 .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                 .onChange(of: wifiOnlyUploads) { _, newValue in
                     // Turning the limit off should not wait for a network change.
                     if !newValue {
@@ -248,7 +244,9 @@ struct SettingsView: View {
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "账号")
-            VStack(spacing: 0) {
+            // Two separate cards: password and account deletion are different
+            // decisions, so they do not share one box cut by a rule.
+            VStack(spacing: 10) {
                 Button {
                     showsPassword = true
                 } label: {
@@ -258,9 +256,9 @@ struct SettingsView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                 .disabled(app.passwordSet == nil)
-
-                rowDivider
 
                 Button {
                     showsDeletion = true
@@ -268,20 +266,21 @@ struct SettingsView: View {
                     rowLabel(title: "注销账号", subtitle: nil)
                 }
                 .buttonStyle(.plain)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                 // Needs a password to prove identity server-side (plan §4.1).
                 .disabled(app.passwordSet != true)
             }
-            .background(Theme.raised)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            // Signing out leaves the account, not just the screen, so it keeps its
-            // own card and the destructive tint instead of becoming a quiet row.
+            // Signing out leaves the account, not just the screen. It stays a
+            // bare destructive label rather than a card, so it reads as an exit
+            // rather than one more setting to open.
             Button {
                 showSignOut = true
             } label: {
                 VStack(spacing: 4) {
                     Text("退出登录")
-                        .font(.subheadline)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(
                             app.passwordSet == false
                                 ? Theme.muted
@@ -294,9 +293,8 @@ struct SettingsView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             // Without a password the account could neither sign back in nor be
@@ -326,6 +324,12 @@ struct SettingsView: View {
         return email.split(separator: "@").first.map(String.init) ?? "—"
     }
 
+    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .background(Theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+    }
+
     private func statCard(_ label: String, _ value: String, note: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
@@ -345,7 +349,7 @@ struct SettingsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
         .background(Theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
     }
 
     private func linkRow(title: String, subtitle: String?, value: String? = nil) -> some View {
@@ -372,7 +376,7 @@ struct SettingsView: View {
         }
         .padding(16)
         .background(Theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
     }
 
     /// Row inside a shared card: no background of its own, just the chevron.
@@ -396,13 +400,6 @@ struct SettingsView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 15)
         .contentShape(Rectangle())
-    }
-
-    private var rowDivider: some View {
-        Rectangle()
-            .fill(Theme.line)
-            .frame(height: 1)
-            .padding(.leading, 16)
     }
 
     private func load() async {

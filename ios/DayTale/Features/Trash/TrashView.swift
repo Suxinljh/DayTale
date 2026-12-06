@@ -146,7 +146,7 @@ struct TrashView: View {
         }
         .padding(12)
         .background(Theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
     }
 
     private func subtitle(_ item: TrashItem) -> String {

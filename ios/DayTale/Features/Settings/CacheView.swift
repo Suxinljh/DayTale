@@ -73,7 +73,7 @@ struct CacheView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
     }
 
     private func clearCache() {
