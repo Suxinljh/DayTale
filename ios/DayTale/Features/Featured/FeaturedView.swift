@@ -23,6 +23,15 @@ struct FeaturedView: View {
     @State private var insertTileShown = false
     @State private var insertRevealTask: Task<Void, Never>?
 
+    /// Light haptics: one tick when the strip lands on another moment (the
+    /// same weight iOS gives a picker), one when the add button is pressed.
+    /// Both are `selection`, the lightest the system offers.
+    @State private var switchPulse = 0
+    @State private var addPulse = 0
+    /// Scrubbing fast crosses several cards in a few dozen milliseconds; one
+    /// tick per 100ms keeps that a couple of light taps instead of a buzz.
+    @State private var lastSwitchTick = Date.distantPast
+
     /// The album the page follows: the one marked featured in settings, else the
     /// most recently updated (the albums endpoint sorts by that).
     private var activeAlbum: AlbumSummary? {
@@ -106,6 +115,18 @@ struct FeaturedView: View {
         .onChange(of: openedMoment) { _, moment in
             if moment != nil { closeInsert() }
         }
+        // The strip's focus also passes through the slot's own id while the
+        // insertion is open, and starts at nil on load — neither is a switch.
+        .onChange(of: focusedId) { old, new in
+            let now = Date()
+            guard StripHaptic.allowsSwitch(
+                from: old, to: new, lastTick: lastSwitchTick, now: now
+            ) else { return }
+            lastSwitchTick = now
+            switchPulse += 1
+        }
+        .sensoryFeedback(.selection, trigger: switchPulse)
+        .sensoryFeedback(.selection, trigger: addPulse)
         .navigationDestination(item: $openedMoment) { moment in
             MomentView(moment: moment)
         }
@@ -224,6 +245,9 @@ struct FeaturedView: View {
     /// animating both at once dragged the flight path sideways.
     private func openInsert() {
         guard insertAnchorId == nil else { return }
+        // The press lands before anything moves, so the tap is acknowledged
+        // even when the sheet opens instead of the slot.
+        addPulse += 1
         guard let anchor = focusedMoment?.id else {
             isImporting = true
             return
