@@ -10,9 +10,8 @@ struct MomentStrip: View {
     let moments: [MomentSummary]
     /// The card the page is "on" — reported back so the heading can track it.
     @Binding var focusedId: String?
-    /// Opening the focused card; tapping is unambiguous on touch (a drag does
-    /// not fire a tap), so no separate "view" button is needed.
-    let onOpen: (MomentSummary) -> Void
+    /// Cards are a scrub surface only; opening one is the page's job (the
+    /// 「查看」 button), so a stray tap while scrolling cannot leave the page.
     var onReachEnd: (() -> Void)?
 
     private var height: CGFloat {
@@ -24,12 +23,7 @@ struct MomentStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
                     ForEach(moments) { moment in
-                        Button {
-                            onOpen(moment)
-                        } label: {
-                            frame(moment, maxWidth: proxy.size.width - 56)
-                        }
-                        .buttonStyle(.plain)
+                        frame(moment, maxWidth: proxy.size.width - 56)
                         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.88)

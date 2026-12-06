@@ -9,6 +9,7 @@ struct FeaturedView: View {
     @State private var nextCursor: String?
     @State private var focusedId: String?
     @State private var openedMoment: MomentSummary?
+    @State private var isImporting = false
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var cachedAt: Date?
@@ -77,6 +78,12 @@ struct FeaturedView: View {
         .navigationDestination(item: $openedMoment) { moment in
             MomentView(moment: moment)
         }
+        .sheet(isPresented: $isImporting) {
+            if let album = activeAlbum {
+                ImportSheet(mode: .newMoment(album))
+                    .environment(app)
+            }
+        }
     }
 
     private var header: some View {
@@ -139,7 +146,6 @@ struct FeaturedView: View {
                 MomentStrip(
                     moments: moments,
                     focusedId: $focusedId,
-                    onOpen: { openedMoment = $0 },
                     onReachEnd: {
                         if let nextCursor {
                             Task { await loadMore(cursor: nextCursor) }
@@ -147,6 +153,19 @@ struct FeaturedView: View {
                     }
                 )
             }
+
+            // The Web's pair of round actions: the strip scrubs, these decide.
+            HStack(spacing: 12) {
+                if focusedMoment != nil {
+                    CircleActionButton(systemImage: "eye", label: "查看") {
+                        openedMoment = focusedMoment
+                    }
+                }
+                CircleActionButton(systemImage: "plus", label: "添加") {
+                    isImporting = true
+                }
+            }
+            .padding(.top, 2)
         }
     }
 
@@ -239,4 +258,23 @@ private struct FeaturedSnapshot: Codable {
     let featuredAlbumId: String?
     /// Optional so snapshots written before the strip existed still decode.
     var moments: [MomentSummary]?
+}
+
+/// Round icon button used under the featured strip, matching the Web's pair.
+private struct CircleActionButton: View {
+    let systemImage: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 40, height: 40)
+                .background(Theme.raised, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
 }
