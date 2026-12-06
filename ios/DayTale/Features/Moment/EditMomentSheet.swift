@@ -104,7 +104,14 @@ struct EditMomentSheet: View {
                             Color.clear
                                 .frame(width: 76, height: 76)
                                 .overlay {
-                                    RemoteImage(url: URL(string: asset.thumbnailUrl ?? ""))
+                                    RemoteImage(
+                                        url: AccessURLStore.shared.url(
+                                            assetId: asset.id,
+                                            variant: .thumbnail,
+                                            fallback: asset.thumbnailUrl
+                                        ),
+                                        assetId: asset.id
+                                    )
                                 }
                                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 .overlay {

@@ -5,6 +5,10 @@ import SwiftUI
 struct RemoteImage: View {
     let url: URL?
     var contentMode: ContentMode = .fill
+    /// When known, a failed request is retried once with a freshly signed URL
+    /// (V2.0 PRD §8.1) instead of leaving a permanent placeholder.
+    var assetId: String?
+    var variant: ImageVariant = .thumbnail
 
     @State private var image: UIImage?
     @State private var failed = false
@@ -39,15 +43,25 @@ struct RemoteImage: View {
             failed = true
             return
         }
-        if let hit = ImagePipeline.shared.cachedImage(for: url) {
-            image = hit
-            failed = false
-            return
-        }
         image = nil
         failed = false
-        let loaded = await ImagePipeline.shared.image(for: url)
+
+        var loaded = await fetch(url)
+        if loaded == nil, let assetId,
+           let fresh = await AccessURLStore.shared.refresh(assetId, variant: variant),
+           fresh != url {
+            loaded = await fetch(fresh)
+        }
         image = loaded
         failed = loaded == nil
+    }
+
+    /// Cache hit first, so a re-signed URL for bytes already on disk costs
+    /// nothing — the pipeline keys on the asset path, not the signature.
+    private func fetch(_ url: URL) async -> UIImage? {
+        if let hit = ImagePipeline.shared.cachedImage(for: url) {
+            return hit
+        }
+        return await ImagePipeline.shared.image(for: url)
     }
 }

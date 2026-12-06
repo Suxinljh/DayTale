@@ -217,15 +217,28 @@ struct PhotoViewerView: View {
     }
 
     private func originalURL(for asset: PhotoAsset) -> URL? {
-        URL(string: asset.originalUrl ?? asset.thumbnailUrl ?? "")
+        AccessURLStore.shared.url(
+            assetId: asset.id,
+            variant: .original,
+            fallback: asset.originalUrl ?? asset.thumbnailUrl
+        )
     }
 
     private func preloadNeighbours() {
-        for offset in [-1, 1] {
-            let position = index + offset
-            guard assets.indices.contains(position),
-                  let url = originalURL(for: assets[position]) else { continue }
-            Task { _ = await ImagePipeline.shared.image(for: url) }
+        let window = [index - 1, index, index + 1]
+            .filter { assets.indices.contains($0) }
+            .map { assets[$0].id }
+
+        // Sign the window in one call before any of it is requested, so a
+        // viewer opened after the list URLs expired does not race a 403.
+        Task {
+            await AccessURLStore.shared.warm(window, variant: .original)
+            for assetId in window {
+                guard let position = assets.firstIndex(where: { $0.id == assetId }),
+                      [index - 1, index + 1].contains(position),
+                      let url = originalURL(for: assets[position]) else { continue }
+                _ = await ImagePipeline.shared.image(for: url)
+            }
         }
     }
 }
