@@ -12,6 +12,10 @@ struct MomentView: View {
     @State private var errorMessage: String?
     @State private var viewer: ViewerSelection?
     @State private var isImporting = false
+    @State private var isEditing = false
+    /// Set after a successful edit so the header and title reflect the new values
+    /// without waiting for the parent list to refetch.
+    @State private var detail: MomentSummary?
 
     private let columns = Array(
         repeating: GridItem(.flexible(), spacing: 2),
@@ -68,20 +72,34 @@ struct MomentView: View {
             .padding(.bottom, 32)
         }
         .background(Theme.paper)
-        .navigationTitle(moment.title)
+        .navigationTitle(shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    isImporting = true
+                Menu {
+                    Button {
+                        isEditing = true
+                    } label: {
+                        Label("编辑瞬间", systemImage: "pencil")
+                    }
+                    Button {
+                        isImporting = true
+                    } label: {
+                        Label("添加照片", systemImage: "plus")
+                    }
                 } label: {
-                    Image(systemName: "plus")
+                    Image(systemName: "ellipsis.circle")
                 }
                 .tint(Theme.accent)
             }
         }
         .sheet(isPresented: $isImporting) {
             ImportSheet(mode: .append(moment))
+        }
+        .sheet(isPresented: $isEditing) {
+            EditMomentSheet(moment: shown, assets: assets) { updated in
+                detail = updated
+            }
         }
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load(reset: true) }
@@ -93,16 +111,18 @@ struct MomentView: View {
         }
     }
 
+    private var shown: MomentSummary { detail ?? moment }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Format.eventDate(moment.eventDate))
+            Text(Format.eventDate(shown.eventDate))
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(Theme.muted)
-            Text(moment.title)
+            Text(shown.title)
                 .font(.display(.title))
                 .foregroundStyle(Theme.ink)
-            if let description = moment.description, !description.isEmpty {
+            if let description = shown.description, !description.isEmpty {
                 Text(description)
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)

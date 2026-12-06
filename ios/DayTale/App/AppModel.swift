@@ -40,6 +40,12 @@ final class AppModel {
         }
     }
 
+    /// Lets a screen announce that library data changed outside the import queue
+    /// (editing, deleting), so cached lists refetch.
+    func notifyLibraryChanged() {
+        libraryRevision += 1
+    }
+
     // MARK: - Lifecycle
 
     /// Restores a Keychain token on launch and validates it against
