@@ -240,33 +240,3 @@ private struct FeaturedSnapshot: Codable {
     /// Optional so snapshots written before the strip existed still decode.
     var moments: [MomentSummary]?
 }
-
-struct AlbumRow: View {
-    let album: AlbumSummary
-
-    var body: some View {
-        HStack(spacing: 14) {
-            CoverStack(urls: album.coverImages.map(AlbumSummary.url), cornerRadius: 12)
-                .frame(width: 64, height: 64)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(album.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                Text("\(album.momentCount) 个瞬间 · \(album.photoCount) 张照片")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.muted)
-            }
-
-            Spacer()
-
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
-        }
-        .padding(10)
-        .background(Theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}

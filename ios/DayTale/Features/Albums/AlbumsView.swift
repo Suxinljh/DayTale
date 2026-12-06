@@ -15,6 +15,8 @@ struct AlbumsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                header
+
                 if let totals {
                     Text("\(totals.albums) 个相册 · \(totals.moments) 个瞬间 · \(totals.photos) 张照片")
                         .font(.caption)
@@ -40,12 +42,19 @@ struct AlbumsView: View {
                         message: "点击右上角新建一个相册，例如「2026」。"
                     )
                 } else {
-                    LazyVStack(spacing: 10) {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 12),
+                            GridItem(.flexible(), spacing: 12),
+                        ],
+                        alignment: .leading,
+                        spacing: 22
+                    ) {
                         ForEach(albums) { album in
                             NavigationLink {
                                 TimelineView(album: album)
                             } label: {
-                                AlbumRow(album: album)
+                                AlbumCard(album: album)
                             }
                             .buttonStyle(.plain)
                         }
@@ -72,18 +81,9 @@ struct AlbumsView: View {
             .padding(.bottom, 32)
         }
         .background(Theme.paper)
-        .navigationTitle("我的相册")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showCreate = true
-                } label: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(Theme.ink)
-                }
-            }
-        }
+        // The heading shares its row with the create button, so the large
+        // navigation title would only repeat it one line higher.
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load(reset: true) }
         .task { if albums.isEmpty { await load(reset: true) } }
         .sheet(isPresented: $showCreate) {
@@ -94,6 +94,28 @@ struct AlbumsView: View {
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load(reset: true) }
         }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("我的相册")
+                .font(.display(.largeTitle))
+                .foregroundStyle(Theme.ink)
+            Spacer(minLength: 12)
+            Button {
+                showCreate = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.raised)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 8 }
+        }
+        .padding(.top, 6)
     }
 
     private func load(reset: Bool) async {
@@ -156,4 +178,52 @@ struct AlbumsView: View {
 private struct AlbumSnapshot: Codable {
     let albums: [AlbumSummary]
     let totals: LibraryTotals?
+}
+
+/// Album tile in the 2-column grid: the Web's `AlbumCard` — stacked cover,
+/// then title, then counts.
+struct AlbumCard: View {
+    let album: AlbumSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    CoverStack(urls: album.coverImages.map(AlbumSummary.url))
+                }
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(album.title)
+                    .font(.system(size: 17))
+                    .tracking(-0.2)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if album.featured {
+                    Text("精选")
+                        .font(.system(size: 9, weight: .medium))
+                        .tracking(1.2)
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                }
+            }
+            .padding(.top, 11)
+
+            Text("\(album.momentCount) 个瞬间 · \(album.photoCount) 张照片")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .padding(.top, 5)
+
+            Text("更新于 \(Format.relative(album.updatedAt))")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
