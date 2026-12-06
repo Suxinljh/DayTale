@@ -56,6 +56,7 @@ struct MomentView: View {
             // Clear the floating tab bar, which the scroll view runs under.
             .padding(.bottom, 104)
         }
+        .sensoryFeedback(.selection, trigger: layout)
         .background(Theme.paper)
         .navigationTitle(shown.title)
         .navigationBarTitleDisplayMode(.inline)

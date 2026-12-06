@@ -23,8 +23,16 @@ struct ImportSheet: View {
     @State private var isLoadingSelection = false
     @State private var isImporting = false
     @State private var errorMessage: String?
+    @State private var successPulse = 0
+    @State private var errorPulse = 0
 
     var body: some View {
+        content
+            .sensoryFeedback(.success, trigger: successPulse)
+            .sensoryFeedback(.error, trigger: errorPulse)
+    }
+
+    private var content: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -262,10 +270,16 @@ struct ImportSheet: View {
             // Failures stay on screen so they can be retried; a clean run closes
             // itself and the timeline refetches.
             let failed = app.importCoordinator.items.contains { $0.state == .failed }
-            if !failed { dismiss() }
+            if failed {
+                errorPulse += 1
+            } else {
+                successPulse += 1
+                dismiss()
+            }
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
+            errorPulse += 1
         }
     }
 

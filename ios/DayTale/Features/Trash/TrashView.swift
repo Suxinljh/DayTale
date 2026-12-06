@@ -14,8 +14,16 @@ struct TrashView: View {
     @State private var errorMessage: String?
     @State private var isConfirmingEmpty = false
     @State private var isConfirmingPurge: TrashItem?
+    @State private var successPulse = 0
+    @State private var errorPulse = 0
 
     var body: some View {
+        content
+            .sensoryFeedback(.success, trigger: successPulse)
+            .sensoryFeedback(.error, trigger: errorPulse)
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if isLoading {
@@ -197,9 +205,11 @@ struct TrashView: View {
             )
             items.removeAll { $0.id == item.id && $0.type == item.type }
             app.notifyLibraryChanged()
+            successPulse += 1
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
+            errorPulse += 1
         }
     }
 
@@ -216,9 +226,11 @@ struct TrashView: View {
             default: ImagePipeline.shared.invalidateAsset(item.id)
             }
             items.removeAll { $0.id == item.id && $0.type == item.type }
+            successPulse += 1
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
+            errorPulse += 1
         }
     }
 

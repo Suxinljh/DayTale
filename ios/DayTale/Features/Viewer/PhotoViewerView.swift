@@ -19,6 +19,8 @@ struct PhotoViewerView: View {
     @State private var isLoadingInfo = false
     @State private var actionMessage: String?
     @State private var isBusy = false
+    @State private var successPulse = 0
+    @State private var errorPulse = 0
 
     @Environment(\.dismiss) private var dismiss
 
@@ -110,6 +112,8 @@ struct PhotoViewerView: View {
         } message: {
             Text("照片会进入回收站，保留 7 天。")
         }
+        .sensoryFeedback(.success, trigger: successPulse)
+        .sensoryFeedback(.error, trigger: errorPulse)
         .onAppear { preloadNeighbours() }
         .onChange(of: index) { _, _ in
             actionMessage = nil
@@ -135,9 +139,11 @@ struct PhotoViewerView: View {
         deleteError = nil
 
         if await onDelete(assets[index]) {
+            successPulse += 1
             dismiss()
         } else {
             deleteError = "删除失败，请稍后重试。"
+            errorPulse += 1
         }
     }
 
@@ -197,8 +203,10 @@ struct PhotoViewerView: View {
         do {
             try await PhotoExport.saveToLibrary(data, filename: asset.filename)
             actionMessage = "已保存到相册"
+            successPulse += 1
         } catch {
             actionMessage = error.localizedDescription
+            errorPulse += 1
         }
     }
 
