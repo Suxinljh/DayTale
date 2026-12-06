@@ -1,6 +1,6 @@
 {
   "name": "daytale",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "private": true,
   "type": "module",
   "description": "DayTale — a personal photo journal organized by time. Every day has a story.",
