@@ -14,6 +14,14 @@ struct FeaturedView: View {
     @State private var errorMessage: String?
     @State private var cachedAt: Date?
 
+    /// Insert-a-moment choreography (Web Animation-PRD §12, mirrored here).
+    /// The anchor is the moment the slot opens after; while set, the strip is
+    /// locked and the add button has flown into the slot's tile.
+    @Namespace private var insertNamespace
+    @State private var insertAnchorId: String?
+    @State private var insertContentShown = false
+    @State private var insertRevealTask: Task<Void, Never>?
+
     /// The album the page follows: the one marked featured in settings, else the
     /// most recently updated (the albums endpoint sorts by that).
     private var activeAlbum: AlbumSummary? {
@@ -27,6 +35,16 @@ struct FeaturedView: View {
     private var focusedMoment: MomentSummary? {
         guard let focusedId else { return moments.first }
         return moments.first(where: { $0.id == focusedId }) ?? moments.first
+    }
+
+    /// While the slot is open the heading stays on the anchor moment, even if
+    /// the strip's scroll position reports a different focus mid-animation.
+    private var displayedMoment: MomentSummary? {
+        if let insertAnchorId,
+           let anchored = moments.first(where: { $0.id == insertAnchorId }) {
+            return anchored
+        }
+        return focusedMoment
     }
 
     var body: some View {
@@ -68,12 +86,24 @@ struct FeaturedView: View {
                 .frame(minHeight: proxy.size.height - 24)
             }
             .background(Theme.paper)
+            // A plain tap anywhere outside the slot cancels the insertion.
+            // Buttons (the slot itself, 查看, tabs) consume their own taps,
+            // so this only fires on the "empty" page and the strip's cards.
+            .onTapGesture { closeInsert() }
         }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
         .task { await load() }
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load() }
+        }
+        .onChange(of: isImporting) { _, shown in
+            // The sheet covers the stage; whether it published or was
+            // dismissed, the insertion is over when it comes down.
+            if !shown { closeInsert() }
+        }
+        .onChange(of: openedMoment) { _, moment in
+            if moment != nil { closeInsert() }
         }
         .navigationDestination(item: $openedMoment) { moment in
             MomentView(moment: moment)
@@ -126,9 +156,9 @@ struct FeaturedView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity)
 
-                if let focusedMoment {
+                if let displayedMoment {
                     Text(
-                        "\(Format.eventDate(focusedMoment.eventDate)) · \(focusedMoment.photoCount) 张照片"
+                        "\(Format.eventDate(displayedMoment.eventDate)) · \(displayedMoment.photoCount) 张照片"
                     )
                     .font(.caption2)
                     .monospacedDigit()
@@ -146,6 +176,10 @@ struct FeaturedView: View {
                 MomentStrip(
                     moments: moments,
                     focusedId: $focusedId,
+                    insertAfterId: insertAnchorId,
+                    insertNamespace: insertNamespace,
+                    insertContentShown: insertContentShown,
+                    onInsertTap: { isImporting = true },
                     onReachEnd: {
                         if let nextCursor {
                             Task { await loadMore(cursor: nextCursor) }
@@ -154,15 +188,22 @@ struct FeaturedView: View {
                 )
             }
 
-            // The Web's pair of round actions: the strip scrubs, these decide.
+            // The Web's pair of rounded-square actions: the strip scrubs,
+            // these decide. While inserting, the add button has flown into
+            // the strip — its slot here stays reserved but empty.
             HStack(spacing: 12) {
-                if focusedMoment != nil {
-                    CircleActionButton(systemImage: "eye", label: "查看") {
-                        openedMoment = focusedMoment
+                if displayedMoment != nil {
+                    SquareActionButton(systemImage: "eye", label: "查看") {
+                        openedMoment = displayedMoment
                     }
                 }
-                CircleActionButton(systemImage: "plus", label: "添加") {
-                    isImporting = true
+                if insertAnchorId == nil {
+                    SquareActionButton(systemImage: "plus", label: "添加") {
+                        openInsert()
+                    }
+                    .matchedGeometryEffect(id: "featured-add", in: insertNamespace)
+                } else {
+                    Color.clear.frame(width: 40, height: 40)
                 }
             }
             .padding(.top, 2)
@@ -171,10 +212,50 @@ struct FeaturedView: View {
 
     private var headline: String {
         guard !moments.isEmpty else { return "还没有瞬间。" }
-        return focusedMoment?.title ?? ""
+        return displayedMoment?.title ?? ""
+    }
+
+    /// The add button takes off: the slot opens after the focused moment and
+    /// the tile flies in via matched geometry; decoration reveals one beat
+    /// later. With no moments there is nothing to anchor to — import directly.
+    private func openInsert() {
+        guard insertAnchorId == nil else { return }
+        guard let anchor = focusedMoment?.id else {
+            isImporting = true
+            return
+        }
+        withAnimation(InsertMotion.curve(InsertMotion.openDuration)) {
+            insertAnchorId = anchor
+            // Centre the slot: a landscape cover can fill the strip's width,
+            // so the boundary after it is not guaranteed to be on screen.
+            focusedId = InsertMotion.slotId
+        }
+        insertRevealTask?.cancel()
+        insertRevealTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(InsertMotion.revealDelayMilliseconds))
+            guard !Task.isCancelled, insertAnchorId != nil else { return }
+            withAnimation(.easeOut(duration: 0.25)) { insertContentShown = true }
+        }
+    }
+
+    /// Rewind from whatever pose the animations currently hold — SwiftUI
+    /// retargets in flight, so a tap outside mid-open stays smooth.
+    private func closeInsert() {
+        guard let anchor = insertAnchorId else { return }
+        insertRevealTask?.cancel()
+        withAnimation(InsertMotion.curve(InsertMotion.closeDuration)) {
+            insertAnchorId = nil
+            insertContentShown = false
+            // Scroll back to the moment the slot opened after.
+            focusedId = anchor
+        }
     }
 
     private func load() async {
+        // A reload can replace the moments array — drop any insertion in flight.
+        insertRevealTask?.cancel()
+        insertAnchorId = nil
+        insertContentShown = false
         if albums.isEmpty { isLoading = true }
         errorMessage = nil
         do {
@@ -260,8 +341,9 @@ private struct FeaturedSnapshot: Codable {
     var moments: [MomentSummary]?
 }
 
-/// Round icon button used under the featured strip, matching the Web's pair.
-private struct CircleActionButton: View {
+/// Rounded-square icon button used under the featured strip, matching the
+/// Web's pair (40pt plate, 12pt continuous corner).
+private struct SquareActionButton: View {
     let systemImage: String
     let label: String
     let action: () -> Void
@@ -272,7 +354,10 @@ private struct CircleActionButton: View {
                 .font(.system(size: 16, weight: .regular))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 40, height: 40)
-                .background(Theme.raised, in: Circle())
+                .background(
+                    Theme.raised,
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

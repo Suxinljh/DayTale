@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// Shared timing for the insert-a-moment choreography (Web Animation-PRD §12,
+/// mirrored on iOS): the add button flies into the strip, the dashed slot
+/// opens after the focused card, everything rewinds faster on cancel.
+enum InsertMotion {
+    static let openDuration = 0.35
+    static let closeDuration = 0.26
+    /// Delay before the slot's decoration (border, placeholder, hint) fades in.
+    static let revealDelayMilliseconds = 180
+    /// Scroll-position id of the slot: opening centres it, closing returns to
+    /// the anchor moment. A landscape cover can fill the strip's width, so
+    /// "after the focused card" is not guaranteed to be on screen otherwise.
+    static let slotId = "insert-slot"
+
+    static func curve(_ duration: Double) -> Animation {
+        UIAccessibility.isReduceMotionEnabled
+            ? .linear(duration: 0)
+            : .timingCurve(0.32, 0.72, 0, 1, duration: duration)
+    }
+}
+
 /// Filmstrip of a single album's moments: one frame near the centre at full
 /// size, neighbours shrinking and fading away, snapping frame by frame.
 ///
@@ -10,6 +30,15 @@ struct MomentStrip: View {
     let moments: [MomentSummary]
     /// The card the page is "on" — reported back so the heading can track it.
     @Binding var focusedId: String?
+    /// When set, a dashed insertion slot opens right after this moment and the
+    /// strip locks — the page owns the choreography (see `InsertMotion`).
+    var insertAfterId: String?
+    /// Shared namespace for the add button's flight into the slot's tile.
+    var insertNamespace: Namespace.ID?
+    /// Decoration reveal, one beat behind the flight.
+    var insertContentShown = false
+    /// The whole slot is the tap target; the tile inside is decoration.
+    var onInsertTap: (() -> Void)?
     /// Cards are a scrub surface only; opening one is the page's job (the
     /// 「查看」 button), so a stray tap while scrolling cannot leave the page.
     var onReachEnd: (() -> Void)?
@@ -32,12 +61,19 @@ struct MomentStrip: View {
                         .onAppear {
                             if moment.id == moments.last?.id { onReachEnd?() }
                         }
+
+                        // The slot rides the same layout animation as the
+                        // cards: inserting it slides the right neighbours away.
+                        if moment.id == insertAfterId {
+                            insertionSlot.id(InsertMotion.slotId)
+                        }
                     }
                 }
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $focusedId, anchor: .center)
+            .scrollDisabled(insertAfterId != nil)
             .contentMargins(.horizontal, 20, for: .scrollContent)
         }
         .frame(height: height)
@@ -70,5 +106,71 @@ struct MomentStrip: View {
               let coverHeight = moment.coverHeight,
               width > 0, coverHeight > 0 else { return 1 }
         return max(CGFloat(width) / CGFloat(coverHeight), 0.4)
+    }
+
+    /// The dashed drop zone. Left column: an example image plate above the add
+    /// tile (the flight's landing pad); right: the hint, two characters a line.
+    /// Decoration fades in one beat late; the tile never fades — it is the
+    /// matched-geometry destination and must exist for the whole flight.
+    private var insertionSlot: some View {
+        let boxWidth = (height * 0.72).rounded()
+        return Button {
+            onInsertTap?()
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(
+                        Theme.muted.opacity(0.55),
+                        style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [5, 8])
+                    )
+                    .opacity(insertContentShown ? 1 : 0)
+
+                HStack(spacing: 20) {
+                    VStack(spacing: 12) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 22))
+                            .foregroundStyle(Theme.muted)
+                            .frame(width: 56, height: 56)
+                            .background(
+                                Theme.raised,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+                            .opacity(insertContentShown ? 1 : 0)
+
+                        insertTile
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("在此")
+                        Text("添加")
+                        Text("瞬间")
+                    }
+                    .font(.display(.footnote))
+                    .foregroundStyle(Theme.muted)
+                    .opacity(insertContentShown ? 1 : 0)
+                }
+            }
+            .frame(width: boxWidth, height: height)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("添加瞬间")
+    }
+
+    @ViewBuilder
+    private var insertTile: some View {
+        let plate = Image(systemName: "plus")
+            .font(.system(size: 18, weight: .regular))
+            .foregroundStyle(Theme.ink)
+            .frame(width: 48, height: 48)
+            .background(
+                Theme.raised,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+        if let insertNamespace {
+            plate.matchedGeometryEffect(id: "featured-add", in: insertNamespace)
+        } else {
+            plate
+        }
     }
 }

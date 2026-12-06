@@ -204,3 +204,5 @@
 **减动效**：跳过飞行与全部过渡，虚线框直接呈现终态、磁贴直接可见；取消同样瞬时。
 
 **落点**：`MomentStrip.tsx`（overlay + 让位 + 锁定）、`FeaturedPage.tsx`（相位状态机 + 克隆 + 取消监听）、`index.css`（`.insertion-frame` / `.insertion-item` / `.insertion-tile`，含 `prefers-reduced-motion` 兜底）。
+
+**iOS 镜像**（`ios/DayTale/Features/Featured/`）：`matchedGeometryEffect` 承担飞行，插入槽进 `LazyHStack` 让卡片自然让位，`scrollPosition` 把槽居中（横版封面占满宽度时插入点不在屏内）；时序常量在 `InsertMotion`，与本表一致，减动效走 `UIAccessibility.isReduceMotionEnabled`。
