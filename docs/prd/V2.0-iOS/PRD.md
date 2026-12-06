@@ -67,7 +67,7 @@ V2.0 在**不改变产品哲学与后端契约**的前提下，交付原生 iOS 
 | 模块       | 功能                                             | 对应 V1.0 能力           |
 | -------- | ---------------------------------------------- | -------------------- |
 | 认证       | 邮箱密码注册 / 登录 / 登出，会话持久化                         | Better Auth          |
-| Featured | 精选相册展示、设置精选、其他相册入口                             | PRD §5               |
+| Featured | 精选相册的瞬间胶片条（横滑、居中标题跟随）、设置精选                      | PRD §5               |
 | Albums   | 相册列表 / 创建 / 编辑 / 删除、统计展示                       | PRD §6               |
 | Timeline | 相册时间线、Moment 封面、游标分页加载                         | PRD §7               |
 | Moment   | 草稿创建 / 恢复 / 编辑 / 发布 / 删除，eventDate 选择与 EXIF 预填 | PRD §8               |
@@ -455,7 +455,7 @@ V1.0 为 Session Cookie；iOS 采用 `Authorization: Bearer <session token>`：
 | iOS 页面                 | 对应 Web 路由                 | 说明                             |
 | ---------------------- | ------------------------- | ------------------------------ |
 | SignIn / SignUp        | `/sign-in` 等              | 邮箱密码                           |
-| FeaturedTab            | `/`                       | 精选相册 + 其他相册                    |
+| FeaturedTab            | `/`                       | 精选相册的瞬间胶片条，点卡片进瞬间，相册名进时间线        |
 | AlbumsTab              | `/albums`                 | 列表、创建、编辑、删除                    |
 | AlbumTimeline          | `/albums/:id`             | 时间线、游标分页、草稿恢复入口                |
 | MomentDetail           | `/albums/:id/moments/:id` | 网格 / 瀑布流、布局切换（账号默认值走 settings） |

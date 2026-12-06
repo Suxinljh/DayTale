@@ -53,13 +53,14 @@ struct MomentView: View {
                 }
             }
             .padding(.horizontal, 2)
-            // Clear the floating tab bar, which the scroll view runs under.
-            .padding(.bottom, 104)
+            .padding(.bottom, 32)
         }
         .sensoryFeedback(.selection, trigger: layout)
         .background(Theme.paper)
         .navigationTitle(shown.title)
         .navigationBarTitleDisplayMode(.inline)
+        // A moment is its own place: the tab bar would only cover photos.
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

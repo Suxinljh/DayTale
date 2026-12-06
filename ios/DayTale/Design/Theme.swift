@@ -26,6 +26,13 @@ extension Font {
     static func display(_ style: Font.TextStyle) -> Font {
         .system(style, design: .serif)
     }
+
+    /// The wordmark is Montserrat Bold, the Web's `--font-sans` face. The Web
+    /// pulls it from Google Fonts; the bundle carries the cut so the brand mark
+    /// renders identically offline (Info.plist `UIAppFonts`).
+    static func brand(_ size: CGFloat = 34) -> Font {
+        .custom("Montserrat-Bold", size: size)
+    }
 }
 
 extension View {

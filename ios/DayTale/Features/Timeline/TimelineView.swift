@@ -76,6 +76,8 @@ struct TimelineView: View {
         .background(Theme.paper)
         .navigationTitle(shown.title)
         .navigationBarTitleDisplayMode(.inline)
+        // An album is a place of its own; the tab bar stays on the root screens.
+        .toolbar(.hidden, for: .tabBar)
         .refreshable { await load(reset: true) }
         .task { if moments.isEmpty { await load(reset: true) } }
         .toolbar {

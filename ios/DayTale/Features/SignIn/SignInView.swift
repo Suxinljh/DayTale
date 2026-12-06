@@ -57,7 +57,7 @@ struct SignInView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("DayTale")
-                .font(.display(.largeTitle))
+                .font(.brand(34))
                 .foregroundStyle(Theme.ink)
             Text("Every day has a story.")
                 .font(.subheadline)

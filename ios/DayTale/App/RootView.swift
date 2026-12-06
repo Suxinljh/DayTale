@@ -43,7 +43,7 @@ private struct SplashView: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("DayTale")
-                .font(.display(.largeTitle))
+                .font(.brand(34))
                 .foregroundStyle(Theme.ink)
             ProgressView()
                 .tint(Theme.muted)
