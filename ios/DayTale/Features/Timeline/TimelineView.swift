@@ -36,7 +36,7 @@ struct TimelineView: View {
                         .tint(Theme.muted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 60)
-                } else if let errorMessage {
+                } else if let errorMessage, moments.isEmpty {
                     ErrorStateView(message: errorMessage) {
                         Task { await load(reset: true) }
                     }

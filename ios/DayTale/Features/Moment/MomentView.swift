@@ -35,7 +35,7 @@ struct MomentView: View {
                         .tint(Theme.muted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 60)
-                } else if let errorMessage {
+                } else if let errorMessage, assets.isEmpty {
                     ErrorStateView(message: errorMessage) {
                         Task { await load(reset: true) }
                     }
@@ -350,7 +350,11 @@ struct MomentView: View {
             // (PRD §8.1).
             Task { await AccessURLStore.shared.warm(page.data.map(\.id), variant: .thumbnail) }
         } catch {
-            errorMessage = error.localizedDescription
+            // Pull-to-refresh cancels the request it replaces; that is not a
+            // network failure and must not blank the page.
+            if (error as? APIError)?.isCancellation != true {
+                errorMessage = error.localizedDescription
+            }
         }
         isLoading = false
     }
@@ -371,7 +375,9 @@ struct MomentView: View {
             nextCursor = page.meta?.nextCursor
             Task { await AccessURLStore.shared.warm(page.data.map(\.id), variant: .thumbnail) }
         } catch {
-            errorMessage = error.localizedDescription
+            if (error as? APIError)?.isCancellation != true {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }
