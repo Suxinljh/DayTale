@@ -11,6 +11,8 @@ enum Theme {
     static let muted = Color(red: 0.459, green: 0.459, blue: 0.459)
     static let line = Color(red: 0.902, green: 0.902, blue: 0.902).opacity(0.1)
     static let accent = Color(red: 0.678, green: 0.365, blue: 0.957)
+    /// Destructive actions and inline failures (matches the Web `destructive`).
+    static let danger = Color(red: 1, green: 0.271, blue: 0.227)
 
     static let corner: CGFloat = 14
     static let cardGap: CGFloat = 20

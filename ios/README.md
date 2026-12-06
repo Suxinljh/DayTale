@@ -3,7 +3,7 @@
 V2.0 原生客户端（SwiftUI，最低 iOS 18）。产品与契约基线见
 `docs/prd/V2.0-iOS/PRD.md`；后端、数据库与对象存储完全复用 V1.0。
 
-## 当前进度（M1）
+## 当前进度（M1 + M2）
 
 已实现：
 
@@ -12,9 +12,11 @@ V2.0 原生客户端（SwiftUI，最低 iOS 18）。产品与契约基线见
 - 全屏查看器：左右翻页、双指 / 双击缩放、下拉关闭、相邻预载。
 - 二级图片缓存：`accountId + assetPath` 为键，签名参数不参与，登出即清空。
 - 设置页：云端存储用量、本地缓存占用与清理、退出登录。
+- 导入：PHPicker（不申请相册读取权限）、HEIC → JPEG + EXIF 保真、JPEG 缩略图、
+  持久化上传队列（杀进程可恢复）、草稿 / 发布、逐张进度与失败重试。
 
-未实现（按 PRD 后续里程碑）：照片导入与上传队列、HEIC 转换、编辑 / 删除、
-回收站、后台上传、注销账号。
+未实现（按 PRD 后续里程碑）：编辑 / 删除、回收站、后台上传、仅 Wi-Fi 开关、
+注销账号。
 
 ## 运行
 
@@ -29,7 +31,6 @@ V2.0 原生客户端（SwiftUI，最低 iOS 18）。产品与契约基线见
 `pnpm dev -- --host` 监听局域网。
 
 ## 命令行编译检查
-
 没有模拟器时，用 SDK 直接做类型检查 / 整模块编译：
 
 ```bash
@@ -43,6 +44,18 @@ xcrun --sdk iphonesimulator swiftc -typecheck -sdk "$SDK" \
 `application-identifier` / `keychain-access-groups`，`SecItemAdd` 会以
 `errSecMissingEntitlement (-34018)` 静默失败，表现为"每次重启都掉登录态"。
 这两条 entitlement 由 `DayTale.entitlements` 提供，ad-hoc 签名即可生效。
+
+## 转换保真回归
+
+HEIC → JPEG 的 EXIF 保真是导入链路的硬约束（PRD §4.3），用固定夹具跑：
+
+```bash
+ios/Tests/ImportNormalization/run.sh
+```
+
+脚本生成一张含 GPS、Orientation 6、Display P3、`DateTimeOriginal` 的 HEIC，
+转换后逐字段断言并打印 `ALL PASS`。只依赖 macOS 自带的 ImageIO 与 `sips`，
+不需要模拟器。
 
 ## 结构
 

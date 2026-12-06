@@ -1,0 +1,331 @@
+import PhotosUI
+import SwiftUI
+import UIKit
+
+/// New-moment import: pick with PHPicker (no library permission), confirm the
+/// date and name, then watch each photo go through the queue.
+struct ImportSheet: View {
+    let album: AlbumSummary
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selection: [PhotosPickerItem] = []
+    @State private var photos: [PickedPhoto] = []
+    @State private var title = ""
+    @State private var eventDate = Date()
+    @State private var isLoadingSelection = false
+    @State private var isImporting = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    if app.importCoordinator.isBusy || !app.importCoordinator.items.isEmpty {
+                        queueSection
+                    } else {
+                        picker
+
+                        if !photos.isEmpty {
+                            previewGrid
+                        }
+
+                        field(title: "瞬间名称") {
+                            TextField("例如：海边的一天", text: $title)
+                                .textInputAutocapitalization(.never)
+                        }
+
+                        field(title: "发生日期") {
+                            DatePicker("", selection: $eventDate, displayedComponents: .date)
+                                .labelsHidden()
+                                .datePickerStyle(.compact)
+                        }
+                    }
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                    }
+                }
+                .padding(20)
+            }
+            .background(Theme.paper)
+            .navigationTitle("添加瞬间")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(app.importCoordinator.isBusy ? "后台继续" : "关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if !app.importCoordinator.isBusy && app.importCoordinator.items.isEmpty {
+                        Button {
+                            Task { await startImport() }
+                        } label: {
+                            if isImporting {
+                                ProgressView().tint(Theme.ink)
+                            } else {
+                                Text("上传").bold()
+                            }
+                        }
+                        .disabled(photos.isEmpty || isImporting || isLoadingSelection)
+                    }
+                }
+            }
+            .onChange(of: selection) { _, items in
+                Task { await loadSelection(items) }
+            }
+        }
+        .interactiveDismissDisabled(app.importCoordinator.isBusy)
+    }
+
+    // MARK: - Queue
+
+    private var queueSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("\(doneCount) / \(app.importCoordinator.items.count) 已完成")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                if app.importCoordinator.isBusy {
+                    ProgressView().tint(Theme.muted)
+                }
+            }
+
+            ForEach(app.importCoordinator.items) { item in
+                HStack(spacing: 12) {
+                    QueuedThumbnail(url: item.thumbnailURL)
+                        .frame(width: 52, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.filename)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                        Text(statusText(item))
+                            .font(.caption2)
+                            .foregroundStyle(item.state == .failed ? Theme.danger : Theme.muted)
+                            .lineLimit(2)
+                        if item.state == .uploading || item.state == .completing {
+                            ProgressView(value: item.progress)
+                                .tint(Theme.accent)
+                        }
+                    }
+
+                    Spacer()
+
+                    if item.state == .failed {
+                        Button("重试") {
+                            Task { await app.importCoordinator.retry(clientId: item.id) }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(Theme.accent)
+                    } else if item.state == .done {
+                        Image(systemName: "checkmark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    private var doneCount: Int {
+        app.importCoordinator.items.filter { $0.state == .done }.count
+    }
+
+    private func statusText(_ item: ImportItem) -> String {
+        switch item.state {
+        case .staged: return "等待上传"
+        case .uploading: return "上传中 \(Int(item.progress * 100))%"
+        case .completing: return "确认中"
+        case .done: return "已完成"
+        case .failed: return item.failure ?? "上传失败"
+        }
+    }
+
+    // MARK: - Pieces
+
+    private var picker: some View {
+        PhotosPicker(
+            selection: $selection,
+            maxSelectionCount: 30,
+            selectionBehavior: .ordered,
+            matching: .images,
+            photoLibrary: .shared()
+        ) {
+            HStack(spacing: 10) {
+                Image(systemName: "photo.badge.plus")
+                Text(photos.isEmpty ? "选择照片" : "重新选择（已选 \(photos.count) 张）")
+                Spacer()
+                if isLoadingSelection { ProgressView().tint(Theme.muted) }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Theme.ink)
+            .padding(16)
+            .background(Theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+        }
+    }
+
+    private var previewGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            ForEach(Array(photos.enumerated()), id: \.offset) { _, photo in
+                LocalThumbnail(data: photo.data)
+                    .aspectRatio(1, contentMode: .fill)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+    }
+
+    private func field(title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+            content()
+                .foregroundStyle(Theme.ink)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+        }
+    }
+
+    // MARK: - Loading
+
+    private func loadSelection(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty else {
+            photos = []
+            return
+        }
+        isLoadingSelection = true
+        defer { isLoadingSelection = false }
+
+        var loaded: [PickedPhoto] = []
+        for (index, item) in items.enumerated() {
+            do {
+                // `.current` keeps the original HEIC bytes and its EXIF; asking
+                // Photos to convert would drop GPS and the original dimensions.
+                if let data = try await item.loadTransferable(type: Data.self) {
+                    let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                    loaded.append(PickedPhoto(data: data, filename: "photo-\(index + 1).\(ext)"))
+                }
+            } catch {
+                errorMessage = "有一张照片无法读取，已跳过。"
+            }
+        }
+        photos = loaded
+
+        if let first = loaded.first, let captured = ImageNormalizer.captureDate(in: first.data) {
+            eventDate = captured
+        }
+    }
+
+    private func startImport() async {
+        guard !photos.isEmpty else { return }
+        isImporting = true
+        errorMessage = nil
+        defer { isImporting = false }
+
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTitle = name.isEmpty ? defaultTitle(for: eventDate) : name
+
+        do {
+            try await app.importCoordinator.importPhotos(
+                photos,
+                albumId: album.id,
+                title: resolvedTitle,
+                eventDate: Self.dayFormatter.string(from: eventDate)
+            )
+            // Failures stay on screen so they can be retried; a clean run closes
+            // itself and the timeline refetches.
+            let failed = app.importCoordinator.items.contains { $0.state == .failed }
+            if !failed { dismiss() }
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    private func defaultTitle(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日的瞬间"
+        return formatter.string(from: date)
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+}
+
+/// Downsampled preview so a 30-photo selection does not materialise 30 full
+/// images in the layout pass.
+struct LocalThumbnail: View {    let data: Data
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.black
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
+            .clipped()
+            .task(id: data.count) {
+                guard image == nil else { return }
+                let bytes = data
+                image = await Task.detached(priority: .utility) {
+                    LocalThumbnail.downsample(bytes, maxPixel: 240)
+                }.value
+            }
+    }
+
+    static func downsample(_ data: Data, maxPixel: CGFloat) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: cgImage)
+    }
+}
+
+/// Preview for a file already staged in Application Support — the picker bytes
+/// are gone by the time the queue view renders.
+struct QueuedThumbnail: View {
+    let url: URL?
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color(white: 0.1)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
+            .clipped()
+            .task(id: url?.path) {
+                guard image == nil, let url else { return }
+                let path = url
+                image = await Task.detached(priority: .utility) {
+                    guard let data = try? Data(contentsOf: path) else { return nil }
+                    return LocalThumbnail.downsample(data, maxPixel: 160)
+                }.value
+            }
+    }
+}

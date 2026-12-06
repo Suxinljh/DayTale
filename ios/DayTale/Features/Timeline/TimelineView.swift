@@ -10,6 +10,7 @@ struct TimelineView: View {
     @State private var isLoading = true
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
+    @State private var isImporting = false
 
     var body: some View {
         ScrollView {
@@ -67,6 +68,23 @@ struct TimelineView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(reset: true) }
         .task { if moments.isEmpty { await load(reset: true) } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isImporting = true
+                } label: {
+                    Image(systemName: "plus")
+                        .foregroundStyle(Theme.ink)
+                }
+            }
+        }
+        .sheet(isPresented: $isImporting) {
+            ImportSheet(album: album)
+                .environment(app)
+        }
+        .onChange(of: app.libraryRevision) { _, _ in
+            Task { await load(reset: true) }
+        }
     }
 
     private var albumHeader: some View {

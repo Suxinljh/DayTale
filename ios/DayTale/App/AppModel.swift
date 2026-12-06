@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftData
 import SwiftUI
 import os
 
@@ -18,6 +19,10 @@ final class AppModel {
     private let auth: AuthService
     private let keychain = KeychainStore()
     private let log = Logger(subsystem: "top.luckysuxin.daytale", category: "app")
+    /// Owns the persistent upload queue for the whole session.
+    let importCoordinator: ImportCoordinator
+    /// Bumped whenever an import publishes, so lists know to refetch.
+    private(set) var libraryRevision = 0
 
     private(set) var phase: Phase = .loading
 
@@ -25,6 +30,14 @@ final class AppModel {
         let client = APIClient(baseURL: baseURL)
         self.client = client
         self.auth = AuthService(client: client)
+        let container = ImportStore.container()
+        self.importCoordinator = ImportCoordinator(
+            client: client,
+            context: ModelContext(container)
+        )
+        self.importCoordinator.onLibraryChanged = { [weak self] in
+            self?.libraryRevision += 1
+        }
     }
 
     // MARK: - Lifecycle
@@ -106,6 +119,9 @@ final class AppModel {
     private func enter(_ user: AuthUser) {
         ImagePipeline.shared.accountId = user.id
         phase = .signedIn(user)
+        // Photo uploads may have been cut off by a kill or a logout; the queue
+        // picks them up as soon as a session exists again (§5.2.4).
+        Task { await importCoordinator.resumePending() }
     }
 }
 

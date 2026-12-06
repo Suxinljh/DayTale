@@ -1,0 +1,381 @@
+import Foundation
+import Observation
+import SwiftData
+import os
+
+/// A photo handed over by PHPicker. The bytes are already the original asset:
+/// `.current` is requested so HEIC is not silently transcoded by Photos.
+struct PickedPhoto {
+    let data: Data
+    let filename: String
+}
+
+/// Row model for the import sheet (§5.2.7).
+struct ImportItem: Identifiable, Equatable {
+    let id: String
+    let filename: String
+    let thumbnailURL: URL?
+    var state: ImportState
+    var progress: Double
+    var failure: String?
+}
+
+/// Drives the whole import: normalize → stage → intent → PUT → complete →
+/// publish (V2.0 PRD §4.1 / §5.2). Deliberately not a view model: the same
+/// runner is used for crash recovery on launch.
+@MainActor
+@Observable
+final class ImportCoordinator {
+    enum RunError: LocalizedError {
+        case emptySelection
+        case busy
+
+        var errorDescription: String? {
+            switch self {
+            case .emptySelection: return "没有可导入的照片。"
+            case .busy: return "还有照片在上传，请稍候。"
+            }
+        }
+    }
+
+    /// Two at a time: enough to hide latency without competing with the UI
+    /// (§5.4.1).
+    private static let concurrency = 2
+
+    private let client: APIClient
+    private let context: ModelContext
+    private let service: ImportService
+    private let log = Logger(subsystem: "top.luckysuxin.daytale", category: "import")
+
+    private(set) var isBusy = false
+    /// UI mirror of the current batch: SwiftData records are not a view model,
+    /// and the sheet needs per-photo progress without querying.
+    private(set) var items: [ImportItem] = []
+    /// Called after a publish so timelines can refetch.
+    var onLibraryChanged: (() -> Void)?
+
+    init(client: APIClient, context: ModelContext) {
+        self.client = client
+        self.context = context
+        self.service = ImportService(client: client)
+    }
+
+    // MARK: - Entry point
+
+    @discardableResult
+    func importPhotos(
+        _ photos: [PickedPhoto],
+        albumId: String,
+        title: String,
+        eventDate: String,
+        description: String? = nil
+    ) async throws -> String {
+        guard !photos.isEmpty else { throw RunError.emptySelection }
+        guard !isBusy else { throw RunError.busy }
+        isBusy = true
+        items = []
+        defer { isBusy = false }
+
+        let momentId = try await service.createDraft(
+            albumId: albumId,
+            title: title,
+            eventDate: eventDate,
+            description: description
+        )
+
+        for photo in photos {
+            do {
+                let record = try await stage(photo, momentId: momentId)
+                context.insert(record)
+                items.append(
+                    ImportItem(
+                        id: record.clientId,
+                        filename: record.filename,
+                        thumbnailURL: record.thumbnailURL,
+                        state: .staged,
+                        progress: 0,
+                        failure: nil
+                    )
+                )
+            } catch {
+                // One unreadable file must not abort the batch (§4.2.5).
+                log.error("stage failed \(photo.filename, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                items.append(
+                    ImportItem(
+                        id: UUID().uuidString,
+                        filename: photo.filename,
+                        thumbnailURL: nil,
+                        state: .failed,
+                        progress: 0,
+                        failure: (error as? LocalizedError)?.errorDescription
+                            ?? error.localizedDescription
+                    )
+                )
+            }
+        }
+        try context.save()
+
+        await runQueue(momentId: momentId)
+        return momentId
+    }
+
+    /// Resumes everything that did not reach `done` before the app was killed.
+    /// Signed URLs from the previous run are always re-signed (§5.2.4).
+    func resumePending() async {
+        guard !isBusy else { return }
+        let pending: [ImportRecord]
+        do {
+            pending = try context.fetch(
+                FetchDescriptor<ImportRecord>(predicate: #Predicate { $0.stateRaw != "done" })
+            )
+        } catch {
+            log.error("resume fetch failed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        guard !pending.isEmpty else { return }
+
+        isBusy = true
+        defer { isBusy = false }
+
+        let momentIds = Set(pending.map(\.momentId))
+        for momentId in momentIds {
+            await runQueue(momentId: momentId)
+        }
+    }
+
+    /// Re-runs a single failed photo.
+    func retry(clientId: String) async {
+        guard !isBusy else { return }
+        guard let record = try? context.fetch(
+            FetchDescriptor<ImportRecord>(predicate: #Predicate { $0.clientId == clientId })
+        ).first else { return }
+
+        isBusy = true
+        defer { isBusy = false }
+        record.state = .staged
+        record.failure = nil
+        record.progress = 0
+        try? context.save()
+        sync(record)
+        await runQueue(momentId: record.momentId)
+    }
+
+    // MARK: - Staging
+
+    private func stage(_ photo: PickedPhoto, momentId: String) async throws -> ImportRecord {
+        let data = photo.data
+        let filename = photo.filename
+        let imported = try await Task.detached(priority: .userInitiated) {
+            try ImageNormalizer.prepare(data: data, filename: filename)
+        }.value
+
+        let clientId = UUID().uuidString
+        let originalName = "\(clientId).\(extensionFor(imported.mimeType))"
+        try ImportStaging.write(imported.originalData, filename: originalName)
+
+        var thumbnailName: String?
+        if let thumbnail = imported.thumbnailData {
+            let name = "\(clientId)-thumb.jpg"
+            try ImportStaging.write(thumbnail, filename: name)
+            thumbnailName = name
+        }
+
+        return ImportRecord(
+            clientId: clientId,
+            momentId: momentId,
+            filename: ImageNormalizer.uploadFilename(filename, mimeType: imported.mimeType),
+            mimeType: imported.mimeType,
+            byteSize: imported.originalData.count,
+            width: imported.pixelWidth,
+            height: imported.pixelHeight,
+            thumbnailFilename: thumbnailName,
+            thumbnailBytes: imported.thumbnailData?.count ?? 0,
+            thumbnailWidth: imported.thumbnailWidth,
+            thumbnailHeight: imported.thumbnailHeight
+        )
+    }
+
+    // MARK: - Queue
+
+    private func runQueue(momentId: String) async {
+        guard let records = try? context.fetch(
+            FetchDescriptor<ImportRecord>(predicate: #Predicate { $0.momentId == momentId })
+        ), !records.isEmpty else { return }
+
+        let pending = records.filter { $0.state != .done }
+        guard !pending.isEmpty else {
+            await publishIfComplete(momentId: momentId, records: records)
+            return
+        }
+
+        do {
+            try await assignIntents(to: pending)
+        } catch {
+            for record in pending {
+                fail(record, error)
+            }
+            return
+        }
+
+        for chunk in pending.chunked(into: Self.concurrency) {
+            await withTaskGroup(of: Void.self) { group in
+                for record in chunk {
+                    group.addTask { @MainActor in await self.upload(record) }
+                }
+            }
+        }
+
+        await publishIfComplete(momentId: momentId, records: records)
+    }
+
+    /// Assets created before the kill keep their id and get fresh URLs;
+    /// anything never intent-ed is declared now, in one batch.
+    private func assignIntents(to records: [ImportRecord]) async throws {
+        let fresh = records.filter { $0.assetId == nil }
+        if !fresh.isEmpty {
+            let payloads = fresh.map { record in
+                UploadFilePayload(
+                    clientId: record.clientId,
+                    filename: record.filename,
+                    mimeType: record.mimeType,
+                    size: record.byteSize,
+                    width: record.width,
+                    height: record.height,
+                    thumbnail: record.thumbnailFilename == nil ? nil : .init(
+                        mimeType: "image/jpeg",
+                        size: record.thumbnailBytes,
+                        width: record.thumbnailWidth,
+                        height: record.thumbnailHeight
+                    )
+                )
+            }
+            guard let momentId = fresh.first?.momentId else { return }
+            let intents = try await service.uploadIntents(momentId: momentId, files: payloads)
+            let byClientId = Dictionary(uniqueKeysWithValues: intents.map { ($0.clientId, $0) })
+            for record in fresh {
+                guard let intent = byClientId[record.clientId] else { continue }
+                record.assetId = intent.assetId
+            }
+            try? context.save()
+        }
+
+        for record in records where record.assetId != nil {
+            guard record.state != .uploading, record.state != .completing else { continue }
+            do {
+                let intent = try await service.retry(assetId: record.assetId!)
+                record.uploadURL = intent.originalUploadUrl
+                record.thumbnailUploadURL = intent.thumbnailUploadUrl
+            } catch {
+                fail(record, error)
+            }
+        }
+    }
+
+    private func upload(_ record: ImportRecord) async {
+        guard record.state != .done, record.state != .failed, let assetId = record.assetId
+        else { return }
+
+        record.state = .uploading
+        record.failure = nil
+        record.progress = 0
+        try? context.save()
+        sync(record)
+
+        do {
+            guard let originalURL = record.uploadURL.flatMap(URL.init(string:)) else {
+                throw APIError.invalidURL
+            }
+            try await client.upload(
+                fileURL: record.originalURL,
+                to: originalURL,
+                contentType: record.mimeType
+            ) { [weak record] value in
+                Task { @MainActor in
+                    record?.progress = value * 0.9
+                    if let record { self.sync(record) }
+                }
+            }
+
+            if let thumbURL = record.thumbnailUploadURL.flatMap(URL.init(string:)),
+               let thumbFile = record.thumbnailURL {
+                try await client.upload(
+                    fileURL: thumbFile,
+                    to: thumbURL,
+                    contentType: "image/jpeg"
+                ) { [weak record] value in
+                    Task { @MainActor in
+                        record?.progress = 0.9 + value * 0.1
+                        if let record { self.sync(record) }
+                    }
+                }
+            }
+
+            record.state = .completing
+            record.progress = 1
+            try? context.save()
+            sync(record)
+
+            try await service.complete(assetId: assetId)
+            record.state = .done
+            record.progress = 1
+            record.uploadURL = nil
+            record.thumbnailUploadURL = nil
+            // The server owns the bytes now; the staged copy is dead weight.
+            ImportStaging.removeFiles(for: record)
+            try? context.save()
+            sync(record)
+        } catch {
+            fail(record, error)
+        }
+    }
+
+    private func fail(_ record: ImportRecord, _ error: Error) {
+        record.state = .failed
+        record.failure = (error as? LocalizedError)?.errorDescription
+            ?? error.localizedDescription
+        log.error("upload failed \(record.filename, privacy: .public): \(record.failure ?? "", privacy: .public)")
+        try? context.save()
+        sync(record)
+    }
+
+    private func sync(_ record: ImportRecord) {
+        guard let index = items.firstIndex(where: { $0.id == record.clientId }) else { return }
+        items[index].state = record.state
+        items[index].progress = record.progress
+        items[index].failure = record.failure
+    }
+
+    private func publishIfComplete(momentId: String, records: [ImportRecord]) async {
+        let done = records.filter { $0.state == .done }
+        let failed = records.filter { $0.state == .failed }
+        guard !done.isEmpty, failed.isEmpty else { return }
+
+        do {
+            try await service.publish(momentId: momentId)
+            for record in done {
+                context.delete(record)
+            }
+            try? context.save()
+            onLibraryChanged?()
+        } catch {
+            log.error("publish failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func extensionFor(_ mimeType: String) -> String {
+        switch mimeType {
+        case "image/png": return "png"
+        case "image/webp": return "webp"
+        default: return "jpg"
+        }
+    }
+}
+
+private extension Array {
+    func chunked(into size: Int) -> [[Element]] {
+        guard size > 0 else { return [self] }
+        return stride(from: 0, to: count, by: size).map {
+            Array(self[$0 ..< Swift.min($0 + size, count)])
+        }
+    }
+}

@@ -63,6 +63,38 @@ final class APIClient {
 
     // MARK: - Raw
 
+    /// Presigned R2 PUT. The URL is absolute and already carries the signature,
+    /// so neither the base URL nor the bearer token is involved.
+    func upload(
+        fileURL: URL,
+        to url: URL,
+        contentType: String,
+        onProgress: @escaping @Sendable (Double) -> Void
+    ) async throws {
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+
+        let delegate = UploadProgressDelegate(onProgress: onProgress)
+        do {
+            let (_, response) = try await urlSession.upload(
+                for: request,
+                fromFile: fileURL,
+                delegate: delegate
+            )
+            guard let http = response as? HTTPURLResponse else {
+                throw APIError.transport(URLError(.badServerResponse))
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                throw APIError.server(status: http.statusCode, code: "UPLOAD_FAILED", message: "上传失败（\(http.statusCode)）。")
+            }
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.transport(error)
+        }
+    }
+
     /// Used by `AuthService`: Better Auth endpoints do not use the envelope and
     /// the session token arrives in a response header.
     func performRaw(
@@ -173,5 +205,26 @@ final class APIClient {
             return .server(status: status, code: envelope.error.code, message: envelope.error.message)
         }
         return .server(status: status, code: "INTERNAL_ERROR", message: "请求失败（\(status)）。")
+    }
+}
+
+/// Streams upload percentage back to the caller. A per-task delegate keeps this
+/// off the shared session, so no other request inherits the callbacks.
+private final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate {
+    private let onProgress: @Sendable (Double) -> Void
+
+    init(onProgress: @escaping @Sendable (Double) -> Void) {
+        self.onProgress = onProgress
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didSendBodyData bytesSent: Int64,
+        totalBytesSent: Int64,
+        totalBytesExpectedToSend: Int64
+    ) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        onProgress(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
     }
 }
