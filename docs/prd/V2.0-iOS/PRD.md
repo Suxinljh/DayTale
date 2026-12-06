@@ -422,6 +422,7 @@ V1.0 为 Session Cookie；iOS 采用 `Authorization: Bearer <session token>`：
 
 3. 后端级联清理复用软删除 + 后台清理机制，具体方案见 `Account-Deletion-Plan.md`（涉及 auth 与数据删除，需单独批准）。
    已定决策（2026-12-06）：不设冷静期；注销只认密码，未设置密码的账号不允许主动退出登录与注销，首次验证码登录后引导设置密码；管理员账号禁止自助注销。
+   实施状态（2026-12-06）：后端 `POST /api/account/delete` + cron `accountDeletion` 已上线（迁移 `0007`）；客户端密码强制引导已接入，注销入口待接入。
 
 4. 自用 / TestFlight 阶段可延后，但接口与入口位置在 P0 预留。
 

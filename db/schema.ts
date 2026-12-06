@@ -144,6 +144,32 @@ export const storageDeletionJobs = sqliteTable(
 );
 
 /**
+ * Account deletion requests (V2.0 iOS PRD §6.4).
+ *
+ * The request itself only revokes sessions and records the intent; deleting
+ * albums, moments, photos, R2 objects and finally the auth rows is the cron's
+ * job (`accountDeletion` stage), because R2 IO cannot finish inside a request.
+ * One row per user, so a repeated request is a no-op.
+ */
+export const accountDeletions = sqliteTable(
+  "account_deletions",
+  {
+    userId: text("user_id").primaryKey(),
+    requestedAt: integer("requested_at").notNull(),
+    /** pending → cleaning → done; failures stay in cleaning and retry. */
+    status: text("status", { enum: ["pending", "cleaning", "done"] })
+      .notNull()
+      .default("pending"),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    /** Backoff gate for retries; 0 means "due now". */
+    nextAttemptAt: integer("next_attempt_at").notNull().default(0),
+    lastError: text("last_error"),
+    finishedAt: integer("finished_at"),
+  },
+  (table) => [index("idx_account_deletions_due").on(table.status, table.nextAttemptAt)],
+);
+
+/**
  * Per-mailbox OTP send counters (Sign PRD §7.2).
  *
  * Deliberately NOT Better Auth's `rate_limit` table: that limiter purges rows

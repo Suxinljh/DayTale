@@ -1,6 +1,7 @@
 import { createDb } from "@db/client";
 import { cleanupRuns } from "@db/schema";
 import type { Env } from "@worker/types";
+import { processAccountDeletions } from "@worker/services/account-deletion.service";
 import {
   cleanupAbandonedAssets,
   cleanupStaleDrafts,
@@ -32,6 +33,9 @@ export async function runCleanup(env: Env): Promise<void> {
 
   const stages: Stage[] = [
     { name: "deletionJobs", run: () => processDeletionJobs(env, db) },
+    // After the R2 queue drained, so an account's assets can move on in the
+    // same tick instead of waiting another 10 minutes.
+    { name: "accountDeletion", run: () => processAccountDeletions(db) },
     { name: "trashExpiry", run: () => purgeExpiredTrash(env, db) },
     { name: "abandonedAssets", run: () => cleanupAbandonedAssets(env, db) },
     { name: "deletedContainers", run: () => reconcileDeletedContainers(db) },

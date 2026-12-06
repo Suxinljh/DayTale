@@ -1,6 +1,6 @@
 # 账号注销方案（V2.0 iOS §6.4）
 
-> 状态：需求已定（2026-12-06），待后端评审排期
+> 状态：后端已实施（2026-12-06，迁移 `0007`、`/api/account/delete`、cron `accountDeletion` stage）；iOS 注销入口待接入
 > 范围：Worker + D1 + R2 + iOS 客户端
 > 关联文档：`docs/prd/V2.0-iOS/PRD.md` §6.4、`docs/prd/V1.0/Technical-Spec.md` §9 错误码、`docs/legal/隐私政策.md` 7.5、`docs/legal/用户协议.md` 9.4
 
@@ -41,10 +41,14 @@ export const accountDeletions = sqliteTable("account_deletions", {
     .notNull()
     .default("pending"),
   attemptCount: integer("attempt_count").notNull().default(0),
+  /** 0 = 立即可处理；失败后按 1/5/15 分钟退避写入此处 */
+  nextAttemptAt: integer("next_attempt_at").notNull().default(0),
   lastError: text("last_error"),
   finishedAt: integer("finished_at"),
 });
 ```
+
+实现补充：`nextAttemptAt` 是 §5.2 退避重试所需的落点，方案初稿的字段列表里漏了它，实施时一并加进表与索引 `(status, next_attempt_at)`。
 
 需要一次 Drizzle 迁移（`pnpm db:generate`）。`user` 行在流程最后一步才物理删除，因此“账号不存在”与“清理未完成”可以区分。
 
@@ -148,3 +152,16 @@ body: {
 | 集成测试与文档同步 | 0.5 天 |
 
 主要风险：Better Auth 表手工删除的边界（`user`/`account`/`session`/`verification` 的删除顺序）、R2 删除积压导致“账号已删、对象残留”的时间窗。前者靠端到端集成测试覆盖，后者靠 `storage_deletion_jobs` 的幂等重试收敛，且账号删除完成前不把 `status` 置 `done`。
+
+## 10. 实施记录（2026-12-06）
+
+- 迁移 `db/migrations/0007_tired_mister_sinister.sql` 建 `account_deletions`。
+- `worker/services/account-deletion.service.ts`：`requestAccountDeletion`（校验 → 落记录 → 吊销会话与密码凭据）+ `processAccountDeletions`（cron stage）。
+- 路线：`POST /api/account/delete`（`worker/routes/account.ts`，挂 `/api/account`）。
+- `cleanup_runs.stats.accountDeletion` 由 cron 框架自动记录 `processed / failed`。
+- 本地实测（`wrangler dev --test-scheduled` + `/cdn-cgi/handler/scheduled`）：
+  1. 错误确认短语 → 400；错误密码 → 401；正确 → 200 且旧 token 立刻 401。
+  2. 3 个 tick 收敛：第一 tick 入队 R2 删除；第二 tick 清 R2 对象并删 assets 行；第三 tick 删 moments / albums / preferences / user / account / session → `done`。
+  3. 事后 `wrangler r2 object get … --remote` 返回 key 不存在，D1 中该用户各表均为 0 行。
+  4. 无密码账号 → 422；管理员账号 → 403。
+- 一个 tick 内按 `ASSET_BATCH_SIZE = 100` 分批，账号内容多时自然跨多个 tick（每 tick 10 分钟），不阻塞 Worker。

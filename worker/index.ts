@@ -7,6 +7,7 @@ import { ApiError, errorResponse } from "@worker/lib/errors";
 import { requestId } from "@worker/middleware/request-id";
 import { securityHeaders } from "@worker/middleware/security-headers";
 import { otpSendQuota } from "@worker/middleware/otp-quota";
+import { accountRoutes } from "@worker/routes/account";
 import { adminRoutes } from "@worker/routes/admin";
 import { albumRoutes } from "@worker/routes/albums";
 import { assetRoutes } from "@worker/routes/assets";
@@ -121,6 +122,7 @@ app.post("/api/auth/email-otp/send-verification-otp", otpSendQuota);
 app.post("/api/auth/email-otp/request-password-reset", otpSendQuota);
 app.all("/api/auth/*", (c) => createAuth(c.env).handler(c.req.raw));
 
+app.route("/api/account", accountRoutes);
 app.route("/api/admin", adminRoutes);
 app.route("/api/albums", albumRoutes);
 app.route("/api/moments", momentRoutes);

@@ -439,6 +439,20 @@ Timeline 查询建议支持 `limit` 和 `cursor`。默认排序与 Database-Sche
 - 保留期默认 7 天（`TRASH_RETENTION_DAYS` 可配），到期由 Cron 自动永久清理。
 - 管理台删除绕过回收站，直接永久删除（保留审计）。
 
+### 10.8 Account（账号注销，V2.0）
+
+| Method | Endpoint | 用途 |
+|---|---|---|
+| `POST` | `/api/account/delete` | 提交账号注销（不设冷静期，立即失效） |
+
+请求体：`{ confirmation: "注销账号", password: string }`，响应 `{ data: { requestedAt, status } }`。
+
+- `confirmation` 必须精确匹配，否则 `400 VALIDATION_ERROR`；`password` 必填（不提供验证码注销）。
+- 管理员账号 `403 FORBIDDEN`；无密码凭据 `422 INVALID_STATE`（先设置密码）；密码错误 `401 UNAUTHENTICATED`。
+- 请求内只落一条 `account_deletions`（`user_id` 主键，重复请求幂等）并删除该用户全部 session 与密码凭据——旧 token 立即 401。
+- 内容与 R2 对象由 cron `accountDeletion` stage 分批清理（`pending → cleaning → done`，失败按 1/5/15 分钟退避），账号行最后删除。
+- 详见 `docs/prd/V2.0-iOS/Account-Deletion-Plan.md`。
+
 ## 11. R2 Object Key 规范
 
 Bucket：
