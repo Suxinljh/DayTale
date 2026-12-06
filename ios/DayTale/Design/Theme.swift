@@ -6,7 +6,10 @@ import SwiftUI
 /// client has no build step that could compile the CSS custom properties.
 enum Theme {
     static let paper = Color(red: 0, green: 0, blue: 0)
-    static let raised = Color(red: 0.059, green: 0.059, blue: 0.059)
+    /// iOS intentionally deviates from the Web `--color-paper-raised: #0f0f0f`:
+    /// on a pure-black paper that gray melts into the background, so cards sit
+    /// at #212121 instead — clearly elevated while staying neutral.
+    static let raised = Color(white: 0.13)
     static let ink = Color.white
     static let muted = Color(red: 0.459, green: 0.459, blue: 0.459)
     static let line = Color(red: 0.902, green: 0.902, blue: 0.902).opacity(0.1)
