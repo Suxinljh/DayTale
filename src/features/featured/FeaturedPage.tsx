@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Add01FreeIcons,
@@ -9,6 +9,12 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "react-router";
 
 import { MomentStrip } from "@/components/timeline/MomentStrip";
+import {
+  INSERT_CLOSE_MS,
+  INSERT_EASE,
+  INSERT_OPEN_MS,
+  type InsertPhase,
+} from "@/components/timeline/insertion";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -36,6 +42,101 @@ export function FeaturedPage() {
   // the most recently updated) and only changes for this visit.
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
   const [focusedMoment, setFocusedMoment] = useState<MomentSummary | null>(null);
+
+  /**
+   * Insert-a-moment choreography (Animation-PRD §12). The page owns the phase
+   * and the flying clone of the add button; the strip owns the dashed box and
+   * the card make-way. The clone is a fixed-position FLIP stand-in: it takes
+   * off from the bar button's rect, lands on the strip's add tile, and rewinds
+   * from its current pose on cancel — CSS transitions retarget mid-flight.
+   */
+  const [insertPhase, setInsertPhase] = useState<InsertPhase>("idle");
+  const [insertTarget, setInsertTarget] = useState<{
+    left: number;
+    top: number;
+    size: number;
+  } | null>(null);
+  const insertStartRef = useRef<{ left: number; top: number; size: number } | null>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const cloneRef = useRef<HTMLDivElement>(null);
+
+  const cancelInsert = useCallback(() => {
+    setInsertPhase((phase) =>
+      phase === "opening" || phase === "open" ? "closing" : phase,
+    );
+  }, []);
+
+  const handleInsertTileRect = useCallback((rect: DOMRect) => {
+    setInsertTarget({ left: rect.left, top: rect.top, size: rect.width });
+  }, []);
+
+  // Takeoff: commit the clone at the button's rect, then fly to the tile.
+  useLayoutEffect(() => {
+    if (insertPhase !== "opening" || !insertTarget) return;
+    const clone = cloneRef.current;
+    const start = insertStartRef.current;
+    if (!clone || !start) return;
+    const dx = insertTarget.left - start.left;
+    const dy = insertTarget.top - start.top;
+    const scale = insertTarget.size / start.size;
+    clone.style.transition = "none";
+    clone.style.transform = "none";
+    void clone.offsetHeight; // commit the start pose so the transition has a from
+    clone.style.transition = `transform ${INSERT_OPEN_MS}ms ${INSERT_EASE}`;
+    clone.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+  }, [insertPhase, insertTarget]);
+
+  // Rewind: freeze the clone's current (possibly mid-flight) pose, then return.
+  useLayoutEffect(() => {
+    if (insertPhase !== "closing") return;
+    const clone = cloneRef.current;
+    if (!clone) return;
+    const current = getComputedStyle(clone).transform;
+    clone.style.transition = "none";
+    clone.style.transform = current;
+    void clone.offsetHeight;
+    clone.style.transition = `transform ${INSERT_CLOSE_MS}ms ${INSERT_EASE}`;
+    clone.style.transform = "none";
+  }, [insertPhase]);
+
+  // Phase clocks: opening settles into open; closing unmounts everything.
+  useEffect(() => {
+    if (insertPhase === "opening") {
+      const timer = window.setTimeout(() => setInsertPhase("open"), INSERT_OPEN_MS + 40);
+      return () => window.clearTimeout(timer);
+    }
+    if (insertPhase === "closing") {
+      const timer = window.setTimeout(() => {
+        setInsertPhase("idle");
+        setInsertTarget(null);
+        insertStartRef.current = null;
+      }, INSERT_CLOSE_MS + 40);
+      return () => window.clearTimeout(timer);
+    }
+  }, [insertPhase]);
+
+  // Click outside the box, Escape, or a resize cancels the insertion. The
+  // opening click itself is already dispatched before these listeners attach.
+  useEffect(() => {
+    if (insertPhase !== "opening" && insertPhase !== "open") return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest?.("[data-insertion-box]")) return;
+      cancelInsert();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancelInsert();
+    };
+    const onResize = () => cancelInsert();
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [insertPhase, cancelInsert]);
 
   if (isPending) return <PageSkeleton />;
 
@@ -79,6 +180,25 @@ export function FeaturedPage() {
   const switchAlbum = (albumId: string) => {
     setSelectedAlbumId(albumId);
     setFocusedMoment(null);
+    // An album switch remounts the strip — drop any insertion in flight.
+    setInsertPhase("idle");
+    setInsertTarget(null);
+    insertStartRef.current = null;
+  };
+
+  const startInsert = () => {
+    if (insertPhase !== "idle" || !focusedMoment) return;
+    const button = addBtnRef.current;
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    insertStartRef.current = { left: rect.left, top: rect.top, size: rect.width };
+    setInsertTarget(null);
+    // Reduced motion: no flight, the box just appears with its tile.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setInsertPhase("open");
+      return;
+    }
+    setInsertPhase("opening");
   };
 
   return (
@@ -146,6 +266,8 @@ export function FeaturedPage() {
           key={active.id}
           albumId={active.id}
           onFocusMomentChange={setFocusedMoment}
+          insertPhase={insertPhase}
+          onInsertTileRect={handleInsertTileRect}
         />
 
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -154,21 +276,59 @@ export function FeaturedPage() {
               to={`/albums/${active.id}/moments/${focusedMoment.id}`}
               aria-label={`查看「${focusedMoment.title}」`}
               title="查看瞬间"
-              className="inline-grid size-10 place-items-center rounded-full bg-neutral-800 text-neutral-0 transition-colors hover:bg-neutral-700"
+              className="inline-grid size-10 place-items-center rounded-xl bg-neutral-800 text-neutral-0 transition-colors hover:bg-neutral-700"
             >
               <HugeiconsIcon icon={ViewFreeIcons} aria-hidden className="size-4" />
             </Link>
           ) : null}
-          <Link
-            to={`/albums/${active.id}/moments/new`}
-            aria-label="添加瞬间"
-            title="添加瞬间"
-            className="inline-grid size-10 place-items-center rounded-full bg-neutral-800 text-neutral-0 transition-colors hover:bg-neutral-700"
-          >
-            <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
-          </Link>
+          {focusedMoment ? (
+            <button
+              ref={addBtnRef}
+              type="button"
+              onClick={startInsert}
+              aria-label="添加瞬间"
+              title="添加瞬间"
+              className={cn(
+                "inline-grid size-10 place-items-center rounded-xl bg-neutral-800 text-neutral-0 transition-colors hover:bg-neutral-700",
+                // The clone has taken off — keep the slot, hide the source.
+                insertPhase !== "idle" && "pointer-events-none opacity-0",
+              )}
+            >
+              <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+            </button>
+          ) : (
+            <Link
+              to={`/albums/${active.id}/moments/new`}
+              aria-label="添加瞬间"
+              title="添加瞬间"
+              className="inline-grid size-10 place-items-center rounded-xl bg-neutral-800 text-neutral-0 transition-colors hover:bg-neutral-700"
+            >
+              <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+            </Link>
+          )}
         </div>
       </section>
+
+      {/* Flying stand-in for the add button. Mounts for the whole insertion
+          (it IS the landed tile while open) and rewinds on cancel. */}
+      {insertPhase !== "idle" &&
+      insertStartRef.current &&
+      (insertTarget || insertPhase === "opening") ? (
+        <div
+          ref={cloneRef}
+          aria-hidden
+          className="pointer-events-none fixed z-50 grid place-items-center rounded-xl bg-neutral-800 text-neutral-0"
+          style={{
+            left: insertStartRef.current.left,
+            top: insertStartRef.current.top,
+            width: insertStartRef.current.size,
+            height: insertStartRef.current.size,
+            transformOrigin: "top left",
+          }}
+        >
+          <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-4" />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -612,6 +612,68 @@
 }
 
 /* =========================================================================
+   Insert-a-moment slot (Animation-PRD §12) — a user-approved exception to
+   the quiet vocabulary above: the add button flies into the filmstrip (a
+   FLIP clone driven from FeaturedPage) while the dashed box grows around
+   its landing spot. Geometry rects are inline (measured); the transitions
+   live here. The box grows via left/top/width/height on one small element
+   so the dash pattern and corner radius stay undistorted.
+   ========================================================================= */
+.insertion-frame {
+  transition:
+    left var(--insert-dur, 300ms) cubic-bezier(0.32, 0.72, 0, 1),
+    top var(--insert-dur, 300ms) cubic-bezier(0.32, 0.72, 0, 1),
+    width var(--insert-dur, 300ms) cubic-bezier(0.32, 0.72, 0, 1),
+    height var(--insert-dur, 300ms) cubic-bezier(0.32, 0.72, 0, 1),
+    color 150ms ease;
+}
+
+/* Placeholder and hint: quiet vocabulary (opacity + 4px), staggered in after
+   the box has mostly grown; out fast and un-staggered on cancel. */
+.insertion-item {
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity 140ms ease-out,
+    translate 140ms ease-out;
+}
+
+[data-expanded="true"] .insertion-item {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 200ms var(--ease-soft),
+    translate 200ms var(--ease-soft);
+}
+
+[data-expanded="true"] .insertion-item-1 {
+  transition-delay: 160ms;
+}
+
+[data-expanded="true"] .insertion-item-2 {
+  transition-delay: 240ms;
+}
+
+/* The flying clone lands on this tile: it appears exactly at touchdown
+   (350ms = INSERT_OPEN_MS), never as a second plus during the flight. */
+.insertion-tile {
+  opacity: 0;
+}
+
+[data-expanded="true"] .insertion-tile {
+  opacity: 1;
+  transition: opacity 0ms linear 350ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .insertion-frame,
+  .insertion-item,
+  .insertion-tile {
+    transition: none;
+  }
+}
+
+/* =========================================================================
    HeroUI Skeleton / Spinner overrides.
 
    Unlayered on purpose: HeroUI ships these component styles unlayered, so a

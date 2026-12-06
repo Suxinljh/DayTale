@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,12 +10,22 @@ import {
 } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Add01FreeIcons } from "@hugeicons/core-free-icons";
+import { Add01FreeIcons, Image01FreeIcons } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 import { FadeImage } from "@/components/ui/fade-image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { stripFrame } from "@/components/timeline/strip-metrics";
+import {
+  INSERT_CLOSE_MS,
+  INSERT_EASE,
+  INSERT_EXPAND_MS,
+  INSERT_OPEN_MS,
+  INSERT_SEED,
+  insertionGeometry,
+  type InsertionGeometry,
+  type InsertPhase,
+} from "@/components/timeline/insertion";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { api } from "@/services/api-client";
@@ -40,6 +51,10 @@ interface MomentStripProps {
   albumId: string;
   /** The card nearest the centre — the moment the page is currently "on". */
   onFocusMomentChange?: (moment: MomentSummary | null) => void;
+  /** Insert-a-moment choreography phase, owned by the page (Animation-PRD §12). */
+  insertPhase?: InsertPhase;
+  /** Reports the landed add-tile's viewport rect so the page can fly its clone. */
+  onInsertTileRect?: (rect: DOMRect) => void;
 }
 
 /**
@@ -55,7 +70,12 @@ interface MomentStripProps {
  * listener instead of React state — the strip updates every frame while
  * scrolling, and a re-render per frame would stutter on long albums.
  */
-export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) {
+export function MomentStrip({
+  albumId,
+  onFocusMomentChange,
+  insertPhase = "idle",
+  onInsertTileRect,
+}: MomentStripProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const startPadRef = useRef<HTMLSpanElement>(null);
@@ -78,6 +98,30 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
   const { accountId } = useImageCache();
   const warmTimerRef = useRef<number | undefined>(undefined);
   const newMomentHref = `/albums/${albumId}/moments/new`;
+
+  /**
+   * Insertion overlay state. `insertRef` is read by `layout()` on every scroll
+   * frame, so the make-way offset lives in a ref, not React state. The anchor
+   * is frozen at open time — the strip is locked while the box is up.
+   */
+  const insertRef = useRef<{ active: boolean; anchor: number; shift: number }>({
+    active: false,
+    anchor: -1,
+    shift: 0,
+  });
+  const handledPhaseRef = useRef<InsertPhase>("idle");
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const tileRef = useRef<HTMLSpanElement>(null);
+  const tileRectCallbackRef = useRef(onInsertTileRect);
+  const [insertGeo, setInsertGeo] = useState<InsertionGeometry | null>(null);
+  const [insertExpanded, setInsertExpanded] = useState(false);
+  const [insertSeed, setInsertSeed] = useState<{ left: number; top: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    tileRectCallbackRef.current = onInsertTileRect;
+  }, [onInsertTileRect]);
 
   const {
     data: timeline,
@@ -170,8 +214,13 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
       const offset = Math.abs(centre - middle);
       const frame = stripFrame(card, offset, centre < middle);
 
+      // Insertion make-way: cards up to the anchor slide left, later cards
+      // slide right, opening a slot on the boundary after the focused card.
+      const ins = insertRef.current;
+      const makeWay = ins.active ? (index <= ins.anchor ? -ins.shift : ins.shift) : 0;
+
       card.style.scale = frame.scale.toFixed(3);
-      card.style.translate = `${frame.translate.toFixed(1)}px`;
+      card.style.translate = `${(frame.translate + makeWay).toFixed(1)}px`;
       card.style.opacity = frame.opacity.toFixed(3);
       // The centred card catches the light, as the "current" frame does.
       card.style.borderColor = `rgb(255 255 255 / ${frame.borderAlpha.toFixed(3)})`;
@@ -210,6 +259,8 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
   }, []);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    // The strip is locked while the insertion box is up.
+    if (insertRef.current.active) return;
     // Touch already scrolls natively; only the mouse needs help.
     if (event.button !== 0 || event.pointerType === "touch") return;
     const scroller = scrollerRef.current;
@@ -333,6 +384,113 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
     };
   }, [layout, measurePads, moments, restoreSnap]);
 
+  /**
+   * Phase-driven insertion choreography. Runs once per phase change (the
+   * `layout` dependency changes identity when pages append — the ref guard
+   * keeps a mid-flight insertion from restarting). Opening locks the strip
+   * and slides the cards apart; closing rewinds from whatever pose the
+   * transitions currently hold, so a cancel mid-open stays smooth.
+   */
+  const insertTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (handledPhaseRef.current === insertPhase) return;
+    handledPhaseRef.current = insertPhase;
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.clearTimeout(insertTimerRef.current);
+
+    const setCardTransitions = (ms: number) => {
+      cardsRef.current.forEach((card) => {
+        if (card) {
+          card.style.transition = reduce ? "none" : `translate ${ms}ms ${INSERT_EASE}`;
+        }
+      });
+    };
+    const clearCardTransitions = () => {
+      cardsRef.current.forEach((card) => {
+        if (card) card.style.transition = "";
+      });
+    };
+
+    if (
+      insertPhase === "opening" ||
+      (insertPhase === "open" && !insertRef.current.active)
+    ) {
+      const anchor = focusedIndexRef.current;
+      const card = cardsRef.current[anchor];
+      if (!card) return;
+      const geo = insertionGeometry({
+        cardOffsetLeft: card.offsetLeft,
+        cardWidth: card.offsetWidth,
+        scrollLeft: scroller.scrollLeft,
+        scrollerHeight: scroller.clientHeight,
+        cardHeight: card.offsetHeight,
+        gap: GAP,
+      });
+      insertRef.current = { active: true, anchor, shift: geo.shift };
+      // Lock the strip: no drag, no wheel, no snap fights while the box is up.
+      scroller.style.overflowX = "hidden";
+      scroller.style.scrollSnapType = "none";
+      setInsertGeo(geo);
+      setInsertExpanded(false);
+      setInsertSeed(null);
+      setCardTransitions(INSERT_OPEN_MS);
+      layout();
+      insertTimerRef.current = window.setTimeout(
+        clearCardTransitions,
+        INSERT_OPEN_MS + 60,
+      );
+    } else if (insertPhase === "closing") {
+      insertRef.current = { ...insertRef.current, shift: 0 };
+      setInsertExpanded(false);
+      setCardTransitions(INSERT_CLOSE_MS);
+      layout();
+      insertTimerRef.current = window.setTimeout(
+        clearCardTransitions,
+        INSERT_CLOSE_MS + 60,
+      );
+    } else if (insertPhase === "idle") {
+      insertRef.current = { active: false, anchor: -1, shift: 0 };
+      setInsertGeo(null);
+      setInsertSeed(null);
+      setInsertExpanded(false);
+      scroller.style.overflowX = "";
+      restoreSnap();
+      clearCardTransitions();
+      layout();
+    }
+  }, [insertPhase, layout, restoreSnap]);
+
+  useEffect(() => () => window.clearTimeout(insertTimerRef.current), []);
+
+  /**
+   * With the overlay laid out at its final rect, measure the add tile: the
+   * page flies its button clone to that rect, and the dashed border seeds
+   * around it before growing to the full box. All before paint — no flash.
+   */
+  useLayoutEffect(() => {
+    if (!insertGeo) return;
+    const overlay = overlayRef.current;
+    const tile = tileRef.current;
+    if (!overlay || !tile) return;
+    const overlayRect = overlay.getBoundingClientRect();
+    const tileRect = tile.getBoundingClientRect();
+    setInsertSeed({
+      left: tileRect.left - overlayRect.left + tileRect.width / 2 - INSERT_SEED / 2,
+      top: tileRect.top - overlayRect.top + tileRect.height / 2 - INSERT_SEED / 2,
+    });
+    tileRectCallbackRef.current?.(tileRect);
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setInsertExpanded(true));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [insertGeo]);
+
   if (isPending) {
     return (
       <div
@@ -394,6 +552,7 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
               cardsRef.current[index] = node;
             }}
             onClick={() => {
+              if (insertRef.current.active) return;
               if (performance.now() < suppressClickUntilRef.current) return;
               centreCard(index);
             }}
@@ -422,6 +581,94 @@ export function MomentStrip({ albumId, onFocusMomentChange }: MomentStripProps) 
         ))}
         <span ref={endPadRef} aria-hidden className="shrink-0" />
       </div>
+
+      {/* Insert-a-moment slot (Animation-PRD §12). The overlay sits at its
+          final rect from the start so the tile can be measured; the dashed
+          border grows from a seed around the tile, content fades in after.
+          The whole box is the click target — the tile and placeholder inside
+          are decoration, not separate buttons. */}
+      {insertGeo && insertPhase !== "idle" ? (
+        <div
+          ref={overlayRef}
+          data-insertion-box
+          data-expanded={insertExpanded}
+          className="absolute z-10"
+          style={{
+            left: insertGeo.boxLeft,
+            top: insertGeo.boxTop,
+            width: insertGeo.boxWidth,
+            height: insertGeo.boxHeight,
+          }}
+        >
+          <Link
+            to={newMomentHref}
+            aria-label="添加瞬间"
+            className="group absolute inset-0 block rounded-[24px] transition-colors hover:bg-neutral-0/[0.03]"
+          >
+            <span
+              aria-hidden
+              className="insertion-frame pointer-events-none absolute text-neutral-600 group-hover:text-neutral-450"
+              style={
+                {
+                  "--insert-dur": `${insertExpanded ? INSERT_EXPAND_MS : INSERT_CLOSE_MS}ms`,
+                  ...(insertExpanded
+                    ? { left: 0, top: 0, width: "100%", height: "100%" }
+                    : insertSeed
+                      ? {
+                          left: insertSeed.left,
+                          top: insertSeed.top,
+                          width: INSERT_SEED,
+                          height: INSERT_SEED,
+                        }
+                      : { left: 0, top: 0, width: "100%", height: "100%", opacity: 0 }),
+                } as CSSProperties & Record<"--insert-dur", string>
+              }
+            >
+              <svg aria-hidden className="h-full w-full overflow-visible">
+                <rect
+                  x="0"
+                  y="0"
+                  width="100%"
+                  height="100%"
+                  rx="23"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeDasharray="5 8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
+          </Link>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-5">
+            <span className="flex flex-col items-center gap-3">
+              <span
+                aria-hidden
+                className="insertion-item insertion-item-1 grid size-14 place-items-center rounded-2xl bg-neutral-800 text-neutral-450"
+              >
+                <HugeiconsIcon icon={Image01FreeIcons} aria-hidden className="size-6" />
+              </span>
+              <span
+                ref={tileRef}
+                aria-hidden
+                className="insertion-tile grid size-12 place-items-center rounded-xl bg-neutral-800 text-neutral-0"
+              >
+                <HugeiconsIcon icon={Add01FreeIcons} aria-hidden className="size-5" />
+              </span>
+            </span>
+            <span
+              aria-hidden
+              className="insertion-item insertion-item-2 font-display text-[13px] leading-[1.8] text-neutral-450"
+            >
+              在此
+              <br />
+              添加
+              <br />
+              瞬间
+            </span>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -183,3 +183,24 @@
 - 页面退场转场、共享元素转场（封面→大图）。
 - 引入 framer-motion 或其他动画库。
 - 移动端手势类动效（下拉刷新、滑动删除等）。
+
+## 12. 追加：精选页「插入瞬间」动效（用户批准的豁免）
+
+> 后续追加。用户明确要求的交互，参考 Dribbble 照片日记概念稿；豁免 §1 的位移/缩放限制与 §11 的共享元素排除，仅限本场景。不引入动画库（纯 CSS transition + FLIP）。
+
+**交互**：精选页底部「添加」按钮（圆角矩形）点击后飞入胶片带，落在当前聚焦卡片右侧的插入点；虚线框围绕落点展开，框内左侧为图片占位（示例装饰）与加号磁贴，右侧竖排提示「在此 / 添加 / 瞬间」（两字一行，`font-display`）。**整个虚线框是点击区**，点击进入新建瞬间页；点击框外、Esc 或窗口 resize 取消并反向收回。
+
+**编排**（常量在 `src/components/timeline/insertion.ts`，几何纯函数带 Vitest 测试）：
+
+| 阶段 | 时长 | 内容 |
+| --- | --- | --- |
+| opening | 350ms | 按钮 FLIP 克隆（fixed，transform translate+scale 40→48）飞向磁贴；卡片让位：锚点及左侧卡片左移、右侧卡片右移 `(boxW+gap)/2`（translate 过渡）；虚线框从磁贴周围 64px 种子矩形长到终态（left/top/width/height 过渡，SVG `stroke-dasharray` 边框，圆角与虚线不变形）；胶片带锁定（overflow hidden + snap none + 拖拽/点击守卫） |
+| 内容入场 | 160/240ms 延迟 | 图片占位、提示文案按静默词汇（opacity + 4px）错峰淡入；磁贴在 350ms 落点时刻瞬时出现，与克隆无缝重合 |
+| open | — | 克隆驻留即磁贴；外点/Esc/resize 监听生效 |
+| closing | 260ms | 全部反向：克隆从**当前插值姿态**冻结后飞回（可中断，非倒带）、虚线框缩回种子、卡片归位、内容 140ms 淡出；300ms 后卸载并解锁胶片带 |
+
+缓动统一 `cubic-bezier(0.32, 0.72, 0, 1)`。虚线框几何过渡是单元素 left/top/width/height 动画（§2 性能约束的例外，换取虚线图案与圆角不变形）。
+
+**减动效**：跳过飞行与全部过渡，虚线框直接呈现终态、磁贴直接可见；取消同样瞬时。
+
+**落点**：`MomentStrip.tsx`（overlay + 让位 + 锁定）、`FeaturedPage.tsx`（相位状态机 + 克隆 + 取消监听）、`index.css`（`.insertion-frame` / `.insertion-item` / `.insertion-tile`，含 `prefers-reduced-motion` 兜底）。
