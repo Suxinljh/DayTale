@@ -2,10 +2,16 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// New-moment import: pick with PHPicker (no library permission), confirm the
-/// date and name, then watch each photo go through the queue.
+/// Import photos: pick with PHPicker (no library permission), then watch each
+/// photo go through the queue. Creating a moment also asks for a name and date;
+/// appending to an existing moment only adds photos.
 struct ImportSheet: View {
-    let album: AlbumSummary
+    enum Mode {
+        case newMoment(AlbumSummary)
+        case append(MomentSummary)
+    }
+
+    let mode: Mode
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -31,15 +37,17 @@ struct ImportSheet: View {
                             previewGrid
                         }
 
-                        field(title: "瞬间名称") {
-                            TextField("例如：海边的一天", text: $title)
-                                .textInputAutocapitalization(.never)
-                        }
+                        if case .newMoment = mode {
+                            field(title: "瞬间名称") {
+                                TextField("例如：海边的一天", text: $title)
+                                    .textInputAutocapitalization(.never)
+                            }
 
-                        field(title: "发生日期") {
-                            DatePicker("", selection: $eventDate, displayedComponents: .date)
-                                .labelsHidden()
-                                .datePickerStyle(.compact)
+                            field(title: "发生日期") {
+                                DatePicker("", selection: $eventDate, displayedComponents: .date)
+                                    .labelsHidden()
+                                    .datePickerStyle(.compact)
+                            }
                         }
                     }
 
@@ -52,7 +60,7 @@ struct ImportSheet: View {
                 .padding(20)
             }
             .background(Theme.paper)
-            .navigationTitle("添加瞬间")
+            .navigationTitle(isAppend ? "添加照片" : "添加瞬间")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -78,6 +86,11 @@ struct ImportSheet: View {
             }
         }
         .interactiveDismissDisabled(app.importCoordinator.isBusy)
+    }
+
+    private var isAppend: Bool {
+        if case .append = mode { return true }
+        return false
     }
 
     // MARK: - Queue
@@ -231,16 +244,19 @@ struct ImportSheet: View {
         errorMessage = nil
         defer { isImporting = false }
 
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedTitle = name.isEmpty ? defaultTitle(for: eventDate) : name
-
         do {
-            try await app.importCoordinator.importPhotos(
-                photos,
-                albumId: album.id,
-                title: resolvedTitle,
-                eventDate: Self.dayFormatter.string(from: eventDate)
-            )
+            switch mode {
+            case let .newMoment(album):
+                let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                try await app.importCoordinator.importPhotos(
+                    photos,
+                    albumId: album.id,
+                    title: name.isEmpty ? defaultTitle(for: eventDate) : name,
+                    eventDate: Self.dayFormatter.string(from: eventDate)
+                )
+            case let .append(moment):
+                try await app.importCoordinator.appendPhotos(photos, to: moment.id)
+            }
             // Failures stay on screen so they can be retried; a clean run closes
             // itself and the timeline refetches.
             let failed = app.importCoordinator.items.contains { $0.state == .failed }

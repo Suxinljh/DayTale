@@ -79,7 +79,7 @@ struct TimelineView: View {
             }
         }
         .sheet(isPresented: $isImporting) {
-            ImportSheet(album: album)
+            ImportSheet(mode: .newMoment(album))
                 .environment(app)
         }
         .onChange(of: app.libraryRevision) { _, _ in

@@ -11,6 +11,7 @@ struct MomentView: View {
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
     @State private var viewer: ViewerSelection?
+    @State private var isImporting = false
 
     private let columns = Array(
         repeating: GridItem(.flexible(), spacing: 2),
@@ -69,6 +70,22 @@ struct MomentView: View {
         .background(Theme.paper)
         .navigationTitle(moment.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isImporting = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .tint(Theme.accent)
+            }
+        }
+        .sheet(isPresented: $isImporting) {
+            ImportSheet(mode: .append(moment))
+        }
+        .onChange(of: app.libraryRevision) { _, _ in
+            Task { await load(reset: true) }
+        }
         .refreshable { await load(reset: true) }
         .task { if assets.isEmpty { await load(reset: true) } }
         .fullScreenCover(item: $viewer) { selection in
@@ -90,13 +107,20 @@ struct MomentView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
             }
-            Text("\(moment.photoCount) 张照片")
+            Text("\(photoCount) 张照片")
                 .font(.caption2)
                 .foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18)
         .padding(.top, 10)
+    }
+
+    /// The summary is a snapshot from the list; once every page is in, the
+    /// loaded rows are the truth (a photo may have been added since).
+    private var photoCount: Int {
+        if nextCursor == nil, !assets.isEmpty { return assets.count }
+        return max(moment.photoCount, assets.count)
     }
 
     private func load(reset: Bool) async {

@@ -84,6 +84,28 @@ final class ImportCoordinator {
             description: description
         )
 
+        await stageAll(photos, momentId: momentId)
+        await runQueue(momentId: momentId)
+        return momentId
+    }
+
+    /// Adds photos to a moment that already exists. The server allows intents on
+    /// any owned moment, and `publish` is idempotent, so a published moment just
+    /// re-publishes with the new photos instead of being replaced.
+    func appendPhotos(_ photos: [PickedPhoto], to momentId: String) async throws {
+        guard !photos.isEmpty else { throw RunError.emptySelection }
+        guard !isBusy else { throw RunError.busy }
+        isBusy = true
+        items = []
+        defer { isBusy = false }
+
+        await stageAll(photos, momentId: momentId)
+        await runQueue(momentId: momentId)
+    }
+
+    /// Stages every picked photo, recording unreadable ones as failed rows so one
+    /// bad file never aborts the batch (§4.2.5).
+    private func stageAll(_ photos: [PickedPhoto], momentId: String) async {
         for photo in photos {
             do {
                 let record = try await stage(photo, momentId: momentId)
@@ -99,7 +121,6 @@ final class ImportCoordinator {
                     )
                 )
             } catch {
-                // One unreadable file must not abort the batch (§4.2.5).
                 log.error("stage failed \(photo.filename, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 items.append(
                     ImportItem(
@@ -114,10 +135,7 @@ final class ImportCoordinator {
                 )
             }
         }
-        try context.save()
-
-        await runQueue(momentId: momentId)
-        return momentId
+        try? context.save()
     }
 
     /// Resumes everything that did not reach `done` before the app was killed.
