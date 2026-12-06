@@ -11,12 +11,14 @@ struct SettingsView: View {
     @State private var showClearCache = false
     @State private var passwordSet: Bool?
     @State private var showsPassword = false
+    @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 profileCard
                 storageSection
+                uploadSection
                 trashSection
                 cacheSection
                 accountSection
@@ -82,6 +84,32 @@ struct SettingsView: View {
                 Text(isLoading ? "读取中…" : "暂时无法读取存储信息。")
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    private var uploadSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "上传")
+            Toggle(isOn: $wifiOnlyUploads) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("仅 Wi-Fi 上传")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                    Text("蜂窝网络下不传照片，连上 Wi-Fi 后自动继续。")
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            .tint(Theme.accent)
+            .padding(16)
+            .background(Theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onChange(of: wifiOnlyUploads) { _, newValue in
+                // Turning the limit off should not wait for a network change.
+                if !newValue {
+                    Task { await app.importCoordinator.resumePending() }
+                }
             }
         }
     }

@@ -30,11 +30,13 @@ final class ImportCoordinator {
     enum RunError: LocalizedError {
         case emptySelection
         case busy
+        case waitingForWifi
 
         var errorDescription: String? {
             switch self {
             case .emptySelection: return "没有可导入的照片。"
             case .busy: return "还有照片在上传，请稍候。"
+            case .waitingForWifi: return "已开启「仅 Wi-Fi 上传」，连上 Wi-Fi 后再试。"
             }
         }
     }
@@ -73,6 +75,7 @@ final class ImportCoordinator {
     ) async throws -> String {
         guard !photos.isEmpty else { throw RunError.emptySelection }
         guard !isBusy else { throw RunError.busy }
+        guard NetworkMonitor.shared.allowsUploads else { throw RunError.waitingForWifi }
         isBusy = true
         items = []
         defer { isBusy = false }
@@ -95,6 +98,7 @@ final class ImportCoordinator {
     func appendPhotos(_ photos: [PickedPhoto], to momentId: String) async throws {
         guard !photos.isEmpty else { throw RunError.emptySelection }
         guard !isBusy else { throw RunError.busy }
+        guard NetworkMonitor.shared.allowsUploads else { throw RunError.waitingForWifi }
         isBusy = true
         items = []
         defer { isBusy = false }
@@ -241,6 +245,13 @@ final class ImportCoordinator {
             return
         }
 
+        // Wi-Fi-only mode: leave everything staged (and resumable) instead of
+        // failing it, so the queue continues by itself once Wi-Fi is back.
+        guard NetworkMonitor.shared.allowsUploads else {
+            pause(pending)
+            return
+        }
+
         do {
             try await assignIntents(to: pending)
         } catch {
@@ -251,6 +262,10 @@ final class ImportCoordinator {
         }
 
         for chunk in pending.chunked(into: Self.concurrency) {
+            guard NetworkMonitor.shared.allowsUploads else {
+                pause(pending)
+                return
+            }
             await withTaskGroup(of: Void.self) { group in
                 for record in chunk {
                     group.addTask { @MainActor in await self.upload(record) }
@@ -259,6 +274,17 @@ final class ImportCoordinator {
         }
 
         await publishIfComplete(momentId: momentId, records: records)
+    }
+
+    /// Marks records as still waiting so the sheet can explain why nothing is
+    /// moving; `resumePending()` picks them up when the network qualifies.
+    private func pause(_ records: [ImportRecord]) {
+        for record in records where record.state != .done {
+            record.state = .staged
+            record.failure = "已开启「仅 Wi-Fi 上传」，等待 Wi-Fi 网络"
+            sync(record)
+        }
+        try? context.save()
     }
 
     /// Assets created before the kill keep their id and get fresh URLs;

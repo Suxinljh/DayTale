@@ -38,6 +38,13 @@ final class AppModel {
         self.importCoordinator.onLibraryChanged = { [weak self] in
             self?.libraryRevision += 1
         }
+        // A queue paused by the Wi-Fi-only switch continues by itself once the
+        // path qualifies again (§5.4).
+        NetworkMonitor.shared.onChange = { [weak self] allowed in
+            guard allowed, let self else { return }
+            Task { await self.importCoordinator.resumePending() }
+        }
+        NetworkMonitor.shared.start()
     }
 
     /// Lets a screen announce that library data changed outside the import queue

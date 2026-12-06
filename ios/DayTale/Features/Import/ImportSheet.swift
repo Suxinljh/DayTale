@@ -152,7 +152,7 @@ struct ImportSheet: View {
 
     private func statusText(_ item: ImportItem) -> String {
         switch item.state {
-        case .staged: return "等待上传"
+        case .staged: return item.failure ?? "等待上传"
         case .uploading: return "上传中 \(Int(item.progress * 100))%"
         case .completing: return "确认中"
         case .done: return "已完成"
