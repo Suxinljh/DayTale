@@ -30,14 +30,33 @@ V2.0 原生客户端（SwiftUI，最低 iOS 18）。产品与契约基线见
   之前退出登录与注销入口都不可用。
 - 注销账号：设置页入口 → 删除范围说明（滚到底才可继续）→ 输入「注销账号」
   与当前密码 → 成功后清空本机上传队列、缓存、离线快照与 Keychain，回到登录页。
+- 签名 URL 过期重签：`AccessURLStore` 按 `assetId + 规格` 缓存签名地址，整页一次
+  `POST /api/assets/access-urls` 预热，单张加载失败时重签一次再重试。
+- 瞬间两种布局：宫格（两列自然比例 masonry）与时间线（横向胶片条，中心帧满尺寸、
+  邻帧缩放、按帧对齐），右上角菜单当次切换，默认值读 `/api/settings`。
+- 缓存分级预算：缩略图 200 MB、原图 300 MB、合计 500 MB，按文件修改时间做 LRU；
+  单张原图超过 25 MB 不入缓存，「保存到相册」不写缓存。
+- 预加载收敛：蜂窝网络或低电量模式下跳过相邻原图预载。
+- 触感反馈：保存到相册、删除、导入结果、回收站恢复 / 永久删除、切换布局。
+- 隐私清单 `DayTale/PrivacyInfo.xcprivacy`：不追踪、不收集，声明 UserDefaults 与
+  文件时间戳两项 required-reason API。
+- 单元测试 target `DayTaleTests`（XCTest）：缓存分级淘汰与签名缓存行为，共 8 条。
 
-未实现：无（M1–M3 与 P1 已完成，等待上架材料）。
+未实现：Web 端 HEIC → JPEG 统一转换（PRD §4.5，P1）、隐私标签与审核材料
+（§11.2）、真机矩阵与 TestFlight 分发。
+
+## 测试
+
+```bash
+cd ios
+xcodebuild test -project DayTale.xcodeproj -scheme DayTale \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+```
 
 ## 运行
 
-1. 安装 iOS 平台运行时：Xcode → Settings → Components → 下载 iOS 模拟器。
-   本机当前只有 iOS 26.1 SDK，没有模拟器运行时，`xcodebuild` 无法选择
-   destination，但命令行编译（见下）可用。
+1. 确认已安装 iOS 模拟器运行时（Xcode → Settings → Components）。本机现有
+   iPhone 17 Pro / iOS 26.1，下面的命令都按它执行。
 2. 启动后端：仓库根目录 `pnpm dev`（默认 `http://localhost:5173`）。
 3. 打开 `ios/DayTale.xcodeproj`，选择模拟器运行。
 

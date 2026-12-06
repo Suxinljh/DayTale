@@ -498,6 +498,10 @@ V1.0 为 Session Cookie；iOS 采用 `Authorization: Bearer <session token>`：
 
 3. 客户端不持久化签名 URL 作为资源身份；日志不记录完整签名查询参数。
 
+实施状态（2026-12-06）：`AccessURLStore` 按 `assetId + variant` 缓存签名地址，页面加载时一次
+`POST /api/assets/access-urls` 批量预热（按 200 分块），距过期 60 秒内即视为失效；单张加载
+失败会重签一次再重试。列表返回的 URL 只作首帧兜底，从不当作身份。
+
 ## 8.2 缓存身份（P0）
 
 平移《图片缓存系统 PRD》§5.4：
@@ -536,6 +540,10 @@ accountId + assetId + variant   （variant ∈ thumbnail / original）
 
 3. 缓存不可用时整体降级为无缓存模式，不影响功能正确性。
 
+实施状态（2026-12-06）：`ImagePipeline` 已按上表执行——缩略图 200 MB、原图 300 MB、合计
+500 MB，按文件修改时间 LRU（读命中会刷新时间戳），每 5 秒最多整理一次；超过 25 MB 的原图
+只展示不落盘，`data(for:)` 供分享 / 保存复用已有缓存但不再写新文件。
+
 ## 8.4 预加载（P0）
 
 
@@ -545,6 +553,9 @@ accountId + assetId + variant   （variant ∈ thumbnail / original）
 2. 查看器：前后相邻 1–2 张原图预加载。
 
 3. 蜂窝网络下收敛预加载激进度；低电量模式暂停预加载。
+
+实施状态（2026-12-06）：查看器预载相邻原图前先过 `PreloadPolicy`，蜂窝（`NWPath.isExpensive`）
+或低电量模式下直接跳过；当前这一张始终正常加载。
 
 ## 8.5 隔离与清理（P0）
 
@@ -642,8 +653,8 @@ iOS 工程置于本仓库 `ios/` 目录（monorepo），与 `docs/`、`shared/sc
 | M1 只读浏览       | Bearer 认证（已批准，待实施）、缩略图契约扩展、Featured / Albums / Timeline / 查看器、图片缓存 | 同一账号与 Web 端数据一致；缓存重签命中   |
 | M2 导入上传       | PHPicker、HEIC 转换 + EXIF 保真、缩略图、持久化队列、草稿 / 发布                       | §4.6 / §5.6 验收全过；杀进程恢复实测 |
 | M3 完整管理       | 编辑 / 删除 / 回收站 / 设置 / 缓存管理                                          | 与 Web 端行为逐项对齐（含配额与恢复规则）  |
-| M4 TestFlight | 打磨、真机矩阵、隐私清单、开发者账号                                                 | 自用稳定运行两周无数据问题            |
-| 上架前           | 注销账号（P1）、隐私标签、审核材料                                                 | App Store 合规清单（§11.2）    |
+| M4 TestFlight | 打磨、真机矩阵、隐私清单、开发者账号（隐私清单已完成，真机与账号待办）                                | 自用稳定运行两周无数据问题            |
+| 上架前           | 注销账号（已完成）、隐私标签、审核材料                                                      | App Store 合规清单（§11.2）    |
 
 ## 11.2 App Store 合规清单（上架前逐项核对）
 
@@ -658,6 +669,10 @@ iOS 工程置于本仓库 `ios/` 目录（monorepo），与 `docs/`、`shared/sc
 4. 纯邮箱密码登录，不触发 Sign in with Apple 强制要求；未来若加第三方登录需重新评估。
 
 5. TestFlight / 上架需付费开发者账号（99 USD / 年）。
+
+实施状态（2026-12-06）：第 1 项已完成（§6.4）；第 2 项隐私清单已随 target 打包
+（`DayTale/PrivacyInfo.xcprivacy`，不追踪、不收集，声明 UserDefaults 与文件时间戳），
+nutrition label 与其余材料待上架时填写；第 3 项权限文案与行为一致。
 
 ## 11.3 P0 总验收标准
 
