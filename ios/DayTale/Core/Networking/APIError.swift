@@ -34,4 +34,13 @@ enum APIError: LocalizedError {
             return false
         }
     }
+
+    /// A view that disappears mid-request cancels its task; that is not a
+    /// network problem and must not surface as one.
+    var isCancellation: Bool {
+        guard case let .transport(error) = self,
+              let urlError = error as? URLError
+        else { return false }
+        return urlError.code == .cancelled
+    }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftData
+import UniformTypeIdentifiers
 import os
 
 /// A photo handed over by PHPicker. The bytes are already the original asset:
@@ -126,7 +127,10 @@ final class ImportCoordinator {
         let pending: [ImportRecord]
         do {
             pending = try context.fetch(
-                FetchDescriptor<ImportRecord>(predicate: #Predicate { $0.stateRaw != "done" })
+                FetchDescriptor<ImportRecord>(predicate: #Predicate {
+                    $0.stateRaw == "staged" || $0.stateRaw == "uploading"
+                        || $0.stateRaw == "completing"
+                })
             )
         } catch {
             log.error("resume fetch failed: \(error.localizedDescription, privacy: .public)")
@@ -237,7 +241,7 @@ final class ImportCoordinator {
                 UploadFilePayload(
                     clientId: record.clientId,
                     filename: record.filename,
-                    mimeType: record.mimeType,
+                    mimeType: apiMimeType(record.mimeType),
                     size: record.byteSize,
                     width: record.width,
                     height: record.height,
@@ -282,32 +286,11 @@ final class ImportCoordinator {
         sync(record)
 
         do {
-            guard let originalURL = record.uploadURL.flatMap(URL.init(string:)) else {
-                throw APIError.invalidURL
-            }
-            try await client.upload(
-                fileURL: record.originalURL,
-                to: originalURL,
-                contentType: record.mimeType
-            ) { [weak record] value in
-                Task { @MainActor in
-                    record?.progress = value * 0.9
-                    if let record { self.sync(record) }
-                }
-            }
-
-            if let thumbURL = record.thumbnailUploadURL.flatMap(URL.init(string:)),
-               let thumbFile = record.thumbnailURL {
-                try await client.upload(
-                    fileURL: thumbFile,
-                    to: thumbURL,
-                    contentType: "image/jpeg"
-                ) { [weak record] value in
-                    Task { @MainActor in
-                        record?.progress = 0.9 + value * 0.1
-                        if let record { self.sync(record) }
-                    }
-                }
+            // The Worker opens a 60 s circuit breaker when R2 hiccups, so a
+            // photo can fail for a reason that fixes itself. Retrying twice
+            // keeps a transient 503 from turning into manual work.
+            try await withRetries {
+                try await self.uploadFiles(for: record)
             }
 
             record.state = .completing
@@ -315,7 +298,10 @@ final class ImportCoordinator {
             try? context.save()
             sync(record)
 
-            try await service.complete(assetId: assetId)
+            try await withRetries {
+                try await self.service.complete(assetId: assetId)
+            }
+
             record.state = .done
             record.progress = 1
             record.uploadURL = nil
@@ -326,6 +312,66 @@ final class ImportCoordinator {
             sync(record)
         } catch {
             fail(record, error)
+        }
+    }
+
+    private func uploadFiles(for record: ImportRecord) async throws {
+        guard let originalURL = record.uploadURL.flatMap(URL.init(string:)) else {
+            throw APIError.invalidURL
+        }
+        try await client.upload(
+            fileURL: record.originalURL,
+            to: originalURL,
+            contentType: apiMimeType(record.mimeType)
+        ) { [weak record] value in
+            Task { @MainActor in
+                record?.progress = value * 0.9
+                if let record { self.sync(record) }
+            }
+        }
+
+        if let thumbURL = record.thumbnailUploadURL.flatMap(URL.init(string:)),
+           let thumbFile = record.thumbnailURL {
+            try await client.upload(
+                fileURL: thumbFile,
+                to: thumbURL,
+                contentType: "image/jpeg"
+            ) { [weak record] value in
+                Task { @MainActor in
+                    record?.progress = 0.9 + value * 0.1
+                    if let record { self.sync(record) }
+                }
+            }
+        }
+    }
+
+    /// Retries only what looks transient: transport failures and 5xx. A 4xx is
+    /// a decision (quota, validation), so repeating it wastes the user's time.
+    private func withRetries(_ work: () async throws -> Void) async throws {
+        let delays: [UInt64] = [2, 5]
+        var attempt = 0
+        while true {
+            do {
+                try await work()
+                return
+            } catch {
+                guard attempt < delays.count, Self.isTransient(error) else { throw error }
+                log.notice("retrying after transient error: \(error.localizedDescription, privacy: .public)")
+                try? await Task.sleep(nanoseconds: delays[attempt] * 1_000_000_000)
+                attempt += 1
+            }
+        }
+    }
+
+    private static func isTransient(_ error: Error) -> Bool {
+        guard let apiError = error as? APIError else { return true }
+        switch apiError {
+        case .transport:
+            return true
+        case let .server(status, _, _):
+            return status >= 500
+        case .invalidURL, .unauthorized, .decoding:
+            return false
         }
     }
 
@@ -368,6 +414,12 @@ final class ImportCoordinator {
         case "image/webp": return "webp"
         default: return "jpg"
         }
+    }
+
+    /// Records staged before the UTI/MIME fix hold `public.jpeg`; normalising on
+    /// the way out repairs them instead of leaving a retry loop that cannot win.
+    private func apiMimeType(_ raw: String) -> String {
+        UTType(raw)?.preferredMIMEType ?? raw
     }
 }
 

@@ -119,7 +119,9 @@ struct TimelineView: View {
             }
             nextCursor = page.meta?.nextCursor
         } catch {
-            errorMessage = error.localizedDescription
+            if (error as? APIError)?.isCancellation != true {
+                errorMessage = error.localizedDescription
+            }
         }
         isLoading = false
     }

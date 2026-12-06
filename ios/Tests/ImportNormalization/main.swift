@@ -22,7 +22,7 @@ func check(_ label: String, _ ok: Bool, _ detail: String) {
   print("\(ok ? "OK  " : "FAIL") \(label) — \(detail)")
   if !ok { fails.append(label) }
 }
-check("mime jpeg", imported.mimeType == "public.jpeg", imported.mimeType)
+check("mime jpeg", imported.mimeType == "image/jpeg", imported.mimeType)
 check("pixels upright", imported.pixelWidth == 800 && imported.pixelHeight == 1200, "\(imported.pixelWidth)x\(imported.pixelHeight)")
 check("orientation 1", (props[kCGImagePropertyOrientation] as? Int) == 1, "\(props[kCGImagePropertyOrientation] ?? "nil")")
 let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]

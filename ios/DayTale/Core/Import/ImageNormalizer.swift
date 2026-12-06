@@ -47,6 +47,11 @@ enum ImageNormalizer {
         UTType.webP.identifier,
     ]
 
+    /// Mirrors `ALLOWED_IMAGE_MIME_TYPES` in `shared/schemas/asset.ts`.
+    static let allowedMimeTypes: Set<String> = [
+        "image/jpeg", "image/png", "image/webp", "image/avif", "image/heic", "image/heif",
+    ]
+
     static func prepare(data: Data, filename: String) throws -> ImportedPhoto {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetCount(source) > 0
@@ -72,7 +77,9 @@ enum ImageNormalizer {
                   let height = properties?[kCGImagePropertyPixelHeight] as? Int
             else { throw ImportError.unreadable }
             bytes = data
-            mimeType = sourceType
+            // `CGImageSourceGetType` is a UTI (`public.jpeg`); the API validates
+            // against MIME types (`image/jpeg`), so the two must not be confused.
+            mimeType = UTType(sourceType)?.preferredMIMEType ?? sourceType
             // Reported for layout, so a rotated photo reports how it will be seen.
             (pixelWidth, pixelHeight) = orientedSize(
                 width: width,
@@ -86,12 +93,18 @@ enum ImageNormalizer {
             let upright = try uprightImage(from: source, properties: properties)
             let metadata = metadataCopy(from: source, upright: upright)
             bytes = try encode(upright, metadata: metadata, quality: conversionQuality)
-            mimeType = UTType.jpeg.identifier
+            mimeType = UTType.jpeg.preferredMIMEType ?? "image/jpeg"
             pixelWidth = upright.width
             pixelHeight = upright.height
         }
 
         let thumbnail = makeThumbnail(from: source, properties: properties)
+
+        // Fail here, with a readable reason, rather than letting the API reject
+        // the declaration later with a generic validation message.
+        guard Self.allowedMimeTypes.contains(mimeType) else {
+            throw ImportError.unsupportedType(mimeType)
+        }
 
         return ImportedPhoto(
             originalData: bytes,
@@ -115,10 +128,14 @@ enum ImageNormalizer {
     }
 
     /// The photo's own name, with the extension matching what will be uploaded.
-    static func uploadFilename(_ filename: String, mimeType: String) -> String {        let base = (filename as NSString).deletingPathExtension
-        let ext = mimeType == UTType.png.identifier ? "png"
-            : mimeType == UTType.webP.identifier ? "webp"
-            : "jpg"
+    static func uploadFilename(_ filename: String, mimeType: String) -> String {
+        let base = (filename as NSString).deletingPathExtension
+        let ext: String
+        switch mimeType {
+        case "image/png": ext = "png"
+        case "image/webp": ext = "webp"
+        default: ext = "jpg"
+        }
         return "\(base.isEmpty ? "photo" : base).\(ext)"
     }
 
