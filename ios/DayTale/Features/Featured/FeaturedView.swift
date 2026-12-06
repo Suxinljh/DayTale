@@ -85,7 +85,7 @@ struct FeaturedView: View {
             TimelineView(album: album)
         } label: {
             VStack(alignment: .leading, spacing: 12) {
-                CoverImage(url: URL(string: album.coverUrl ?? ""))
+                CoverImage(url: album.displayCoverUrl)
                     .frame(height: 300)
 
                 HStack(alignment: .firstTextBaseline) {
@@ -131,7 +131,7 @@ struct AlbumRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            CoverImage(url: URL(string: album.coverUrl ?? ""))
+            CoverImage(url: album.displayCoverUrl)
                 .frame(width: 64, height: 64)
 
             VStack(alignment: .leading, spacing: 3) {

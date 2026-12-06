@@ -130,7 +130,7 @@ struct MomentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            CoverImage(url: URL(string: moment.coverUrl ?? ""))
+            CoverImage(url: moment.displayCoverUrl)
                 .frame(height: 220)
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {

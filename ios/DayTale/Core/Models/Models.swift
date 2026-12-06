@@ -16,6 +16,18 @@ struct AlbumSummary: Decodable, Identifiable, Hashable {
     let createdAt: Int64
     let updatedAt: Int64
     let featured: Bool
+
+    /// `coverUrl` is only signed when the album has an explicit cover asset.
+    /// Otherwise the server returns the first photo of each earliest moment in
+    /// `coverImages`, which is what the Web renders as the stacked cover.
+    var displayCoverUrl: URL? {
+        Self.url(coverUrl ?? coverImages.first)
+    }
+
+    static func url(_ raw: String?) -> URL? {
+        guard let raw, !raw.isEmpty else { return nil }
+        return URL(string: raw)
+    }
 }
 
 struct MomentSummary: Decodable, Identifiable, Hashable {
@@ -34,6 +46,10 @@ struct MomentSummary: Decodable, Identifiable, Hashable {
     let status: String
     let createdAt: Int64
     let updatedAt: Int64
+
+    var displayCoverUrl: URL? {
+        AlbumSummary.url(coverUrl ?? coverImages.first)
+    }
 }
 
 struct PhotoAsset: Decodable, Identifiable, Hashable {
