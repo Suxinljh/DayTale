@@ -230,21 +230,22 @@ struct FeaturedView: View {
         }
         insertRevealTask?.cancel()
         insertRevealTask = Task { @MainActor in
-            // Put the slot into the layout first, without animating it: its own
-            // width shifts the cards, and a scroll that starts from a moving
-            // layout drifts — which is what dragged the flight path sideways.
+            // Park the strip before anything flies. Both the slot and the
+            // scroll are placed without animating: the scroll's own duration is
+            // ScrollView's to decide (it ignores the requested curve), so any
+            // animated scroll would still be moving when the tile took off and
+            // would bow the flight path. Snapping keeps the target fixed.
             var snap = Transaction()
             snap.disablesAnimations = true
             withTransaction(snap) {
                 insertAnchorId = anchor
-            }
-            withAnimation(InsertMotion.position) {
                 // Centre the slot: a landscape cover can fill the strip's
                 // width, so the boundary after it may start off screen.
                 focusedId = InsertMotion.slotId
             }
-            // Let the strip come to rest before the flight begins.
-            try? await Task.sleep(for: .milliseconds(300))
+            // One frame's worth of settle so the flight starts from a final
+            // layout, not a provisional one.
+            try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             withAnimation(InsertMotion.open) {
                 insertTileShown = true

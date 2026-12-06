@@ -20,13 +20,6 @@ enum InsertMotion {
             : .spring(response: 0.46, dampingFraction: 0.86, blendDuration: 0.15)
     }
 
-    /// The strip sliding the slot into view. Plain and quick, and deliberately
-    /// run *before* the flight: a tile still travelling would drag the flight
-    /// path sideways, so the target has to be parked first.
-    static var position: Animation {
-        reducesMotion ? .linear(duration: 0) : .easeOut(duration: 0.26)
-    }
-
     /// Rewind: shorter and tighter, so cancelling reads as decisive even when
     /// it interrupts a flight already in the air.
     static var close: Animation {
