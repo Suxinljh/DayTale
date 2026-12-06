@@ -80,21 +80,17 @@ struct MomentView: View {
                     .allowsHitTesting(false)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        layoutOverride = "grid"
-                    } label: {
-                        Label("宫格", systemImage: layout == "grid" ? "checkmark" : "square.grid.3x3")
-                    }
-                    Button {
-                        layoutOverride = "timeline"
-                    } label: {
-                        Label("时间线", systemImage: layout == "timeline" ? "checkmark" : "rectangle.grid.1x2")
-                    }
+                // One tap flips the layout; the icon names the one on screen.
+                Button {
+                    layoutOverride = layout == "grid" ? "timeline" : "grid"
                 } label: {
-                    Image(systemName: layout == "timeline" ? "rectangle.grid.1x2" : "square.grid.3x3")
+                    Image(systemName: layout == "grid" ? "square.grid.2x2" : "calendar.day.timeline.left")
+                        // The timeline glyph is horizontal by design; stood up on
+                        // end it reads as the vertical filmstrip this page shows.
+                        .rotationEffect(.degrees(layout == "grid" ? 0 : 90))
                 }
                 .tint(Theme.accent)
+                .accessibilityLabel(layout == "grid" ? "切换到时间线" : "切换到宫格")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
