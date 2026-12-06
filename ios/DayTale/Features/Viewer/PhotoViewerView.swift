@@ -225,6 +225,7 @@ struct PhotoViewerView: View {
     }
 
     private func preloadNeighbours() {
+        guard PreloadPolicy.shared.allowsPreload else { return }
         let window = [index - 1, index, index + 1]
             .filter { assets.indices.contains($0) }
             .map { assets[$0].id }
