@@ -1,3 +1,5 @@
+import { isHeicLike, prepareUploadPayload } from "@/lib/photo-conversion";
+import type { UploadPayload } from "@/lib/photo-conversion";
 import { api } from "@/services/api-client";
 
 export type UploadStatus = "queued" | "uploading" | "uploaded" | "failed";
@@ -46,8 +48,27 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-/** Browser-side WebP thumbnail; HEIC files that cannot be decoded simply skip it. */
-async function buildThumbnail(file: File): Promise<ThumbnailInfo | null> {
+/**
+ * HEIC is converted once per file and reused: the preview, the intent and the
+ * PUT all read the same JPEG. Keyed by the File object so it is collected with
+ * the upload.
+ */
+const payloads = new WeakMap<File, Promise<UploadPayload>>();
+
+export function preparePayload(file: File): Promise<UploadPayload> {
+  let payload = payloads.get(file);
+  if (!payload) {
+    payload = prepareUploadPayload(file);
+    payloads.set(file, payload);
+  }
+  return payload;
+}
+
+/** One conversion at a time: previews must not compete with the upload itself. */
+let previewQueue: Promise<void> = Promise.resolve();
+
+/** Browser-side WebP thumbnail; a file that cannot be decoded simply skips it. */
+async function buildThumbnail(file: Blob): Promise<ThumbnailInfo | null> {
   if (!("createImageBitmap" in window)) return null;
 
   try {
@@ -76,7 +97,7 @@ async function buildThumbnail(file: File): Promise<ThumbnailInfo | null> {
 }
 
 async function readDimensions(
-  file: File,
+  file: Blob,
 ): Promise<{ width: number; height: number } | null> {
   try {
     const bitmap = await createImageBitmap(file);
@@ -112,14 +133,39 @@ function putWithProgress(
   });
 }
 
-export function createUploadItems(files: File[]): UploadItem[] {
-  return files.map((file) => ({
-    id: crypto.randomUUID(),
-    file,
-    previewUrl: URL.createObjectURL(file),
-    status: "queued",
-    progress: 0,
-  }));
+/**
+ * HEIC cannot be shown by Chrome or Firefox, so those previews are swapped for
+ * the converted JPEG as soon as it exists; other formats keep the raw object URL.
+ */
+export function createUploadItems(
+  files: File[],
+  onPreview?: (id: string, previewUrl: string) => void,
+): UploadItem[] {
+  return files.map((file) => {
+    const item: UploadItem = {
+      id: crypto.randomUUID(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+      status: "queued",
+      progress: 0,
+    };
+
+    if (isHeicLike(file) && onPreview) {
+      const previous = item.previewUrl;
+      previewQueue = previewQueue.then(async () => {
+        try {
+          const payload = await preparePayload(file);
+          const preview = URL.createObjectURL(payload.blob);
+          URL.revokeObjectURL(previous);
+          onPreview(item.id, preview);
+        } catch {
+          // The original preview stays; the failure surfaces when uploading.
+        }
+      });
+    }
+
+    return item;
+  });
 }
 
 /**
@@ -134,21 +180,40 @@ export async function uploadPhotos(
   // The intent has to declare the thumbnail's dimensions and byte size (quota
   // reservation + presigned key), so the thumbnail is prepared before the
   // intent — but only a few files at a time.
+  let failed = 0;
+
   const prepared = await mapWithConcurrency(items, PREPARE_CONCURRENCY, async (item) => {
-    const [thumbnail, dimensions] = await Promise.all([
-      buildThumbnail(item.file),
-      readDimensions(item.file),
-    ]);
-    return { item, thumbnail, dimensions };
+    try {
+      const payload = await preparePayload(item.file);
+      const [thumbnail, dimensions] = await Promise.all([
+        buildThumbnail(payload.blob),
+        readDimensions(payload.blob),
+      ]);
+      return { item, payload, thumbnail, dimensions, error: undefined };
+    } catch (error) {
+      failed += 1;
+      onItemChange(item.id, {
+        status: "failed",
+        error: error instanceof Error ? error.message : "照片处理失败。",
+      });
+      return { item, payload: null, thumbnail: null, dimensions: null, error };
+    }
   });
+
+  const ready = prepared.filter(
+    (entry): entry is typeof entry & { payload: UploadPayload } => entry.payload !== null,
+  );
+
+  // Every file failed to prepare: the intent schema rejects an empty batch.
+  if (ready.length === 0) return { uploaded: 0, failed };
 
   const intents = await api.moments.createUploadIntents(
     momentId,
-    prepared.map(({ item, thumbnail, dimensions }) => ({
+    ready.map(({ item, payload, thumbnail, dimensions }) => ({
       clientId: item.id,
-      filename: item.file.name,
-      mimeType: item.file.type,
-      size: item.file.size,
+      filename: payload.filename,
+      mimeType: payload.mimeType,
+      size: payload.blob.size,
       width: dimensions?.width,
       height: dimensions?.height,
       thumbnail: thumbnail
@@ -163,10 +228,9 @@ export async function uploadPhotos(
   );
 
   let uploaded = 0;
-  let failed = 0;
 
   for (const intent of intents) {
-    const entry = prepared.find((candidate) => candidate.item.id === intent.clientId);
+    const entry = ready.find((candidate) => candidate.item.id === intent.clientId);
     if (!entry) continue;
 
     onItemChange(entry.item.id, {
@@ -178,8 +242,8 @@ export async function uploadPhotos(
     try {
       await putWithProgress(
         intent.originalUploadUrl,
-        entry.item.file,
-        entry.item.file.type || "application/octet-stream",
+        entry.payload.blob,
+        entry.payload.mimeType || "application/octet-stream",
         (progress) => onItemChange(entry.item.id, { progress }),
       );
 
@@ -193,6 +257,8 @@ export async function uploadPhotos(
       }
 
       await api.assets.complete(intent.assetId);
+      // The converted bytes are not needed once the object is in R2.
+      payloads.delete(entry.item.file);
       onItemChange(entry.item.id, { status: "uploaded", progress: 100 });
       uploaded += 1;
     } catch (error) {

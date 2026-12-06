@@ -274,13 +274,19 @@ PHPicker 选择
 
 1. iOS 端 HEIC / HEIF 统一转 JPEG（§4.2）。
 
-2. **Web 端同步建设 HEIC→JPEG 转换（P1，已决策）**：
+2. **Web 端同步建设 HEIC→JPEG 转换（P1，已实施）**：
 
-* Chrome / Firefox 无法原生解码 HEIC，需引入 libheif WASM 解码（候选 heic2any）；Safari 可原生解码。选型与内存实测在实施时完成。
+* 解码：优先 `createImageBitmap(file, { imageOrientation: "from-image" })`（Safari 原生解码，含 P3）；失败再动态加载 `heic2any`（libheif WASM）兜底，覆盖 Chrome / Firefox。`heic2any` 延迟加载，不进首屏包。
 
-* canvas 重编码会丢失 EXIF：必须先从 HEIC 解析元数据（候选 exifr，需覆盖 GPS），再回注 JPEG，保真口径对齐 §4.3（Orientation 归一、色彩不偏移）。
+* 重编码：canvas 尝试 `colorSpace: "display-p3"` 保广色域，不支持时回退默认 sRGB；JPEG 质量 0.9。文件名 `.heic/.heif → .jpg`，单张原文件对象不被覆盖。
 
-* **该转换不需要改动 worker**：`image/jpeg` 本就在允许 MIME 列表内，改动全部在 Web 客户端。
+* 元数据回注：`exifr` 读取 → 白名单映射 → `piexif` 写回。保留 Make / Model / DateTimeOriginal / OffsetTimeOriginal / 曝光三项 / 尺寸 / LensModel / GPS 全部字段；Orientation 统一写 1（像素已按方向摆正）。`piexif` 标签表缺少的 EXIF 2.31 标签（36880–36882、42033–42037）在运行时补注册，否则 OffsetTimeOriginal 会被静默丢弃。
+
+* 已知差异：IPTC 与 MakerNotes 无法回注（`piexif` 不支持），回注失败时降级为无 EXIF 的 JPEG 并只打 warn，不阻塞上传。
+
+* **该转换不需要改动 worker**：`image/jpeg` 本就在允许 MIME 列表内，改动全部在 Web 客户端（`src/lib/photo-conversion.ts`、`src/services/upload-client.ts`）。
+
+* 验证状态：Chrome（heic2any 路径）已用 1200×800 夹具端到端验证，JPEG 产物 7.6KB，Orientation=1、时间/设备/GPS（31.2304, 121.4737）读回一致；Safari 原生路径与 Firefox 未实测。
 
 1. 收益：查看器直接展示原图，统一 JPEG 后新上传照片在所有浏览器可显示（现状 HEIC 原图在 Chrome / Firefox 无法渲染）。
 

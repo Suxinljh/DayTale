@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { EventDatePicker } from "@/components/ui/event-date-picker";
 import { formatBytes } from "@/lib/format";
+import { isSupportedImage } from "@/lib/photo-conversion";
 import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/services/api-client";
 import {
@@ -50,10 +51,17 @@ export function NewMomentPage() {
   }, []);
 
   const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []).filter((file) =>
-      file.type.startsWith("image/"),
-    );
-    setItems((current) => [...current, ...createUploadItems(files)]);
+    const selected = Array.from(event.target.files ?? []);
+    const files = selected.filter(isSupportedImage);
+    if (files.length < selected.length) {
+      setError("只支持照片文件，其他类型已经跳过。");
+    }
+    setItems((current) => [
+      ...current,
+      ...createUploadItems(files, (id, previewUrl) =>
+        patchItem(id, { previewUrl }),
+      ),
+    ]);
     event.target.value = "";
   };
 

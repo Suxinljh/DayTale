@@ -255,6 +255,12 @@ curl https://daytale.luckysuxin.top/api/health
 4. `POST /api/assets/:id/complete` makes the Worker `HEAD` the object before the asset becomes `ready` — a forged client callback cannot create a photo.
 5. Publishing a moment requires at least one `ready` asset.
 
+### HEIC is converted in the browser
+
+iPhone photos arrive as HEIC, which Chrome and Firefox cannot render. `src/lib/photo-conversion.ts` converts them before upload: decode with the platform decoder (Safari) or `heic2any`'s libheif WASM (loaded on demand), re-encode to JPEG at quality 0.9 through a canvas, then re-inject EXIF/GPS with `piexifjs` and force Orientation to 1 because the pixels are already upright. The HEIC `File` itself is never modified, and the Worker needs no change — `image/jpeg` was already an accepted MIME type.
+
+Kept: Make, Model, DateTimeOriginal, OffsetTimeOriginal, exposure triplet, pixel dimensions, LensModel, all GPS fields. Dropped: MakerNotes and IPTC (piexif cannot write them). A metadata failure degrades to a JPEG without EXIF rather than blocking the upload.
+
 ### Private by default
 
 The bucket is private and has no public domain. Ownership is checked when a URL is signed — the API only signs assets that belong to the session user's album tree — and the URL then authorises that single object until it expires:
