@@ -11,10 +11,6 @@ struct SettingsView: View {
     @State private var showSignOut = false
     @State private var showsPassword = false
     @State private var showsDeletion = false
-    @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = true
-    /// Mirrors the stored value; the real decisions are made at the point of
-    /// upload (see `BackupPreferences`), this only renders and writes them.
-    @State private var autoBackup = BackupPreferences.autoBackupEnabled
 
     var body: some View {
         ScrollView {
@@ -23,7 +19,6 @@ struct SettingsView: View {
                 preferenceSection
                 storageSection
                 backupSection
-                uploadSection
                 trashSection
                 cacheSection
                 accountSection
@@ -189,111 +184,36 @@ struct SettingsView: View {
         }
     }
 
-    /// The honest answer to "is my stuff in the cloud?", which Rev.2 makes a real
-    /// question instead of a default (PRD §5.8).
+    /// One row, not two sections. "Whether to back up" and "on which network"
+    /// are the same decision, and splitting them made the page read like two
+    /// unrelated features (see `BackupSettingsView`).
     private var backupSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "备份")
+            NavigationLink {
+                BackupSettingsView()
+                    .environment(app)
+            } label: {
+                linkRow(
+                    title: "备份设置",
+                    subtitle: backupSubtitle,
+                    value: BackupPreferences.autoBackupEnabled ? "自动" : "手动"
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// The row has to answer "am I safe?" without a tap, so the subtitle is the
+    /// count, not an explanation.
+    private var backupSubtitle: String {
         let _ = app.momentStore.revision
         let summary = app.momentStore.backupSummary()
-        let pending = summary.totalMoments - summary.backedUpMoments
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "备份")
-            Text("云是可选备份，不是相册本体。没备份的瞬间只在这台手机上。")
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 4)
-
-            Toggle("自动备份", isOn: $autoBackup)
-                .font(.subheadline)
-                .foregroundStyle(Theme.ink)
-                .tint(Theme.accent)
-                .padding(16)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
-                .onChange(of: autoBackup) { _, value in
-                    BackupPreferences.autoBackupEnabled = value
-                    if value {
-                        Task { await app.autoBackup.pump() }
-                    }
-                }
-
-            HStack(spacing: 10) {
-                statCard(
-                    "已备份",
-                    "\(summary.backedUpMoments) / \(summary.totalMoments)",
-                    note: "个瞬间"
-                )
-                statCard(
-                    "待备份",
-                    "\(summary.pendingPhotos) 张",
-                    note: pending > 0 ? "\(pending) 个瞬间" : "全部完成"
-                )
-                statCard(
-                    "本机副本",
-                    Format.bytes(LibraryFiles.totalBytes()),
-                    note: "无权限时的副本"
-                )
-            }
-
-            Button {
-                Task { await backupAll() }
-            } label: {
-                HStack {
-                    if app.backupCoordinator.isBusy {
-                        ProgressView().tint(Theme.muted)
-                        Text("正在备份 \(Int(app.backupCoordinator.progress * 100))%")
-                    } else {
-                        Image(systemName: "icloud.and.arrow.up")
-                        Text(pending > 0 ? "备份全部未备份的瞬间" : "已全部备份")
-                    }
-                    Spacer()
-                }
-                .font(.subheadline)
-                .foregroundStyle(pending > 0 ? Theme.ink : Theme.muted)
-                .padding(16)
-                .frame(maxWidth: .infinity)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
-            }
-            .disabled(pending == 0 || app.backupCoordinator.isBusy)
-
-            Text("没备份的瞬间只在这台手机上，网页端和其他设备看不到。备份只传你建的瞬间，不会传整个相册。")
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 4)
+        let pending = max(summary.totalMoments - summary.backedUpMoments, 0)
+        if pending == 0 {
+            return "\(summary.backedUpMoments) 个瞬间已备份"
         }
-    }
-
-    private func backupAll() async {
-        let _ = app.momentStore.revision
-        let records = app.momentStore.allMoments()
-        for record in records where !record.isBackedUp {
-            guard !Task.isCancelled else { return }
-            let refs = app.momentStore.refs(momentLocalId: record.localId)
-            await app.backupCoordinator.backup(record: record, refs: refs)
-        }
-    }
-
-    private var uploadSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "上传")
-            Toggle("仅 Wi-Fi 备份", isOn: $wifiOnlyUploads)
-                .font(.subheadline)
-                .foregroundStyle(Theme.ink)
-                .tint(Theme.accent)
-                .padding(16)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
-                .onChange(of: wifiOnlyUploads) { _, newValue in
-                    // Turning the limit off should not wait for a network change.
-                    if !newValue {
-                        Task { await app.importCoordinator.resumePending() }
-                    }
-                }
-            Text("蜂窝网络下不上传照片字节，连上 Wi-Fi 后自动继续。")
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 4)
-        }
+        return "还有 \(pending) 个瞬间未备份 · \(summary.pendingPhotos) 张待传"
     }
 
     private var trashSection: some View {
