@@ -28,6 +28,42 @@ struct MomentView: View {
 
     private var layout: String { layoutOverride ?? app.photoLayout }
 
+    private var isCompact: Bool { verticalSizeClass == .compact }
+
+    private func focusScale(_ id: String) -> CGFloat {
+        guard isCompact else { return 1 }
+        return (stripFocusId ?? assets.first?.id) == id ? 1 : 0.88
+    }
+
+    private func focusOpacity(_ id: String) -> CGFloat {
+        guard isCompact else { return 1 }
+        return (stripFocusId ?? assets.first?.id) == id ? 1 : 0.55
+    }
+
+    /// Landscape snaps by uniform slots (same rule as the featured strip):
+    /// equal-width slots are the only way `.viewAligned` can park every frame
+    /// dead-centre; each photo keeps its ratio, centred inside its slot. The
+    /// slot hugs a 3:2 cover plus a narrow peek to keep the gap tight.
+    private var slotWidth: CGFloat { (stripHeight * 1.5 + 32).rounded() }
+
+    private func sideMargin(_ viewport: CGFloat) -> CGFloat {
+        isCompact
+            ? max((viewport - slotWidth) / 2, 0)
+            : (viewport * 0.15).rounded()
+    }
+
+    private func ensureStripFocus() {
+        if stripFocusId == nil { stripFocusId = assets.first?.id }
+    }
+
+    /// Rotation keeps the old scroll offset while frames resize; re-assigning
+    /// the id parks the focused frame under the centre anchor again.
+    private func recenterStrip() {
+        let target = stripFocusId ?? assets.first?.id
+        stripFocusId = nil
+        Task { @MainActor in stripFocusId = target }
+    }
+
     var body: some View {
         GeometryReader { viewport in
             ScrollView {
@@ -50,6 +86,16 @@ struct MomentView: View {
                         // spacers split whatever height the header leaves over.
                         Spacer(minLength: 0)
                         strip
+                        // Landscape reads title → film → description, so the
+                        // blurb moves below the strip instead of above it.
+                        if isCompact, let description = shown.description, !description.isEmpty {
+                            Text(description)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.muted)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                                .padding(.horizontal, 18)
+                        }
                         Spacer(minLength: 0)
                     } else {
                         masonry
@@ -154,6 +200,14 @@ struct MomentView: View {
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load(reset: true) }
         }
+        // Same rule as the featured strip: claim the first frame so the centre
+        // anchor parks it mid-viewport instead of leaving it at the edge.
+        .onChange(of: assets.first?.id, initial: true) { _, _ in
+            ensureStripFocus()
+        }
+        .onChange(of: isCompact) { _, _ in
+            recenterStrip()
+        }
         .refreshable { await load(reset: true) }
         .task { if assets.isEmpty { await load(reset: true) } }
         .fullScreenCover(item: $viewer) { selection in
@@ -192,7 +246,8 @@ struct MomentView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
             }
-            if let description = shown.description, !description.isEmpty {
+            if let description = shown.description, !description.isEmpty,
+               !(isCompact && layout == "timeline") {
                 Text(description)
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
@@ -282,7 +337,7 @@ struct MomentView: View {
                         } label: {
                             let size = stripFrameSize(
                                 for: asset,
-                                maxWidth: (proxy.size.width * 0.7).rounded()
+                                maxWidth: isCompact ? slotWidth : (proxy.size.width * 0.7).rounded()
                             )
                             Color.clear
                                 .frame(width: size.width, height: size.height)
@@ -290,13 +345,23 @@ struct MomentView: View {
                                 .clipShape(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
+                                .frame(width: isCompact ? slotWidth : nil)
                         }
                         .buttonStyle(.plain)
-                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                        .scrollTransition(
+                            isCompact ? .identity : .interactive,
+                            axis: .horizontal
+                        ) { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.88)
                                 .opacity(phase.isIdentity ? 1 : 0.55)
                         }
+                        // Landscape: one focus follows the snapped id, the same
+                        // rule as the featured strip (wide viewport, several
+                        // frames fully visible at once).
+                        .scaleEffect(focusScale(asset.id))
+                        .opacity(focusOpacity(asset.id))
+                        .animation(.easeOut(duration: 0.2), value: stripFocusId)
                         .onAppear { loadMoreIfNeeded(asset) }
                     }
                 }
@@ -306,7 +371,7 @@ struct MomentView: View {
             .scrollPosition(id: $stripFocusId, anchor: .center)
             // Half of the leftover width per side, so even the first and last
             // frame sit dead-centre with room for a neighbour on both sides.
-            .contentMargins(.horizontal, (proxy.size.width * 0.15).rounded(), for: .scrollContent)
+            .contentMargins(.horizontal, sideMargin(proxy.size.width), for: .scrollContent)
         }
         .frame(height: stripHeight)
     }
@@ -314,7 +379,7 @@ struct MomentView: View {
     private var stripHeight: CGFloat {
         // Same landscape treatment as the featured strip: compact film, and
         // the long side keeps the metric stable across rotation.
-        if verticalSizeClass == .compact { return 160 }
+        if verticalSizeClass == .compact { return 210 }
         let screen = UIScreen.main.bounds.size
         return min(max(max(screen.width, screen.height) * 0.3, 180), 300)
     }

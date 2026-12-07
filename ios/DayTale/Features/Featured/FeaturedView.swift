@@ -160,12 +160,19 @@ struct FeaturedView: View {
                     }
 
                     Spacer(minLength: isCompact ? 8 : 24)
+
+                    // Landscape: the action pair shares the tab rail's bottom
+                    // baseline, leaving the whole middle to the film.
+                    if isCompact {
+                        actionsRow
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, 8)
+                    }
                 }
-                .frame(minHeight: proxy.size.height - 24 - (isCompact ? 76 : 0))
+                // Landscape fills the viewport so the action row's bottom
+                // padding lands on the same baseline as the tab rail.
+                .frame(minHeight: proxy.size.height - (isCompact ? 0 : 24))
             }
-            // Landscape: the action row must be able to scroll clear of the
-            // floating tab bar instead of parking underneath it.
-            .contentMargins(.bottom, isCompact ? 76 : 0, for: .scrollContent)
             .background(Theme.paper)
             // A plain tap anywhere outside the slot cancels the insertion.
             // Buttons (the slot itself, 查看, tabs) consume their own taps,
@@ -186,6 +193,15 @@ struct FeaturedView: View {
         }
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load() }
+        }
+        // A nil focus leaves the strip parked at its leading edge; portrait
+        // margins happen to centre the first card there, landscape ones do
+        // not. Claim the first moment so the centre anchor does the parking.
+        .onChange(of: entries.first?.id, initial: true) { _, _ in
+            ensureStripFocus()
+        }
+        .onChange(of: isCompact) { _, _ in
+            recenterStrip()
         }
         .onChange(of: isImporting) { _, shown in
             // The sheet covers the stage; whether it published or was
@@ -221,17 +237,81 @@ struct FeaturedView: View {
         }
     }
 
+    @ViewBuilder
     private var header: some View {
+        if isCompact {
+            compactHeader
+        } else {
+            portraitHeader
+        }
+    }
+
+    /// Landscape: one top row — brand left, album and moment on a single
+    /// centred line (same type size, their own colours), date and count under
+    /// it. The backup badge lives in the tab rail's column instead, sharing
+    /// its vertical axis.
+    private var compactHeader: some View {
+        ZStack(alignment: .top) {
+            HStack(alignment: .top) {
+                Text("DayTale")
+                    .font(.brand(20))
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+            }
+
+            if let album = activeAlbum {
+                VStack(spacing: 2) {
+                    HStack(spacing: 4) {
+                        NavigationLink {
+                            TimelineView(album: album)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(album.title)
+                                    .font(.display(.title3))
+                                    .foregroundStyle(Theme.muted)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        Text(headline)
+                            .font(.display(.title3))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                    }
+
+                    HStack(spacing: 6) {
+                        if let displayedDetail {
+                            Text(displayedDetail)
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.muted)
+                        }
+                        if case let .local(record) = displayedEntry, record.remoteMomentId == nil {
+                            Text("仅本机")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+    }
+
+    private var portraitHeader: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("DayTale")
-                    .font(.brand(isCompact ? 20 : 34))
+                    .font(.brand(34))
                     .foregroundStyle(Theme.ink)
-                if !isCompact {
-                    Text("Every day has a story.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
-                }
+                Text("Every day has a story.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
             BackupBadge()
@@ -239,57 +319,61 @@ struct FeaturedView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
-        .padding(.top, isCompact ? 4 : 8)
+        .padding(.top, 8)
     }
 
     /// The album opens as a filmstrip of its moments: the heading tracks the
     /// card under the centre of the strip, which is the one the page is "on".
     private func stage(_ album: AlbumSummary) -> some View {
         VStack(spacing: isCompact ? 10 : 18) {
-            VStack(spacing: isCompact ? 4 : 8) {
-                NavigationLink {
-                    TimelineView(album: album)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(album.title)
-                            .font(.caption)
-                            .foregroundStyle(Theme.muted)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
+            // Landscape keeps the heading in the top bar instead of repeating
+            // it above the strip.
+            if !isCompact {
+                VStack(spacing: 8) {
+                    NavigationLink {
+                        TimelineView(album: album)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(album.title)
+                                .font(.caption)
+                                .foregroundStyle(Theme.muted)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Text(headline)
+                        .font(.display(.title2))
+                        .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity)
+
+                    if let displayedDetail {
+                        Text(displayedDetail)
+                            .font(.caption2)
+                            .monospacedDigit()
                             .foregroundStyle(Theme.muted)
                     }
-                }
-                .buttonStyle(.plain)
 
-                Text(headline)
-                    .font(.display(.title2))
-                    .foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity)
-
-                if let displayedDetail {
-                    Text(displayedDetail)
-                        .font(.caption2)
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.muted)
+                    // Being honest about the backup line beats a badge that implies
+                    // something failed: this moment simply has not left the phone.
+                    if case let .local(record) = displayedEntry, record.remoteMomentId == nil {
+                        Text("仅本机")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Theme.muted)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(
+                                Theme.raised,
+                                in: Capsule()
+                            )
+                    }
                 }
-
-                // Being honest about the backup line beats a badge that implies
-                // something failed: this moment simply has not left the phone.
-                if case let .local(record) = displayedEntry, record.remoteMomentId == nil {
-                    Text("仅本机")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(
-                            Theme.raised,
-                            in: Capsule()
-                        )
-                }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
 
             if entries.isEmpty {
                 EmptyStateView(
@@ -313,32 +397,53 @@ struct FeaturedView: View {
                 )
             }
 
-            // The Web's pair of rounded-square actions: the strip scrubs,
-            // these decide. The add button leaves for the strip while the slot
-            // is up, so 查看 keeps the row to itself and sits centred; when the
-            // insert is cancelled the returned add button pushes it back left.
-            HStack(spacing: 12) {
-                if let displayedEntry {
-                    SquareActionButton(systemImage: "eye", label: "查看") {
-                        open(displayedEntry)
-                    }
-                }
-                // The button stays until its stand-in takes off, so the flight
-                // has a source the moment the tile appears.
-                if insertAnchorId == nil || !insertTileShown {
-                    SquareActionButton(systemImage: "plus", label: "添加") {
-                        openInsert()
-                    }
-                    .matchedGeometryEffect(id: "featured-add", in: insertNamespace)
+            // Portrait keeps the pair under the film; landscape pins it to the
+            // bottom baseline from the body instead.
+            if !isCompact {
+                actionsRow
+            }
+        }
+    }
+
+    /// The Web's pair of rounded-square actions: the strip scrubs, these
+    /// decide. The add button leaves for the strip while the slot is up, so
+    /// 查看 keeps the row to itself and sits centred; when the insert is
+    /// cancelled the returned add button pushes it back left.
+    private var actionsRow: some View {
+        HStack(spacing: 12) {
+            if let displayedEntry {
+                SquareActionButton(systemImage: "eye", label: "查看") {
+                    open(displayedEntry)
                 }
             }
-            .padding(.top, 2)
+            // The button stays until its stand-in takes off, so the flight
+            // has a source the moment the tile appears.
+            if insertAnchorId == nil || !insertTileShown {
+                SquareActionButton(systemImage: "plus", label: "添加") {
+                    openInsert()
+                }
+                .matchedGeometryEffect(id: "featured-add", in: insertNamespace)
+            }
         }
+        .padding(.top, 2)
     }
 
     private var headline: String {
         guard !entries.isEmpty else { return "还没有瞬间。" }
         return displayedEntry?.title ?? ""
+    }
+
+    private func ensureStripFocus() {
+        if focusedId == nil { focusedId = entries.first?.id }
+    }
+
+    /// Rotation resizes every frame but the scroll view keeps its old offset,
+    /// so the focused card drifts off centre. Re-assigning the id (the same
+    /// mechanism the insert slot uses) parks it under the centre anchor again.
+    private func recenterStrip() {
+        let target = focusedId ?? entries.first?.id
+        focusedId = nil
+        Task { @MainActor in focusedId = target }
     }
 
     /// One tap target for both sides: a local record opens the local detail, a

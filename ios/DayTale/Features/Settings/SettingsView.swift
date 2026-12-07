@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var settings: SettingsPayload?
     @State private var albums: [AlbumSummary] = []
@@ -24,6 +25,8 @@ struct SettingsView: View {
                 accountSection
             }
             .padding(.horizontal, 20)
+            // Landscape: keep the rows clear of the floating tab rail.
+            .padding(.trailing, verticalSizeClass == .compact ? CompactRail.width : 0)
             .padding(.bottom, 40)
         }
         .background(Theme.paper)

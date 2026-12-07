@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AlbumsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var albums: [AlbumSummary] = []
     @State private var totals: LibraryTotals?
@@ -42,11 +43,13 @@ struct AlbumsView: View {
                         message: "点击右上角新建一个相册，例如「2026」。"
                     )
                 } else {
+                    // Landscape doubles the columns so each tile keeps roughly
+                    // half its portrait size instead of stretching wide.
                     LazyVGrid(
-                        columns: [
-                            GridItem(.flexible(), spacing: 12),
-                            GridItem(.flexible(), spacing: 12),
-                        ],
+                        columns: Array(
+                            repeating: GridItem(.flexible(), spacing: 12),
+                            count: verticalSizeClass == .compact ? 4 : 2
+                        ),
                         alignment: .leading,
                         spacing: 22
                     ) {
@@ -78,6 +81,8 @@ struct AlbumsView: View {
                 }
             }
             .padding(.horizontal, 20)
+            // Landscape: keep the grid clear of the floating tab rail.
+            .padding(.trailing, verticalSizeClass == .compact ? CompactRail.width : 0)
             .padding(.bottom, 32)
         }
         .background(Theme.paper)

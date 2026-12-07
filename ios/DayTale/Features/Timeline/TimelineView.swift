@@ -5,6 +5,7 @@ struct TimelineView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var moments: [MomentSummary] = []
     @State private var detail: AlbumSummary?
@@ -49,11 +50,13 @@ struct TimelineView: View {
                         message: "这个相册里还没有记录任何瞬间。"
                     )
                 } else {
+                    // Landscape doubles the columns so each tile keeps roughly
+                    // half its portrait size instead of stretching wide.
                     LazyVGrid(
-                        columns: [
-                            GridItem(.flexible(), spacing: 12, alignment: .top),
-                            GridItem(.flexible(), spacing: 12, alignment: .top),
-                        ],
+                        columns: Array(
+                            repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
+                            count: verticalSizeClass == .compact ? 4 : 2
+                        ),
                         alignment: .leading,
                         spacing: 22
                     ) {
@@ -112,12 +115,22 @@ struct TimelineView: View {
         .refreshable { await load(reset: true) }
         .task { if moments.isEmpty { await load(reset: true) } }
         .toolbar {
+            // Landscape: the title lives beside the back button from the start;
+            // the page header keeps only the blurb and counts.
+            if verticalSizeClass == .compact {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text(shown.title)
+                        .font(.headline)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                }
+            }
             ToolbarItem(placement: .principal) {
                 Text(shown.title)
                     .font(.headline)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                    .opacity(titleCollapsed)
+                    .opacity(verticalSizeClass == .compact ? 0 : titleCollapsed)
                     .allowsHitTesting(false)
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -251,18 +264,20 @@ struct TimelineView: View {
 
     private var albumHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(shown.title)
-                    .font(.display(.largeTitle))
-                    .foregroundStyle(Theme.ink)
-                if shown.featured {
-                    Image(systemName: "star.fill")
-                        .font(.caption)
-                        .foregroundStyle(Theme.accent)
+            if verticalSizeClass != .compact {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(shown.title)
+                        .font(.display(.largeTitle))
+                        .foregroundStyle(Theme.ink)
+                    if shown.featured {
+                        Image(systemName: "star.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.accent)
+                    }
                 }
+                // Crossfades into the bar's copy instead of repeating it.
+                .opacity(1 - titleCollapsed)
             }
-            // Crossfades into the bar's copy instead of repeating it.
-            .opacity(1 - titleCollapsed)
 
             if let description = shown.description, !description.isEmpty {
                 Text(description)

@@ -83,13 +83,38 @@ struct MomentStrip: View {
     /// 「查看」 button), so a stray tap while scrolling cannot leave the page.
     var onReachEnd: (() -> Void)?
 
+    private var isCompact: Bool { verticalSizeClass == .compact }
+
     private var height: CGFloat {
         // Landscape phones get a compact film so the heading and actions still
         // fit; portrait keeps the tuned metrics. The long side is used instead
         // of `bounds.height` so the value cannot flip mid-rotation.
-        if verticalSizeClass == .compact { return 160 }
+        if isCompact { return 210 }
         let screen = UIScreen.main.bounds.size
         return min(max(max(screen.width, screen.height) * 0.3, 180), 300)
+    }
+
+    private func focusScale(_ id: String) -> CGFloat {
+        guard isCompact else { return 1 }
+        return (focusedId ?? moments.first?.id) == id ? 1 : 0.88
+    }
+
+    private func focusOpacity(_ id: String) -> CGFloat {
+        guard isCompact else { return 1 }
+        return (focusedId ?? moments.first?.id) == id ? 1 : 0.55
+    }
+
+    /// Landscape snaps by uniform slots: `.viewAligned` parks a slot's leading
+    /// edge at the content margin, so only equal-width slots can every land
+    /// dead-centre. Each frame keeps its own ratio, centred inside its slot.
+    /// The slot hugs a 3:2 cover plus a narrow peek, keeping the black gap
+    /// between neighbouring photos tight.
+    private var slotWidth: CGFloat { (height * 1.5 + 32).rounded() }
+
+    private func sideMargin(_ viewport: CGFloat) -> CGFloat {
+        isCompact
+            ? max((viewport - slotWidth) / 2, 0)
+            : (viewport * 0.15).rounded()
     }
 
     var body: some View {
@@ -99,20 +124,33 @@ struct MomentStrip: View {
                     ForEach(moments) { moment in
                         // The focused frame keeps ~30% of the width for its
                         // neighbours, so both sides always peek in meaningfully.
-                        frame(moment, maxWidth: (proxy.size.width * 0.7).rounded())
-                        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                            content
-                                .scaleEffect(phase.isIdentity ? 1 : 0.88)
-                                .opacity(phase.isIdentity ? 1 : 0.55)
-                        }
-                        .onAppear {
-                            if moment.id == moments.last?.id { onReachEnd?() }
-                        }
+                        frame(moment, maxWidth: isCompact ? slotWidth : (proxy.size.width * 0.7).rounded())
+                            .frame(width: isCompact ? slotWidth : nil)
+                            .scrollTransition(
+                                isCompact ? .identity : .interactive,
+                                axis: .horizontal
+                            ) { content, phase in
+                                content
+                                    .scaleEffect(phase.isIdentity ? 1 : 0.88)
+                                    .opacity(phase.isIdentity ? 1 : 0.55)
+                            }
+                            // A wide landscape viewport lets several frames sit
+                            // fully visible, so the visibility-based transition
+                            // would light them all. Focus follows the snapped id
+                            // instead: exactly one frame at full size.
+                            .scaleEffect(focusScale(moment.id))
+                            .opacity(focusOpacity(moment.id))
+                            .animation(.easeOut(duration: 0.2), value: focusedId)
+                            .onAppear {
+                                if moment.id == moments.last?.id { onReachEnd?() }
+                            }
 
                         // The slot rides the same layout animation as the
                         // cards: inserting it slides the right neighbours away.
                         if moment.id == insertAfterId {
-                            insertionSlot.id(InsertMotion.slotId)
+                            insertionSlot
+                                .frame(width: isCompact ? slotWidth : nil)
+                                .id(InsertMotion.slotId)
                         }
                     }
                 }
@@ -123,7 +161,7 @@ struct MomentStrip: View {
             .scrollDisabled(insertAfterId != nil)
             // Half of the leftover width on each side: even the first and last
             // frame can sit dead-centre with room for a neighbour on both sides.
-            .contentMargins(.horizontal, (proxy.size.width * 0.15).rounded(), for: .scrollContent)
+            .contentMargins(.horizontal, sideMargin(proxy.size.width), for: .scrollContent)
         }
         .frame(height: height)
     }
