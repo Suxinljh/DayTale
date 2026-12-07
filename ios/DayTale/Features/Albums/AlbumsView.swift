@@ -190,7 +190,7 @@ struct AlbumCard: View {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    CoverStack(urls: album.coverImages.map(AlbumSummary.url))
+                    CoverStack(sources: album.coverImages.map { AssetSource.remoteURL(AlbumSummary.url($0)) })
                 }
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {

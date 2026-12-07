@@ -366,7 +366,7 @@ struct MomentCard: View {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    CoverStack(urls: moment.coverImages.map(AlbumSummary.url))
+                    CoverStack(sources: moment.coverImages.map { AssetSource.remoteURL(AlbumSummary.url($0)) })
                 }
 
             Text(Format.eventDate(moment.eventDate))
