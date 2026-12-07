@@ -40,10 +40,19 @@ struct MomentView: View {
         return (stripFocusId ?? assets.first?.id) == id ? 1 : 0.55
     }
 
-    /// True photo widths in scroll order: the landscape snap centres frames
-    /// from these (same rule as the featured strip), so layout and snap agree.
+    /// The width a frame may use: the whole viewport in landscape, 70% of it in
+    /// portrait so the neighbours keep a slice each. Layout and the analytic
+    /// snap centres have to share this budget or they would aim at widths the
+    /// frames were never drawn at.
+    private func frameBudget(_ viewport: CGFloat) -> CGFloat {
+        isCompact ? viewport : (viewport * 0.7).rounded()
+    }
+
+    /// True photo widths in scroll order: the snap centres frames from these
+    /// (same rule as the featured strip), so layout and snap agree.
     private func filmWidths(_ viewport: CGFloat) -> [CGFloat] {
-        assets.map { stripFrameSize(for: $0, maxWidth: viewport).width }
+        let budget = frameBudget(viewport)
+        return assets.map { stripFrameSize(for: $0, maxWidth: budget).width }
     }
 
     private func ensureStripFocus() {
@@ -96,7 +105,7 @@ struct MomentView: View {
                         // The film sits mid-page like the featured strip: the
                         // spacers split whatever height the header leaves over.
                         Spacer(minLength: 0)
-                        strip
+                        strip(width: viewport.size.width - 4)
                         // Landscape reads title → film → description, so the
                         // blurb moves below the strip instead of above it.
                         if isCompact, let description = shown.description, !description.isEmpty {
@@ -337,81 +346,69 @@ struct MomentView: View {
     }
 
     /// Filmstrip, same metrics as the featured page's `MomentStrip`: one frame
-    /// dead-centre at ~70% of the width, neighbours peeking in on both sides,
-    /// snapped frame by frame. The geometry reader pins the viewport to the
-    /// page width — a horizontal scroll view nested in a vertical one otherwise
-    /// sizes itself to its first frame.
-    private var strip: some View {
-        GeometryReader { proxy in
-            let viewport = proxy.size.width
-            let widths = filmWidths(viewport)
-            let gap = MomentStrip.gap
-            let lead = max((viewport - (widths.first ?? 0)) / 2, 0)
-            let trail = max((viewport - (widths.last ?? 0)) / 2, 0)
-            let film = ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: gap) {
-                    if isCompact {
-                        Color.clear.frame(width: max(lead - gap, 0), height: 1)
+    /// dead-centre, neighbours peeking in on both sides, snapped frame by frame
+    /// on each frame's own centre. The width comes from the page, not from a
+    /// nested geometry reader: inside this vertical scroll view a horizontal
+    /// one reports zero width and draws nothing.
+    private func strip(width pageWidth: CGFloat) -> some View {
+        let viewport = pageWidth
+        let widths = filmWidths(viewport)
+        let gap = MomentStrip.gap
+        let lead = max((viewport - (widths.first ?? 0)) / 2, 0)
+        let trail = max((viewport - (widths.last ?? 0)) / 2, 0)
+        let pad = max(lead, gap)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: gap) {
+                // Clear pads, sized to the end frames, so the first and last
+                // covers can reach the middle whatever their width: a snap rule
+                // that only aligns leading edges would park a narrow cover left
+                // of centre by half the difference.
+                Color.clear.frame(width: max(pad - gap, 0), height: stripHeight)
+
+                ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
+                    Button {
+                        viewer = ViewerSelection(index: index)
+                    } label: {
+                        let size = stripFrameSize(for: asset, maxWidth: frameBudget(viewport))
+                        Color.clear
+                            .frame(width: size.width, height: size.height)
+                            .overlay { thumbnail(asset) }
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
-                        Button {
-                            viewer = ViewerSelection(index: index)
-                        } label: {
-                            let size = stripFrameSize(
-                                for: asset,
-                                maxWidth: isCompact ? viewport : (viewport * 0.7).rounded()
-                            )
-                            Color.clear
-                                .frame(width: size.width, height: size.height)
-                                .overlay { thumbnail(asset) }
-                                .clipShape(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .scrollTransition(
-                            isCompact ? .identity : .interactive,
-                            axis: .horizontal
-                        ) { content, phase in
-                            content
-                                .scaleEffect(phase.isIdentity ? 1 : 0.88)
-                                .opacity(phase.isIdentity ? 1 : 0.55)
-                        }
-                        // Landscape: one focus follows the snapped id, the same
-                        // rule as the featured strip (wide viewport, several
-                        // frames fully visible at once).
-                        .scaleEffect(focusScale(asset.id))
-                        .opacity(focusOpacity(asset.id))
-                        .animation(.easeOut(duration: 0.2), value: stripFocusId)
-                        .onAppear { loadMoreIfNeeded(asset) }
+                    .buttonStyle(.plain)
+                    .scrollTransition(
+                        isCompact ? .identity : .interactive,
+                        axis: .horizontal
+                    ) { content, phase in
+                        content
+                            .scaleEffect(phase.isIdentity ? 1 : 0.88)
+                            .opacity(phase.isIdentity ? 1 : 0.55)
                     }
-                    if isCompact {
-                        Color.clear.frame(width: max(trail - gap, 0), height: 1)
-                    }
+                    // Landscape: one focus follows the snapped id, the same rule
+                    // as the featured strip (wide viewport, several frames fully
+                    // visible at once).
+                    .scaleEffect(focusScale(asset.id))
+                    .opacity(focusOpacity(asset.id))
+                    .animation(.easeOut(duration: 0.2), value: stripFocusId)
+                    .onAppear { loadMoreIfNeeded(asset) }
                 }
-                .scrollTargetLayout()
-            }
-            .scrollPosition(id: $stripFocusId, anchor: .center)
-            .contentMargins(
-                .horizontal,
-                isCompact ? 0 : (viewport * 0.15).rounded(),
-                for: .scrollContent
-            )
-            if isCompact {
-                film.scrollTargetBehavior(
-                    CenteredFilmSnap(
-                        centers: filmCenters(
-                            widths: widths,
-                            lead: max(lead - gap, 0) + gap,
-                            gap: gap
-                        ),
-                        viewport: viewport
-                    )
+
+                Color.clear.frame(
+                    width: max(max(trail, gap) - gap, 0),
+                    height: stripHeight
                 )
-            } else {
-                film.scrollTargetBehavior(.viewAligned)
             }
+            .scrollTargetLayout()
         }
+        .scrollPosition(id: $stripFocusId, anchor: .center)
+        // One rule in both orientations: the frame's own centre lands on the
+        // viewport's centre, whatever the cover's width.
+        .scrollTargetBehavior(
+            CenteredFilmSnap(
+                centers: filmCenters(widths: widths, lead: pad, gap: gap),
+                viewport: viewport
+            )
+        )
         .frame(height: stripHeight)
     }
 
