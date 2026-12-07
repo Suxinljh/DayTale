@@ -16,10 +16,16 @@ final class MomentStore {
     private(set) var revision = 0
 
     /// Lets a sibling module (the backup coordinator) signal that records it
-    /// edited in place are now worth re-reading.
+    /// edited in place are now worth re-reading. Does not fire `onPersist`:
+    /// the backup engine itself is the writer, and re-entering it is noise.
     func touch() {
         revision += 1
     }
+
+    /// Fires after a user-level write (create, append, edit, remove, delete).
+    /// The automatic backup engine listens here, which is why a moment created
+    /// offline starts uploading the moment the app is next awake with a path.
+    var onPersist: (() -> Void)?
 
     init(context: ModelContext) {
         self.context = context
@@ -50,7 +56,7 @@ final class MomentStore {
             context.insert(ref)
         }
         try context.save()
-        revision += 1
+        bump()
         return record
     }
 
@@ -64,7 +70,7 @@ final class MomentStore {
         }
         record.updatedAt = Date()
         try context.save()
-        revision += 1
+        bump()
         return assets.count
     }
 
@@ -216,7 +222,7 @@ final class MomentStore {
         if let details { record.details = details }
         record.updatedAt = Date()
         try context.save()
-        revision += 1
+        bump()
     }
 
     /// Removes one photo from the moment. The system asset is untouched — this is
@@ -225,7 +231,7 @@ final class MomentStore {
         LibraryFiles.remove(ref.localFile)
         context.delete(ref)
         try context.save()
-        revision += 1
+        bump()
     }
 
     /// Drops the whole local moment and its refs. Backed-up bytes are not deleted
@@ -237,7 +243,7 @@ final class MomentStore {
         }
         context.delete(record)
         try context.save()
-        revision += 1
+        bump()
     }
 
     /// Local moments whose cloud twin vanished (deleted on the web). Callers
@@ -252,6 +258,13 @@ final class MomentStore {
             guard let remote = record.remoteMomentId else { return false }
             return !remoteIds.contains(remote)
         }
+    }
+
+    /// One place that bumps the counter and tells anyone listening, so a new
+    /// write path cannot silently skip the notification.
+    private func bump() {
+        revision += 1
+        onPersist?()
     }
 
     // MARK: - Helpers

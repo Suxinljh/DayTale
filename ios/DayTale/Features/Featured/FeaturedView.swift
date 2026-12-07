@@ -214,13 +214,18 @@ struct FeaturedView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("DayTale")
-                .font(.brand(34))
-                .foregroundStyle(Theme.ink)
-            Text("Every day has a story.")
-                .font(.footnote)
-                .foregroundStyle(Theme.muted)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("DayTale")
+                    .font(.brand(34))
+                    .foregroundStyle(Theme.ink)
+                Text("Every day has a story.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 0)
+            BackupBadge()
+                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
@@ -395,6 +400,9 @@ struct FeaturedView: View {
     /// something to lose (PRD §5.7). The guard lives in `BackupNudge`; this just
     /// reports the decision.
     private func maybeNudgeBackup() {
+        // Automatic backup already answers the question this prompt asks. Nagging
+        // on top of a running backup would be the app arguing with itself.
+        guard !BackupPreferences.autoBackupEnabled else { return }
         let _ = app.momentStore.revision
         let summary = app.momentStore.backupSummary()
         guard BackupNudge.shared.shouldPrompt(summary: summary) else { return }

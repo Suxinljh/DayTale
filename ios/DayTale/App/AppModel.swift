@@ -29,6 +29,9 @@ final class AppModel {
     let backupCoordinator: BackupCoordinator
     /// Reports local moments whose cloud twin was deleted elsewhere (PRD §4.3-5).
     let driftAuditor: DriftAuditor
+    /// Drains the unbacked backlog in the background (PRD §5.10). Off is a
+    /// setting, not the default: a journal that never leaves the phone is a trap.
+    let autoBackup: AutoBackupEngine
     /// Bumped whenever an import publishes, so lists know to refetch.
     private(set) var libraryRevision = 0
 
@@ -55,6 +58,12 @@ final class AppModel {
         self.backupCoordinator = BackupCoordinator(client: client, context: libraryContext)
         self.backupCoordinator.onWrite = { [weak store] in store?.touch() }
         self.driftAuditor = DriftAuditor(client: client, store: store)
+        let engine = AutoBackupEngine(store: store, coordinator: backupCoordinator)
+        self.autoBackup = engine
+        // Every user-level write is a chance that something new needs backing up.
+        store.onPersist = { [weak engine] in
+            Task { await engine?.pump() }
+        }
         self.importCoordinator.onLibraryChanged = { [weak self] in
             self?.libraryRevision += 1
         }
@@ -63,6 +72,7 @@ final class AppModel {
         NetworkMonitor.shared.onChange = { [weak self] allowed in
             guard allowed, let self else { return }
             Task { await self.importCoordinator.resumePending() }
+            Task { await self.autoBackup.pump() }
         }
         NetworkMonitor.shared.start()
     }
@@ -207,11 +217,13 @@ final class AppModel {
         AccessURLStore.shared.reset(with: client)
         phase = .signedIn(user)
         // Photo uploads may have been cut off by a kill or a logout; the queue
-        // picks them up as soon as a session exists again (§5.2.4).
+        // picks them up as soon as a session exists again (§5.2.4). The backup
+        // engine starts only after the token is set, or it would 401 quietly.
         Task {
             await refreshPasswordState()
             await refreshPreferences()
             await importCoordinator.resumePending()
+            await autoBackup.pump()
         }
     }
 }

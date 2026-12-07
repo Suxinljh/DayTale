@@ -15,6 +15,15 @@ enum Format {
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 
+    /// "3 分钟前" for the backup sheet, where a fixed timestamp would make the
+    /// user do the arithmetic to answer "is this current?".
+    static func relative(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+
     /// Absolute capture time for the info sheet, in the device's time zone.
     static func timestamp(_ milliseconds: Int64) -> String {
         let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)

@@ -12,6 +12,9 @@ struct SettingsView: View {
     @State private var showsPassword = false
     @State private var showsDeletion = false
     @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = false
+    /// Mirrors the stored value; the real decisions are made at the point of
+    /// upload (see `BackupPreferences`), this only renders and writes them.
+    @State private var autoBackup = BackupPreferences.autoBackupEnabled
 
     var body: some View {
         ScrollView {
@@ -194,6 +197,25 @@ struct SettingsView: View {
         let pending = summary.totalMoments - summary.backedUpMoments
         return VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "备份")
+            Text("云是可选备份，不是相册本体。没备份的瞬间只在这台手机上。")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 4)
+
+            Toggle("自动备份", isOn: $autoBackup)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+                .tint(Theme.accent)
+                .padding(16)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+                .onChange(of: autoBackup) { _, value in
+                    BackupPreferences.autoBackupEnabled = value
+                    if value {
+                        Task { await app.autoBackup.pump() }
+                    }
+                }
+
             HStack(spacing: 10) {
                 statCard(
                     "已备份",
