@@ -27,6 +27,8 @@ final class AppModel {
     /// Uploads a local moment on request (PRD §5.1). Shares the moment store's
     /// context so the two see the same records without a merge step.
     let backupCoordinator: BackupCoordinator
+    /// Reports local moments whose cloud twin was deleted elsewhere (PRD §4.3-5).
+    let driftAuditor: DriftAuditor
     /// Bumped whenever an import publishes, so lists know to refetch.
     private(set) var libraryRevision = 0
 
@@ -52,6 +54,7 @@ final class AppModel {
         self.momentStore = store
         self.backupCoordinator = BackupCoordinator(client: client, context: libraryContext)
         self.backupCoordinator.onWrite = { [weak store] in store?.touch() }
+        self.driftAuditor = DriftAuditor(client: client, store: store)
         self.importCoordinator.onLibraryChanged = { [weak self] in
             self?.libraryRevision += 1
         }

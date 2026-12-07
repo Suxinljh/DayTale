@@ -21,11 +21,14 @@ struct TimelineView: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var descriptionTruncated = false
     @State private var showsFullDescription = false
+    @State private var showsDrift = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.cardGap) {
                 albumHeader
+
+                driftNotice
 
             if let cachedAt {
                 OfflineBanner(savedAt: cachedAt)
@@ -185,6 +188,49 @@ struct TimelineView: View {
         }
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load(reset: true) }
+        }
+        .task {
+            // Cheap, throttled, and never destructive: it only reports.
+            await app.driftAuditor.audit(albumId: album.id)
+        }
+        .sheet(isPresented: $showsDrift) {
+            DriftSheet(albumId: album.id)
+                .environment(app)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.paper)
+        }
+    }
+
+    /// One line above the grid when a cloud twin disappeared elsewhere. The
+    /// photos are still here, so this is an explanation, not an error.
+    @ViewBuilder
+    private var driftNotice: some View {
+        let found = app.driftAuditor.findings(inAlbum: album.id)
+        if !found.isEmpty {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "cloud.slash")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("有 \(found.count) 个瞬间已在其他设备删除")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.ink)
+                    Text("照片还在这台手机上，只是云端副本没了。")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 8)
+                Button("查看") { showsDrift = true }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.ink)
+            }
+            .padding(12)
+            .background(
+                Theme.raised,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
         }
     }
 
