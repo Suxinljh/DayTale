@@ -419,6 +419,15 @@ struct MomentView: View {
             await Task.yield()
             reader.scrollTo(target, anchor: .center)
         }
+        // Same rule as the featured film, enforced at rest: a frame whose cover
+        // ratio lands after the first park would otherwise stay off centre.
+        .modifier(
+            FilmRestCentre(
+                proxy: reader,
+                target: { stripFocusId ?? assets.first?.id },
+                isEnabled: true
+            )
+        )
         }
         .frame(height: stripHeight)
     }

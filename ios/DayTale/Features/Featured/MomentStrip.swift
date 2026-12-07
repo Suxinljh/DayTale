@@ -82,6 +82,55 @@ func filmPads(viewport: CGFloat, widths: [CGFloat], gap: CGFloat) -> (lead: CGFl
     )
 }
 
+/// Re-asserts the film's single rule at rest: the focused frame's own centre
+/// sits on the viewport's centre.
+///
+/// A park computed once is not enough, because a frame's width is only known
+/// after its cover's ratio arrives: a frame that was 275 wide while the ratio
+/// was still unknown shrinks to 192 a moment later, and the offset parked for
+/// the wider frame leaves the smaller one off centre by half the difference —
+/// for good, since nothing scrolls again. So the rule is checked where it can
+/// actually drift: whenever the content's width changes, and every time the
+/// film comes to rest. Both are cheap — `scrollTo` without animation is a no-op
+/// when the frame is already centred — and neither fires mid-gesture.
+struct FilmRestCentre: ViewModifier {
+    let proxy: ScrollViewProxy
+    /// Resolved late: the focused id lives in the page, not in the modifier.
+    let target: () -> String?
+    /// Off while the page owns the position (insertion slot opening/closing).
+    let isEnabled: Bool
+
+    @State private var isScrolling = false
+    @State private var isSettling = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollPhaseChange { _, phase in
+                isScrolling = phase != .idle
+                if phase == .idle { centre(after: 0) }
+            }
+            // Fires when the frames' widths change, i.e. when the covers' ratios
+            // land and the layout is rebuilt around them.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { old, new in
+                guard old != new else { return }
+                centre(after: 40)
+            }
+    }
+
+    private func centre(after delay: Int) {
+        guard isEnabled, !isScrolling, !isSettling, let id = target() else { return }
+        isSettling = true
+        Task { @MainActor in
+            if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+            proxy.scrollTo(id, anchor: .center)
+            // One settle is enough; the window only stops a burst of geometry
+            // changes from queueing the same correction several times.
+            try? await Task.sleep(for: .milliseconds(120))
+            isSettling = false
+        }
+    }
+}
+
 /// Centre x of every frame in scroll content coordinates, given the leading
 /// pad's end and the fixed gap between frames.
 func filmCenters(widths: [CGFloat], lead: CGFloat, gap: CGFloat) -> [CGFloat] {
@@ -248,6 +297,13 @@ struct MomentStrip: View {
                 await Task.yield()
                 reader.scrollTo(target, anchor: .center)
             }
+            .modifier(
+                FilmRestCentre(
+                    proxy: reader,
+                    target: { focusedId ?? moments.first?.id },
+                    isEnabled: insertAfterId == nil
+                )
+            )
             }
         }
         .frame(height: height)
