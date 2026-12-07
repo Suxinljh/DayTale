@@ -106,11 +106,10 @@ struct AlbumsView: View {
                 showCreate = true
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(Theme.ink)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.raised)
-                    .clipShape(Circle())
+                    .frame(width: 44, height: 44)
+                    .glassCircle()
             }
             .buttonStyle(.plain)
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 8 }
