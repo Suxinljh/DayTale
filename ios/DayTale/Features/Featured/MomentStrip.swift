@@ -287,7 +287,10 @@ struct MomentStrip: View {
         // of `bounds.height` so the value cannot flip mid-rotation.
         if isCompact { return 210 }
         let screen = UIScreen.main.bounds.size
-        return min(max(max(screen.width, screen.height) * 0.3, 180), 300)
+        // A floor, not just a share of the long side: the stage is centred in
+        // the page, so a taller film is what lifts the album heading and drops
+        // the action pair into the empty space they were leaving behind.
+        return min(max(max(screen.width, screen.height) * 0.38, 330), 380)
     }
 
     private func focusScale(_ id: String) -> CGFloat {
@@ -402,20 +405,6 @@ struct MomentStrip: View {
                 // lands instead of coasting through half the album first.
                 .background(FilmStripMotion.fastDeceleration())
             }
-            // The web scroller dissolves the half-frames at its edges rather
-            // than slicing them; a hard clip reads as missing containment.
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.055),
-                        .init(color: .black, location: 0.945),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
             .scrollPosition(id: $focusedId, anchor: .center)
             .scrollDisabled(insertAfterId != nil)
             .scrollTargetBehavior(

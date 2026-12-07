@@ -408,18 +408,6 @@ struct MomentView: View {
             .scrollTargetLayout()
             .background(FilmStripMotion.fastDeceleration())
         }
-        .mask(
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black, location: 0.055),
-                    .init(color: .black, location: 0.945),
-                    .init(color: .clear, location: 1)
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-        )
         .scrollPosition(id: $stripFocusId, anchor: .center)
         // One rule in both orientations: the frame's own centre lands on the
         // viewport's centre, whatever the cover's width.
