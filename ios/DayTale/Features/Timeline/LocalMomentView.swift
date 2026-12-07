@@ -43,7 +43,7 @@ struct LocalMomentView: View {
                         Label("删除瞬间", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                         .foregroundStyle(Theme.ink)
                 }
             }

@@ -147,7 +147,7 @@ struct TimelineView: View {
                         Label("删除相册", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                         .foregroundStyle(Theme.ink)
                 }
             }

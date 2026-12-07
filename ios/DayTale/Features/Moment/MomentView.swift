@@ -111,7 +111,7 @@ struct MomentView: View {
                         Label("删除瞬间", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
                 .tint(Theme.accent)
             }
