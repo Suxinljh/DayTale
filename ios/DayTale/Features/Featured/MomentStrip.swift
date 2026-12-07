@@ -55,12 +55,12 @@ struct StripMoment: Identifiable {
     let isLocalOnly: Bool
 }
 
-/// Filmstrip of a single album's moments: one frame near the centre at full
+/// Filmstrip of a single album's moments: one frame dead-centre at reduced
 /// size, neighbours shrinking and fading away, snapping frame by frame.
 ///
-/// Same metrics as the photo strip inside a moment (`MomentView.strip`), so the
-/// featured page and the detail screen read as the same gesture — a card is
-/// never cropped, and the next one always peeks in.
+/// The focused frame is capped at ~70% of the strip's width and centred with
+/// symmetric side margins, so the previous and next cards always keep a real
+/// slice of space on either side — a card is never cropped.
 struct MomentStrip: View {
     let moments: [StripMoment]
     /// The card the page is "on" — reported back so the heading can track it.
@@ -82,15 +82,17 @@ struct MomentStrip: View {
     var onReachEnd: (() -> Void)?
 
     private var height: CGFloat {
-        min(max(UIScreen.main.bounds.height * 0.36, 200), 340)
+        min(max(UIScreen.main.bounds.height * 0.3, 180), 300)
     }
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
+                LazyHStack(spacing: 4) {
                     ForEach(moments) { moment in
-                        frame(moment, maxWidth: proxy.size.width - 56)
+                        // The focused frame keeps ~30% of the width for its
+                        // neighbours, so both sides always peek in meaningfully.
+                        frame(moment, maxWidth: (proxy.size.width * 0.7).rounded())
                         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                             content
                                 .scaleEffect(phase.isIdentity ? 1 : 0.88)
@@ -112,7 +114,9 @@ struct MomentStrip: View {
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $focusedId, anchor: .center)
             .scrollDisabled(insertAfterId != nil)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
+            // Half of the leftover width on each side: even the first and last
+            // frame can sit dead-centre with room for a neighbour on both sides.
+            .contentMargins(.horizontal, (proxy.size.width * 0.15).rounded(), for: .scrollContent)
         }
         .frame(height: height)
     }

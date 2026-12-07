@@ -22,40 +22,54 @@ struct MomentView: View {
     @State private var layoutOverride: String?
     /// How far the page has been pulled up, for the title hand-off to the bar.
     @State private var scrollOffset: CGFloat = 0
+    /// The strip's centred frame, same anchoring as the featured page.
+    @State private var stripFocusId: String?
 
     private var layout: String { layoutOverride ?? app.photoLayout }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
+        GeometryReader { viewport in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
 
-                if isLoading {
-                    ProgressView()
-                        .tint(Theme.muted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 60)
-                } else if let errorMessage, assets.isEmpty {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load(reset: true) }
-                    }
-                } else if assets.isEmpty {
-                    EmptyStateView(title: "还没有照片", message: "这个瞬间里还没有照片。")
-                } else if layout == "timeline" {
-                    strip
-                } else {
-                    masonry
-
-                    if isLoadingMore {
+                    if isLoading {
                         ProgressView()
                             .tint(Theme.muted)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, 60)
+                    } else if let errorMessage, assets.isEmpty {
+                        ErrorStateView(message: errorMessage) {
+                            Task { await load(reset: true) }
+                        }
+                    } else if assets.isEmpty {
+                        EmptyStateView(title: "还没有照片", message: "这个瞬间里还没有照片。")
+                    } else if layout == "timeline" {
+                        // The film sits mid-page like the featured strip: the
+                        // spacers split whatever height the header leaves over.
+                        Spacer(minLength: 0)
+                        strip
+                        Spacer(minLength: 0)
+                    } else {
+                        masonry
+
+                        if isLoadingMore {
+                            ProgressView()
+                                .tint(Theme.muted)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                        }
                     }
                 }
+                .padding(.horizontal, 2)
+                .padding(.bottom, layout == "timeline" ? 0 : 32)
+                // Timeline mode fills the viewport so the spacers can centre;
+                // the grid keeps its natural, scrollable height.
+                .frame(
+                    minHeight: layout == "timeline" ? viewport.size.height : nil,
+                    alignment: .top
+                )
             }
-            .padding(.horizontal, 2)
-            .padding(.bottom, 32)
         }
         .sensoryFeedback(.selection, trigger: layout)
         .background(Theme.paper)
@@ -156,29 +170,35 @@ struct MomentView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
+        // Centred like the featured page's heading: title first, then the
+        // date · count line under it.
+        VStack(alignment: .center, spacing: 6) {
+            Text(shown.title)
+                .font(.display(.title))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+                // Crossfades into the bar's copy instead of repeating it.
+                .opacity(1 - titleCollapsed)
+            HStack(spacing: 6) {
                 Text(Format.eventDate(shown.eventDate))
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(Theme.muted)
-                Spacer(minLength: 12)
+                Text("·")
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
                 Text("\(photoCount) 张照片")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
             }
-            Text(shown.title)
-                .font(.display(.title))
-                .foregroundStyle(Theme.ink)
-                // Crossfades into the bar's copy instead of repeating it.
-                .opacity(1 - titleCollapsed)
             if let description = shown.description, !description.isEmpty {
                 Text(description)
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
         .padding(.horizontal, 18)
         .padding(.top, 10)
     }
@@ -246,24 +266,28 @@ struct MomentView: View {
         }
     }
 
-    /// Filmstrip, matching `PhotoStrip`: one frame centered at full size, the
-    /// neighbours shrinking away, snapped to a frame at a time. The geometry
-    /// reader pins the viewport to the page width — a horizontal scroll view
-    /// nested in a vertical one otherwise sizes itself to its first frame.
+    /// Filmstrip, same metrics as the featured page's `MomentStrip`: one frame
+    /// dead-centre at ~70% of the width, neighbours peeking in on both sides,
+    /// snapped frame by frame. The geometry reader pins the viewport to the
+    /// page width — a horizontal scroll view nested in a vertical one otherwise
+    /// sizes itself to its first frame.
     private var strip: some View {
         GeometryReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
+                LazyHStack(spacing: 4) {
                     ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
                         Button {
                             viewer = ViewerSelection(index: index)
                         } label: {
-                            let size = stripFrameSize(for: asset, maxWidth: proxy.size.width - 56)
+                            let size = stripFrameSize(
+                                for: asset,
+                                maxWidth: (proxy.size.width * 0.7).rounded()
+                            )
                             Color.clear
                                 .frame(width: size.width, height: size.height)
                                 .overlay { thumbnail(asset) }
                                 .clipShape(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -278,13 +302,16 @@ struct MomentView: View {
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.viewAligned)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .scrollPosition(id: $stripFocusId, anchor: .center)
+            // Half of the leftover width per side, so even the first and last
+            // frame sit dead-centre with room for a neighbour on both sides.
+            .contentMargins(.horizontal, (proxy.size.width * 0.15).rounded(), for: .scrollContent)
         }
         .frame(height: stripHeight)
     }
 
     private var stripHeight: CGFloat {
-        min(max(UIScreen.main.bounds.height * 0.4, 200), 360)
+        min(max(UIScreen.main.bounds.height * 0.3, 180), 300)
     }
 
     /// Frames keep their own ratio but never outgrow the row or the viewport:
