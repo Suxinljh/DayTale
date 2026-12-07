@@ -82,4 +82,40 @@ final class MomentStripGeometryTests: XCTestCase {
         XCTAssertEqual(pads.lead, 0, accuracy: 0.001)
         XCTAssertEqual(pads.trail, 0, accuracy: 0.001)
     }
+
+    /// A gentle flick moves exactly one frame even though the deceleration is
+    /// projected far past the finger.
+    func testAGentleFlickMovesOneFrame() {
+        let centers: [CGFloat] = [100, 300, 500, 700, 900]
+        // Released on frame 1 (centered at 300), projected landing at 900.
+        let index = filmSnapIndex(centers: centers, aim: 900, releasedAt: 300, maxSkip: 1)
+        XCTAssertEqual(index, 2)
+    }
+
+    /// A hard flick may carry a few frames, but never the whole film.
+    func testAHardFlickIsStillCapped() {
+        let centers: [CGFloat] = [100, 300, 500, 700, 900]
+        let index = filmSnapIndex(centers: centers, aim: 900, releasedAt: 300, maxSkip: 3)
+        XCTAssertEqual(index, 4)
+        // Released on frame 0: three frames of travel puts it on frame 3, even
+        // though the projection reached frame 4.
+        let capped = filmSnapIndex(centers: centers, aim: 900, releasedAt: 100, maxSkip: 3)
+        XCTAssertEqual(capped, 3)
+    }
+
+    /// Without a recorded release position the snap still lands on the frame
+    /// nearest the projection — the old behaviour, kept as the fallback.
+    func testWithoutAReleasePositionItStillSnaps() {
+        let centers: [CGFloat] = [100, 300, 500]
+        XCTAssertEqual(filmSnapIndex(centers: centers, aim: 420, releasedAt: nil, maxSkip: 1), 2)
+    }
+
+    /// Speeds map to travel: a nudge is one frame, a firm flick two, a hard one
+    /// three.
+    func testFlickTravelFollowsSpeed() {
+        XCTAssertEqual(filmFlickSkip(velocity: -120), 1)
+        XCTAssertEqual(filmFlickSkip(velocity: 600), 1)
+        XCTAssertEqual(filmFlickSkip(velocity: 1200), 2)
+        XCTAssertEqual(filmFlickSkip(velocity: -2600), 3)
+    }
 }

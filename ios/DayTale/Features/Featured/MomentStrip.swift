@@ -44,17 +44,65 @@ enum InsertMotion {
 struct CenteredFilmSnap: ScrollTargetBehavior {
     let centers: [CGFloat]
     let viewport: CGFloat
+    /// Live scroll position, so a flick's travel can be measured from where the
+    /// finger actually let go. A class, not state: the snap reads it at the end
+    /// of a gesture and nothing has to re-render at scroll rate.
+    let book: FilmScrollBook?
 
     func updateTarget(_ target: inout ScrollTarget, context: ScrollTargetBehaviorContext) {
         // The proposed target's centre is where the flick would land; park the
         // nearest real frame centre on the viewport centre instead. A point
         // target plus a centre anchor says exactly that, and lets covers of any
         // width be centred — the offset is the point minus half a viewport.
-        let aim = target.rect.midX
-        guard let nearest = centers.min(by: { abs($0 - aim) < abs($1 - aim) }) else { return }
-        target.rect = CGRect(x: nearest, y: 0, width: 0, height: 0)
+        let released = book.map { $0.offset + viewport / 2 }
+        guard let index = filmSnapIndex(
+            centers: centers,
+            aim: target.rect.midX,
+            releasedAt: released,
+            maxSkip: filmFlickSkip(velocity: context.velocity.dx)
+        ) else { return }
+        target.rect = CGRect(x: centers[index], y: 0, width: 0, height: 0)
         target.anchor = .center
     }
+}
+
+/// Where a scroll view is right now. Written on every geometry change and read
+/// by the snap behaviour, so it never costs a render.
+final class FilmScrollBook {
+    var offset: CGFloat = 0
+}
+
+/// The frame a flick may land on: the one nearest the projected landing, but no
+/// further than `maxSkip` frames from the frame under the finger when it lifted.
+///
+/// Without the cap the deceleration is projected far past the finger — a light
+/// swipe can skip half the film — because the behaviour only changes where the
+/// film stops, not how far it coasts. Capping makes a gentle flick move exactly
+/// one frame and a hard one a few, the way a paged film should feel.
+func filmSnapIndex(
+    centers: [CGFloat],
+    aim: CGFloat,
+    releasedAt: CGFloat?,
+    maxSkip: Int
+) -> Int? {
+    guard !centers.isEmpty else { return nil }
+    let nearest = centers.enumerated().min { abs($0.element - aim) < abs($1.element - aim) }?.offset
+    guard let nearest else { return nil }
+    guard let releasedAt,
+          let from = centers.enumerated().min(by: {
+              abs($0.element - releasedAt) < abs($1.element - releasedAt)
+          })?.offset else { return nearest }
+    let skip = max(maxSkip, 1)
+    return min(max(nearest, from - skip), from + skip)
+}
+
+/// How many frames one flick is allowed to carry, from its speed in points per
+/// second: a nudge moves one frame, a firm flick a couple, a hard one a few.
+func filmFlickSkip(velocity: CGFloat) -> Int {
+    let speed = abs(velocity)
+    if speed < 800 { return 1 }
+    if speed < 2000 { return 2 }
+    return 3
 }
 
 /// A frame's size from its cover's own ratio: landscape fills the width up to
@@ -99,6 +147,9 @@ struct FilmRestCentre: ViewModifier {
     let target: () -> String?
     /// Off while the page owns the position (insertion slot opening/closing).
     let isEnabled: Bool
+    /// Kept up to date for the snap behaviour, which needs to know where the
+    /// finger let go in order to cap a flick's travel.
+    let book: FilmScrollBook?
 
     @State private var isScrolling = false
     @State private var isSettling = false
@@ -108,6 +159,9 @@ struct FilmRestCentre: ViewModifier {
             .onScrollPhaseChange { _, phase in
                 isScrolling = phase != .idle
                 if phase == .idle { centre(after: 0) }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, new in
+                book?.offset = new
             }
             // Fires when the frames' widths change, i.e. when the covers' ratios
             // land and the layout is rebuilt around them.
@@ -170,6 +224,8 @@ struct StripMoment: Identifiable {
 /// slice of space on either side — a card is never cropped.
 struct MomentStrip: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// Live scroll position for the snap behaviour; see `FilmScrollBook`.
+    @State private var book = FilmScrollBook()
 
     let moments: [StripMoment]
     /// The card the page is "on" — reported back so the heading can track it.
@@ -287,7 +343,8 @@ struct MomentStrip: View {
             .scrollTargetBehavior(
                 CenteredFilmSnap(
                     centers: filmCenters(widths: widths, lead: pads.lead + Self.gap, gap: Self.gap),
-                    viewport: viewport
+                    viewport: viewport,
+                    book: book
                 )
             )
             // `scrollPosition` only re-parks when the focused id changes; this
@@ -301,7 +358,8 @@ struct MomentStrip: View {
                 FilmRestCentre(
                     proxy: reader,
                     target: { focusedId ?? moments.first?.id },
-                    isEnabled: insertAfterId == nil
+                    isEnabled: insertAfterId == nil,
+                    book: book
                 )
             )
             }

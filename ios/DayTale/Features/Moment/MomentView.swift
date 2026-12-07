@@ -25,6 +25,8 @@ struct MomentView: View {
     @State private var scrollOffset: CGFloat = 0
     /// The strip's centred frame, same anchoring as the featured page.
     @State private var stripFocusId: String?
+    /// Live position of the film, so a flick's travel can be capped.
+    @State private var filmBook = FilmScrollBook()
 
     private var layout: String { layoutOverride ?? app.photoLayout }
 
@@ -407,7 +409,8 @@ struct MomentView: View {
         .scrollTargetBehavior(
             CenteredFilmSnap(
                 centers: filmCenters(widths: widths, lead: pads.lead + gap, gap: gap),
-                viewport: viewport
+                viewport: viewport,
+                book: filmBook
             )
         )
         // `scrollPosition` only re-parks when the focused id changes. Moment
@@ -425,7 +428,8 @@ struct MomentView: View {
             FilmRestCentre(
                 proxy: reader,
                 target: { stripFocusId ?? assets.first?.id },
-                isEnabled: true
+                isEnabled: true,
+                book: filmBook
             )
         )
         }
