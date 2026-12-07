@@ -137,7 +137,7 @@ struct BackupSheetView: View {
                     ProgressView().tint(Theme.ink)
                     Text("正在备份…")
                 } else {
-                    Image(systemName: "arrow.up.to.line")
+                    Image(systemName: "icloud.and.arrow.up")
                     Text(engine.pendingMoments > 0 ? "立即备份" : "全部已备份")
                 }
                 Spacer()
