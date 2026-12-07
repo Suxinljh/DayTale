@@ -204,15 +204,13 @@ struct SettingsView: View {
         }
     }
 
-    /// The row has to answer "am I safe?" without a tap, so the subtitle is the
-    /// count, not an explanation.
-    private var backupSubtitle: String {
+    /// Only trouble needs a subtitle. A finished backup is the normal state, and
+    /// "3 个瞬间已备份" told the user something they already assumed.
+    private var backupSubtitle: String? {
         let _ = app.momentStore.revision
         let summary = app.momentStore.backupSummary()
         let pending = max(summary.totalMoments - summary.backedUpMoments, 0)
-        if pending == 0 {
-            return "\(summary.backedUpMoments) 个瞬间已备份"
-        }
+        guard pending > 0 else { return nil }
         return "还有 \(pending) 个瞬间未备份 · \(summary.pendingPhotos) 张待传"
     }
 

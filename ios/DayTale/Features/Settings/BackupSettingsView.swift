@@ -54,9 +54,12 @@ struct BackupSettingsView: View {
             Text(app.autoBackup.statusText)
                 .font(.title3.weight(.medium))
                 .foregroundStyle(Theme.ink)
-            Text(statusDetail)
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
+            let detail = statusDetail
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -71,7 +74,7 @@ struct BackupSettingsView: View {
         if let at = app.autoBackup.lastSuccessAt {
             return "上次完成：\(Format.relative(at))"
         }
-        return "云是可选备份，不是相册本体。"
+        return ""
     }
 
     private var overview: some View {
@@ -160,16 +163,15 @@ struct BackupSettingsView: View {
     }
 
     /// The part users get wrong, and the part reviewers look for: what leaves the
-    /// phone, and what other devices can see.
+    /// phone, and what other devices can see. One paragraph, not three lines —
+    /// three lines read as a checklist to skim and skip.
     private var boundary: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("没备份的瞬间只在这台手机上，网页端和其他设备看不到。")
-            Text("备份只传你创建的瞬间，不会上传整个相册。")
-            Text("备份是单向的：在云端删除不会删掉系统相册里的照片。")
-        }
-        .font(.caption)
-        .foregroundStyle(Theme.muted)
-        .padding(.horizontal, 4)
+        Text("没备份的瞬间只在这台手机上，网页端和其他设备看不到。备份只传你创建的瞬间，不会上传整个相册，而且是单向的：在云端删除不会删掉系统相册里的照片。")
+            .font(.caption)
+            .foregroundStyle(Theme.muted)
+            .lineSpacing(3)
+            .padding(.horizontal, 4)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func statCard(_ label: String, _ value: String, note: String?) -> some View {

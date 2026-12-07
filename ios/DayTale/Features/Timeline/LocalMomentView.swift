@@ -158,47 +158,56 @@ struct LocalMomentView: View {
         }
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                Task {
-                    await app.backupCoordinator.backup(record: record, refs: refs)
-                }
-            } label: {
-                HStack {
-                    if app.backupCoordinator.isBusy,
-                       app.backupCoordinator.activeMomentId == record.localId {
-                        ProgressView()
-                            .tint(Theme.muted)
-                        Text("正在备份 \(Int(app.backupCoordinator.progress * 100))%")
-                            .foregroundStyle(Theme.muted)
-                    } else {
-                        Image(systemName: record.isBackedUp ? "arrow.triangle.2.circlepath" : "icloud.and.arrow.up")
-                        Text(record.isBackedUp ? "备份新增的照片" : "备份这个瞬间")
-                            .foregroundStyle(Theme.ink)
-                    }
-                    Spacer()
-                }
-                .font(.callout)
-                .padding(15)
-                .frame(maxWidth: .infinity)
-                .background(Theme.raised)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
-            }
-            .disabled(app.backupCoordinator.isBusy)
+    /// Photos added after the backup ran. The button exists for these, not for a
+    /// moment that is already fully uploaded — that one has nothing left to do.
+    private var unbackedRefs: [PhotoRef] {
+        refs.filter { $0.backupState != .done }
+    }
 
-            if let error = app.backupCoordinator.lastError,
-               app.backupCoordinator.activeMomentId == nil {
-                Text(error)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.danger)
-            } else {
-                Text("备份后会传到云端，网页和其他设备才能看到。照片本身仍留在你的相册里。")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.muted)
+    @ViewBuilder
+    private var footer: some View {
+        if !record.isBackedUp || !unbackedRefs.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    Task {
+                        await app.backupCoordinator.backup(record: record, refs: refs)
+                    }
+                } label: {
+                    HStack {
+                        if app.backupCoordinator.isBusy,
+                           app.backupCoordinator.activeMomentId == record.localId {
+                            ProgressView()
+                                .tint(Theme.muted)
+                            Text("正在备份 \(Int(app.backupCoordinator.progress * 100))%")
+                                .foregroundStyle(Theme.muted)
+                        } else {
+                            Image(systemName: record.isBackedUp ? "arrow.triangle.2.circlepath" : "icloud.and.arrow.up")
+                            Text(record.isBackedUp ? "备份新增的 \(unbackedRefs.count) 张照片" : "备份这个瞬间")
+                                .foregroundStyle(Theme.ink)
+                        }
+                        Spacer()
+                    }
+                    .font(.callout)
+                    .padding(15)
+                    .frame(maxWidth: .infinity)
+                    .background(Theme.raised)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+                }
+                .disabled(app.backupCoordinator.isBusy)
+
+                if let error = app.backupCoordinator.lastError,
+                   app.backupCoordinator.activeMomentId == nil {
+                    Text(error)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.danger)
+                } else {
+                    Text("备份后会传到云端，网页和其他设备才能看到。照片本身仍留在你的相册里。")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.muted)
+                }
             }
+            .padding(.top, 6)
         }
-        .padding(.top, 6)
     }
 
 

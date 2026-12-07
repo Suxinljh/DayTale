@@ -43,9 +43,13 @@ struct BackupBadge: View {
             showsSheet = true
         } label: {
             icon
-                .font(.system(size: 18, weight: .regular))
+                .font(.system(size: 15, weight: .regular))
                 .foregroundStyle(Theme.ink)
                 .symbolRenderingMode(.monochrome)
+                .frame(width: 36, height: 36)
+                // The same Liquid Glass disc the back and more buttons wear, so
+                // the badge reads as a control and not as a floating glyph.
+                .modifier(BadgeSurface())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -126,6 +130,18 @@ struct BackupBadge: View {
         case .success: return "备份完成"
         case .failure: return "备份失败"
         case .off: return "自动备份已关闭"
+        }
+    }
+}
+
+/// Liquid Glass on iOS 26, where the system's own round buttons live. Older
+/// systems fall back to the raised disc, because glass does not exist there.
+private struct BadgeSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            content.background(Theme.raised, in: Circle())
         }
     }
 }
