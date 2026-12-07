@@ -11,6 +11,15 @@ struct ImportSheet: View {
         case append(MomentSummary)
     }
 
+    /// Why the permission guide is on screen: a first ask, or a recovery path
+    /// after the user said no. They read differently, so they are separate cases.
+    enum PermissionGuideTarget: String, Identifiable {
+        case request
+        case denied
+
+        var id: String { rawValue }
+    }
+
     let mode: Mode
 
     @Environment(AppModel.self) private var app
@@ -18,6 +27,8 @@ struct ImportSheet: View {
 
     @State private var selection: [PhotosPickerItem] = []
     @State private var photos: [PickedPhoto] = []
+    @State private var showLibraryPicker = false
+    @State private var guideTarget: PermissionGuideTarget?
     @State private var title = ""
     @State private var eventDate = Date()
     @State private var isLoadingSelection = false
@@ -172,17 +183,75 @@ struct ImportSheet: View {
 
     // MARK: - Pieces
 
+    /// Two entry points on purpose: the library grid is the normal path, the
+    /// system picker stays as the escape hatch when access is refused or the
+    /// photo lives in Files rather than Photos (PRD §3.4).
     private var picker: some View {
-        PhotosPicker(
-            selection: $selection,
-            maxSelectionCount: 30,
-            selectionBehavior: .ordered,
-            matching: .images,
-            photoLibrary: .shared()
-        ) {
+        VStack(spacing: 10) {
+            if PhotoLibrary.shared.access.canRead {
+                libraryButton
+            } else {
+                Button {
+                    guideTarget = PhotoLibrary.shared.access == .denied ? .denied : .request
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "photo.on.rectangle")
+                        Text(photos.isEmpty ? "从相册选择" : "重新选择（已选 \(photos.count) 张）")
+                        Spacer()
+                        if isLoadingSelection { ProgressView().tint(Theme.muted) }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                    .padding(16)
+                    .background(Theme.raised)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+                }
+            }
+
+            PhotosPicker(
+                selection: $selection,
+                maxSelectionCount: 30,
+                selectionBehavior: .ordered,
+                matching: .images,
+                photoLibrary: .shared()
+            ) {
+                HStack(spacing: 10) {
+                    Image(systemName: "folder")
+                    Text("从文件选择")
+                    Spacer()
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 4)
+            }
+        }
+        .sheet(isPresented: $showLibraryPicker) {
+            LibraryPickerView(limit: 30) { picked in
+                photos = picked
+            }
+        }
+        .sheet(item: $guideTarget) { target in
+            switch target {
+            case .request:
+                PermissionGuideView { access in
+                    if access.canRead { showLibraryPicker = true }
+                }
+            case .denied:
+                PermissionDeniedView { guideTarget = nil }
+            }
+        }
+        .onChange(of: showLibraryPicker) { _, open in
+            if !open { PhotoLibrary.shared.refresh() }
+        }
+    }
+
+    private var libraryButton: some View {
+        Button {
+            showLibraryPicker = true
+        } label: {
             HStack(spacing: 10) {
-                Image(systemName: "photo.badge.plus")
-                Text(photos.isEmpty ? "选择照片" : "重新选择（已选 \(photos.count) 张）")
+                Image(systemName: "photo.on.rectangle")
+                Text(photos.isEmpty ? "从相册选择" : "重新选择（已选 \(photos.count) 张）")
                 Spacer()
                 if isLoadingSelection { ProgressView().tint(Theme.muted) }
             }
