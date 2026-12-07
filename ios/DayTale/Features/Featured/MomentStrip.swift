@@ -62,6 +62,8 @@ struct StripMoment: Identifiable {
 /// symmetric side margins, so the previous and next cards always keep a real
 /// slice of space on either side — a card is never cropped.
 struct MomentStrip: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
     let moments: [StripMoment]
     /// The card the page is "on" — reported back so the heading can track it.
     @Binding var focusedId: String?
@@ -82,7 +84,12 @@ struct MomentStrip: View {
     var onReachEnd: (() -> Void)?
 
     private var height: CGFloat {
-        min(max(UIScreen.main.bounds.height * 0.3, 180), 300)
+        // Landscape phones get a compact film so the heading and actions still
+        // fit; portrait keeps the tuned metrics. The long side is used instead
+        // of `bounds.height` so the value cannot flip mid-rotation.
+        if verticalSizeClass == .compact { return 160 }
+        let screen = UIScreen.main.bounds.size
+        return min(max(max(screen.width, screen.height) * 0.3, 180), 300)
     }
 
     var body: some View {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FeaturedView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var albums: [AlbumSummary] = []
     @State private var featuredAlbumId: String?
@@ -120,6 +121,10 @@ struct FeaturedView: View {
         return "\(date) · \(count) 张照片"
     }
 
+    /// Landscape phones: the vertical budget is roughly halved, so the chrome
+    /// tightens and the scroll content keeps clear of the floating tab bar.
+    private var isCompact: Bool { verticalSizeClass == .compact }
+
     var body: some View {
         // The stage is centred in the space under the wordmark, so a one-moment
         // album does not leave the strip clinging to the top.
@@ -134,7 +139,7 @@ struct FeaturedView: View {
                             .padding(.top, 12)
                     }
 
-                    Spacer(minLength: 24)
+                    Spacer(minLength: isCompact ? 8 : 24)
 
                     if isLoading {
                         ProgressView()
@@ -154,10 +159,13 @@ struct FeaturedView: View {
                         stage(album)
                     }
 
-                    Spacer(minLength: 24)
+                    Spacer(minLength: isCompact ? 8 : 24)
                 }
-                .frame(minHeight: proxy.size.height - 24)
+                .frame(minHeight: proxy.size.height - 24 - (isCompact ? 76 : 0))
             }
+            // Landscape: the action row must be able to scroll clear of the
+            // floating tab bar instead of parking underneath it.
+            .contentMargins(.bottom, isCompact ? 76 : 0, for: .scrollContent)
             .background(Theme.paper)
             // A plain tap anywhere outside the slot cancels the insertion.
             // Buttons (the slot itself, 查看, tabs) consume their own taps,
@@ -217,11 +225,13 @@ struct FeaturedView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("DayTale")
-                    .font(.brand(34))
+                    .font(.brand(isCompact ? 20 : 34))
                     .foregroundStyle(Theme.ink)
-                Text("Every day has a story.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.muted)
+                if !isCompact {
+                    Text("Every day has a story.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                }
             }
             Spacer(minLength: 0)
             BackupBadge()
@@ -229,14 +239,14 @@ struct FeaturedView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .padding(.top, isCompact ? 4 : 8)
     }
 
     /// The album opens as a filmstrip of its moments: the heading tracks the
     /// card under the centre of the strip, which is the one the page is "on".
     private func stage(_ album: AlbumSummary) -> some View {
-        VStack(spacing: 18) {
-            VStack(spacing: 8) {
+        VStack(spacing: isCompact ? 10 : 18) {
+            VStack(spacing: isCompact ? 4 : 8) {
                 NavigationLink {
                     TimelineView(album: album)
                 } label: {

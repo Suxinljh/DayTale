@@ -5,6 +5,7 @@ struct MomentView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var assets: [PhotoAsset] = []
     @State private var nextCursor: String?
@@ -311,7 +312,11 @@ struct MomentView: View {
     }
 
     private var stripHeight: CGFloat {
-        min(max(UIScreen.main.bounds.height * 0.3, 180), 300)
+        // Same landscape treatment as the featured strip: compact film, and
+        // the long side keeps the metric stable across rotation.
+        if verticalSizeClass == .compact { return 160 }
+        let screen = UIScreen.main.bounds.size
+        return min(max(max(screen.width, screen.height) * 0.3, 180), 300)
     }
 
     /// Frames keep their own ratio but never outgrow the row or the viewport:
