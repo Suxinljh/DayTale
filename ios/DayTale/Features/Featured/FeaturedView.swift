@@ -23,7 +23,6 @@ struct FeaturedView: View {
     /// Insert-a-moment choreography (Web Animation-PRD §12, mirrored here).
     /// The anchor is the moment the slot opens after; while set, the strip is
     /// locked and the add button has flown into the slot's tile.
-    @Namespace private var insertNamespace
     @State private var insertAnchorId: String?
     @State private var insertContentShown = false
     @State private var insertTileShown = false
@@ -385,7 +384,6 @@ struct FeaturedView: View {
                     moments: stripMoments,
                     focusedId: $focusedId,
                     insertAfterId: insertAnchorId,
-                    insertNamespace: insertNamespace,
                     insertContentShown: insertContentShown,
                     insertTileShown: insertTileShown,
                     onInsertTap: { isImporting = true },
@@ -422,7 +420,10 @@ struct FeaturedView: View {
                 SquareActionButton(systemImage: "plus", label: "添加") {
                     openInsert()
                 }
-                .matchedGeometryEffect(id: "featured-add", in: insertNamespace)
+                // The film owns the slot's tile now, so the hand-off is a
+                // matched crossfade rather than a flight across two hosting
+                // trees: the button leaves on the beat the tile lands.
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
         .padding(.top, 2)
