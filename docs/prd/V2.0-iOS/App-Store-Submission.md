@@ -84,9 +84,12 @@ shows the album → tap the album to see its timeline of moments → tap a momen
 to open the photo grid → tap a photo for the full-screen viewer (pinch to zoom,
 swipe between photos, share or save the original).
 
-Importing photos uses PHPicker, which does not require photo library read
-access. The only permission prompt appears when the user taps "Save to Photos",
-which asks for add-only access (NSPhotoLibraryAddUsageDescription).
+Photo library access: the app reads your library in place so you can pick photos
+for a moment (NSPhotoLibraryUsageDescription). Photos are never uploaded
+automatically. Cloud backup is off by default and only runs for a moment the user
+chooses to back up; the app makes this explicit before the first backup. Adding a
+photo back to the library asks for add-only access
+(NSPhotoLibraryAddUsageDescription).
 
 Account deletion (guideline 5.1.1(v)): Settings → 注销账号 (Delete Account).
 The sheet explains what will be deleted; scroll to the bottom, type 注销账号 and
@@ -101,7 +104,7 @@ The app needs a network connection; cached albums and moments remain readable
 offline. Backend: Cloudflare Worker + D1 + R2, the same API the web app uses.
 ```
 
-中文留档要点：私人相册、无公开主页与分享、无用户间可见内容与聊天；PHPicker 不申请相册读取权限，仅在「保存到相册」时申请 add-only；注销路径与不可逆说明；无追踪、无第三方 SDK；图片经签名 URL 访问。
+中文留档要点：私人相册、无公开主页与分享、无用户间可见内容与聊天；相册读取权限仅用于在原地挑选照片整理成瞬间，明确告知不会自动上传，云端备份默认关闭且需用户逐个瞬间主动触发；「保存到相册」另申请 add-only；注销路径与不可逆说明；无追踪、无第三方 SDK；图片经签名 URL 访问。
 
 ## 4. 截图清单
 
@@ -136,7 +139,7 @@ xcrun simctl io booted screenshot shot-1.png
 - 登录页底部新增《用户协议》《隐私政策》入口，指向 Web 端同一份文本（`/terms`、`/privacy`，均返回 200），满足审核对账号类 App 的可达性预期。
 - 图标采用设计源文件 `DayTale/DayTale.icon`（Icon Composer，玻璃质感 + 中性阴影，sRGB 底色 #141414），Xcode 26 编译时同时产出 iOS 26 分层图标与 iOS 18 扁平兼容图标；已在 iOS 26.1 模拟器主屏确认显示正常。
 - `PrivacyInfo.xcprivacy` 随包分发：不追踪、不收集，声明 UserDefaults（CA92.1）与文件时间戳（C617.1）。
-- App 内注销账号可用；导入不申请相册读取权限；仅「保存到相册」申请 add-only。
+- App 内注销账号可用；相册读取权限与 add-only 两项用途文案齐备；备份默认关闭，首次开启前有一次性说明。
 
 提交前仍需人工确认：
 
