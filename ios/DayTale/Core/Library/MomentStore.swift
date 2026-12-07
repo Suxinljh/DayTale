@@ -131,6 +131,34 @@ final class MomentStore {
         return (try? context.fetch(descriptor)) ?? []
     }
 
+    func allMoments() -> [MomentRecord] {
+        let descriptor = FetchDescriptor<MomentRecord>(
+            sortBy: [SortDescriptor(\.eventDate), SortDescriptor(\.createdAt)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Backup bookkeeping for the settings screen: how much of the library has
+    /// left this phone, and how many photos are still only here.
+    struct BackupSummary {
+        var totalMoments = 0
+        var backedUpMoments = 0
+        var pendingPhotos = 0
+    }
+
+    func backupSummary() -> BackupSummary {
+        var summary = BackupSummary()
+        let moments = allMoments()
+        summary.totalMoments = moments.count
+        for record in moments {
+            if record.isBackedUp { summary.backedUpMoments += 1 }
+            summary.pendingPhotos += refs(momentLocalId: record.localId)
+                .filter { $0.backupState != .done }
+                .count
+        }
+        return summary
+    }
+
     func moment(localId: String) -> MomentRecord? {
         var descriptor = FetchDescriptor<MomentRecord>(predicate: #Predicate { $0.localId == localId })
         descriptor.fetchLimit = 1

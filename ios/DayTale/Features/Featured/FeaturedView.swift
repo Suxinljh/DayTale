@@ -13,6 +13,8 @@ struct FeaturedView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var cachedAt: Date?
+    /// Set when the backup prompt is due, cleared once it has been shown.
+    @State private var showsBackupNudge = false
 
     /// Insert-a-moment choreography (Web Animation-PRD §12, mirrored here).
     /// The anchor is the moment the slot opens after; while set, the strip is
@@ -104,6 +106,15 @@ struct FeaturedView: View {
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
         .task { await load() }
+        .task { maybeNudgeBackup() }
+        .alert("想让这些瞬间在网页也能看到吗？", isPresented: $showsBackupNudge) {
+            Button("知道了", role: .cancel) { }
+            Button("不再提醒", role: .destructive) {
+                BackupNudge.shared.dismissForever()
+            }
+        } message: {
+            Text("备份是手动的：只有你点了备份，那个瞬间的照片才会离开这台手机。没备份的瞬间只在这里。")
+        }
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await load() }
         }
@@ -293,6 +304,17 @@ struct FeaturedView: View {
             // Scroll back to the moment the slot opened after.
             focusedId = anchor
         }
+    }
+
+    /// Asks at most three times in the app's life, and only when there is
+    /// something to lose (PRD §5.7). The guard lives in `BackupNudge`; this just
+    /// reports the decision.
+    private func maybeNudgeBackup() {
+        let _ = app.momentStore.revision
+        let summary = app.momentStore.backupSummary()
+        guard BackupNudge.shared.shouldPrompt(summary: summary) else { return }
+        BackupNudge.shared.recordPrompt()
+        showsBackupNudge = true
     }
 
     private func load() async {

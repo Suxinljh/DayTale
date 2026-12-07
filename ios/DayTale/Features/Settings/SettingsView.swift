@@ -19,6 +19,7 @@ struct SettingsView: View {
                 profileCard
                 preferenceSection
                 storageSection
+                backupSection
                 uploadSection
                 trashSection
                 cacheSection
@@ -185,10 +186,75 @@ struct SettingsView: View {
         }
     }
 
+    /// The honest answer to "is my stuff in the cloud?", which Rev.2 makes a real
+    /// question instead of a default (PRD §5.8).
+    private var backupSection: some View {
+        let _ = app.momentStore.revision
+        let summary = app.momentStore.backupSummary()
+        let pending = summary.totalMoments - summary.backedUpMoments
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "备份")
+            HStack(spacing: 10) {
+                statCard(
+                    "已备份",
+                    "\(summary.backedUpMoments) / \(summary.totalMoments)",
+                    note: "个瞬间"
+                )
+                statCard(
+                    "待备份",
+                    "\(summary.pendingPhotos) 张",
+                    note: pending > 0 ? "\(pending) 个瞬间" : "全部完成"
+                )
+                statCard(
+                    "本机副本",
+                    Format.bytes(LibraryFiles.totalBytes()),
+                    note: "无权限时的副本"
+                )
+            }
+
+            Button {
+                Task { await backupAll() }
+            } label: {
+                HStack {
+                    if app.backupCoordinator.isBusy {
+                        ProgressView().tint(Theme.muted)
+                        Text("正在备份 \(Int(app.backupCoordinator.progress * 100))%")
+                    } else {
+                        Image(systemName: "icloud.and.arrow.up")
+                        Text(pending > 0 ? "备份全部未备份的瞬间" : "已全部备份")
+                    }
+                    Spacer()
+                }
+                .font(.subheadline)
+                .foregroundStyle(pending > 0 ? Theme.ink : Theme.muted)
+                .padding(16)
+                .frame(maxWidth: .infinity)
+                .background(Theme.raised)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+            }
+            .disabled(pending == 0 || app.backupCoordinator.isBusy)
+
+            Text("没备份的瞬间只在这台手机上，网页端和其他设备看不到。备份只传你建的瞬间，不会传整个相册。")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private func backupAll() async {
+        let _ = app.momentStore.revision
+        let records = app.momentStore.allMoments()
+        for record in records where !record.isBackedUp {
+            guard !Task.isCancelled else { return }
+            let refs = app.momentStore.refs(momentLocalId: record.localId)
+            await app.backupCoordinator.backup(record: record, refs: refs)
+        }
+    }
+
     private var uploadSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "上传")
-            Toggle("仅 Wi-Fi 上传", isOn: $wifiOnlyUploads)
+            Toggle("仅 Wi-Fi 备份", isOn: $wifiOnlyUploads)
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink)
                 .tint(Theme.accent)
@@ -201,7 +267,7 @@ struct SettingsView: View {
                         Task { await app.importCoordinator.resumePending() }
                     }
                 }
-            Text("蜂窝网络下不传照片，连上 Wi-Fi 后自动继续。")
+            Text("蜂窝网络下不上传照片字节，连上 Wi-Fi 后自动继续。")
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, 4)

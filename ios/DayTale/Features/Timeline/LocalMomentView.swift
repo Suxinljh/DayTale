@@ -75,6 +75,13 @@ struct LocalMomentView: View {
         app.momentStore.refs(momentLocalId: record.localId)
     }
 
+    /// References whose system photo is gone (deleted in Photos, or revoked
+    /// through the limited picker). They keep their slot and show a placeholder:
+    /// silently dropping them would rewrite the moment without asking.
+    private var missingRefIds: Set<String> {
+        app.momentStore.missingRefs(momentLocalId: record.localId)
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(Format.eventDate(record.eventDate))
@@ -106,16 +113,22 @@ struct LocalMomentView: View {
     }
 
     private var grid: some View {
-        LazyVGrid(columns: columns, spacing: 8) {
+        let missing = missingRefIds
+        return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(Array(refs.enumerated()), id: \.element.refId) { index, ref in
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
-                        RemoteImage(source: ref.source, kind: .thumbnail)
+                        if missing.contains(ref.refId) {
+                            MissingPhotoTile()
+                        } else {
+                            RemoteImage(source: ref.source, kind: .thumbnail)
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
                     .onTapGesture {
+                        guard !missing.contains(ref.refId) else { return }
                         viewerIndex = index
                         showsViewer = true
                     }
@@ -204,6 +217,23 @@ struct LocalMomentView: View {
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// A reference whose photo is no longer reachable. Says why instead of showing a
+/// grey square the user cannot interpret.
+struct MissingPhotoTile: View {
+    var body: some View {
+        ZStack {
+            Theme.raised
+            VStack(spacing: 4) {
+                Image(systemName: "photo.badge.exclamationmark")
+                    .font(.system(size: 16, weight: .light))
+                Text("不可访问")
+                    .font(.system(size: 9))
+            }
+            .foregroundStyle(Theme.muted)
         }
     }
 }
