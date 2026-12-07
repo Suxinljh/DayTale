@@ -382,13 +382,17 @@ struct MomentView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .scrollTransition(
-                        isCompact ? .identity : .interactive,
-                        axis: .horizontal
-                    ) { content, phase in
-                        content
-                            .scaleEffect(phase.isIdentity ? 1 : 0.88)
-                            .opacity(phase.isIdentity ? 1 : 0.55)
+                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                        // Same depth curve as the featured film — both strips
+                        // share `strip-metrics.ts` on web, so they share this
+                        // falloff here too.
+                        let size = stripFrameSize(for: asset, maxWidth: frameBudget(viewport))
+                        let fall = MomentStrip.falloff(distance: abs(phase.value) * viewport / 2)
+                        let pull = (1 - fall.scale) * size.width / 2
+                        return content
+                            .scaleEffect(fall.scale)
+                            .offset(x: phase.value < 0 ? pull : -pull)
+                            .opacity(fall.opacity)
                     }
                     // Landscape: one focus follows the snapped id, the same rule
                     // as the featured strip (wide viewport, several frames fully
@@ -402,7 +406,20 @@ struct MomentView: View {
                 Color.clear.frame(width: pads.trail, height: stripHeight)
             }
             .scrollTargetLayout()
+            .background(FilmStripMotion.fastDeceleration())
         }
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.055),
+                    .init(color: .black, location: 0.945),
+                    .init(color: .clear, location: 1)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
         .scrollPosition(id: $stripFocusId, anchor: .center)
         // One rule in both orientations: the frame's own centre lands on the
         // viewport's centre, whatever the cover's width.

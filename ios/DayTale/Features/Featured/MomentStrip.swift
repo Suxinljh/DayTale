@@ -105,6 +105,39 @@ func filmFlickSkip(velocity: CGFloat) -> Int {
     return 3
 }
 
+/// The two films' shared motion: both should stop like a filmstrip, not like a
+/// page that keeps sliding.
+enum FilmStripMotion {
+    static func fastDeceleration() -> some View {
+        FilmFastDeceleration().frame(width: 0, height: 0)
+    }
+}
+
+/// Makes the enclosing scroll view stop like a filmstrip rather than a browser
+/// page: walks up from a zero-size probe to the `UIScrollView` SwiftUI built and
+/// sets its deceleration rate to `.fast` (the rate paging uses). Purely
+/// cosmetic — it changes how far a flick coasts, not where it lands.
+private struct FilmFastDeceleration: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let probe = UIView(frame: .zero)
+        probe.isUserInteractionEnabled = false
+        probe.isHidden = true
+        DispatchQueue.main.async {
+            var node: UIView? = probe
+            while let current = node {
+                if let scroll = current as? UIScrollView {
+                    scroll.decelerationRate = .fast
+                    break
+                }
+                node = current.superview
+            }
+        }
+        return probe
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
 /// A frame's size from its cover's own ratio: landscape fills the width up to
 /// the budget, portrait fills the shared height. Only the ratio and the two
 /// clamps decide, so two covers of the same shape always render the same size
@@ -270,6 +303,23 @@ struct MomentStrip: View {
     /// Fixed black gap between neighbouring frames in the landscape film.
     static let gap: CGFloat = 4
 
+    /// Depth falloff, ported from the web film (`strip-metrics.ts`): distance
+    /// decays exponentially, so the third and fourth frames keep receding
+    /// instead of every neighbour parking at the same size after one step.
+    /// `reach` is the same ~37%-per-reach curve, in points this time.
+    static let reach: CGFloat = 700
+    static let minScale: CGFloat = 0.58
+    static let minOpacity: CGFloat = 0.42
+
+    /// Scale and opacity of a frame `distance` points from the viewport centre.
+    static func falloff(distance: CGFloat) -> (scale: CGFloat, opacity: CGFloat) {
+        let near = exp(-distance / reach)
+        return (
+            minScale + (1 - minScale) * near,
+            minOpacity + (1 - minOpacity) * near
+        )
+    }
+
     /// The width a frame may use: the whole viewport in landscape, 70% of it in
     /// portrait so the neighbours keep a slice each. Layout and the analytic
     /// centres have to share this budget, or the snap would aim at widths
@@ -307,13 +357,22 @@ struct MomentStrip: View {
                     Color.clear.frame(width: pads.lead, height: height)
                     ForEach(moments) { moment in
                         frame(moment, maxWidth: frameBudget(viewport))
-                            .scrollTransition(
-                                isCompact ? .identity : .interactive,
-                                axis: .horizontal
-                            ) { content, phase in
-                                content
-                                    .scaleEffect(phase.isIdentity ? 1 : 0.88)
-                                    .opacity(phase.isIdentity ? 1 : 0.55)
+                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                // `phase.value` runs -1 (leading edge) … 0
+                                // (centred) … 1 (trailing edge), so half a
+                                // viewport turns it into the distance the web
+                                // curve is written in.
+                                let size = frameSize(for: moment, maxWidth: frameBudget(viewport))
+                                let fall = Self.falloff(distance: abs(phase.value) * viewport / 2)
+                                // Painted shrink would open air on both sides
+                                // and the gap beside the focus would grow with
+                                // every frame; pulling by half of the shrink
+                                // keeps the inner gutters at `gap`, as on web.
+                                let pull = (1 - fall.scale) * size.width / 2
+                                return content
+                                    .scaleEffect(fall.scale)
+                                    .offset(x: phase.value < 0 ? pull : -pull)
+                                    .opacity(fall.opacity)
                             }
                             // A wide landscape viewport lets several frames sit
                             // fully visible, so the visibility-based transition
@@ -337,7 +396,26 @@ struct MomentStrip: View {
                     Color.clear.frame(width: pads.trail, height: height)
                 }
                 .scrollTargetLayout()
+                // `decelerationRate` is the one scroll knob SwiftUI does not
+                // expose, and it is the difference between a slippery fling and
+                // a paged film: `.fast` stops within about a frame, so the snap
+                // lands instead of coasting through half the album first.
+                .background(FilmStripMotion.fastDeceleration())
             }
+            // The web scroller dissolves the half-frames at its edges rather
+            // than slicing them; a hard clip reads as missing containment.
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.055),
+                        .init(color: .black, location: 0.945),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
             .scrollPosition(id: $focusedId, anchor: .center)
             .scrollDisabled(insertAfterId != nil)
             .scrollTargetBehavior(

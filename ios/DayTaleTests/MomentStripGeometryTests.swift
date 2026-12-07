@@ -118,4 +118,25 @@ final class MomentStripGeometryTests: XCTestCase {
         XCTAssertEqual(filmFlickSkip(velocity: 1200), 2)
         XCTAssertEqual(filmFlickSkip(velocity: -2600), 3)
     }
+
+    /// Depth falloff: full size at the centre, the floor far away, and strictly
+    /// decreasing in between — the web film's curve, ported.
+    func testDepthFalloffRecedesWithDistance() {
+        let centre = MomentStrip.falloff(distance: 0)
+        XCTAssertEqual(centre.scale, 1, accuracy: 0.001)
+        XCTAssertEqual(centre.opacity, 1, accuracy: 0.001)
+
+        let neighbour = MomentStrip.falloff(distance: 230)
+        XCTAssertLessThan(neighbour.scale, 1)
+        XCTAssertGreaterThan(neighbour.scale, MomentStrip.minScale)
+
+        let far = MomentStrip.falloff(distance: 5000)
+        XCTAssertEqual(far.scale, MomentStrip.minScale, accuracy: 0.001)
+        XCTAssertEqual(far.opacity, MomentStrip.minOpacity, accuracy: 0.001)
+
+        XCTAssertGreaterThan(
+            MomentStrip.falloff(distance: 200).scale,
+            MomentStrip.falloff(distance: 600).scale
+        )
+    }
 }
