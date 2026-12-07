@@ -36,11 +36,11 @@ struct TimelineView: View {
                         .tint(Theme.muted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 60)
-                } else if let errorMessage, moments.isEmpty {
+                } else if let errorMessage, entries.isEmpty {
                     ErrorStateView(message: errorMessage) {
                         Task { await load(reset: true) }
                     }
-                } else if moments.isEmpty {
+                } else if entries.isEmpty {
                     EmptyStateView(
                         title: "还没有瞬间",
                         message: "这个相册里还没有记录任何瞬间。"
@@ -54,13 +54,23 @@ struct TimelineView: View {
                         alignment: .leading,
                         spacing: 22
                     ) {
-                        ForEach(moments) { moment in
-                            NavigationLink {
-                                MomentView(moment: moment)
-                            } label: {
-                                MomentCard(moment: moment)
+                        ForEach(entries) { entry in
+                            switch entry {
+                            case let .remote(moment):
+                                NavigationLink {
+                                    MomentView(moment: moment)
+                                } label: {
+                                    MomentCard(moment: moment)
+                                }
+                                .buttonStyle(.plain)
+                            case let .local(record):
+                                NavigationLink {
+                                    LocalMomentView(record: record)
+                                } label: {
+                                    LocalMomentCard(record: record)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
 
@@ -248,6 +258,16 @@ struct TimelineView: View {
         .onTapGesture {
             if descriptionTruncated { showsFullDescription = true }
         }
+    }
+
+    /// Server page merged with whatever lives on this phone. Reading `revision`
+    /// is what makes a local write show up without a network round trip.
+    private var entries: [TimelineEntry] {
+        _ = app.momentStore.revision
+        return TimelineEntry.merge(
+            local: app.momentStore.moments(inAlbum: album.id),
+            remote: moments
+        )
     }
 
     private func load(reset: Bool) async {

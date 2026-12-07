@@ -114,7 +114,9 @@ enum ImportStaging {
 /// Creates the SwiftData container once per process.
 enum ImportStore {
     static func container() -> ModelContainer {
-        let schema = Schema([ImportRecord.self])
+        // Rev.2 kept its local moments in the same store as the upload queue: one
+        // file, one migration story, and the backup queue can reference both.
+        let schema = Schema([ImportRecord.self, MomentRecord.self, PhotoRef.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         do {
             return try ModelContainer(for: schema, configurations: [configuration])

@@ -252,17 +252,30 @@ struct PhotoViewerView: View {
     }
 }
 
-private struct ZoomablePhoto: View {
-    let url: URL?
+/// Shared by the cloud viewer and the local one: the gestures do not care where
+/// the pixels came from.
+struct ZoomablePhoto: View {
+    let source: AssetSource?
+    var kind: AssetImageKind = .original
 
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
 
+    init(url: URL?) {
+        self.source = AssetSource.remoteURL(url)
+        self.kind = .original
+    }
+
+    init(source: AssetSource?, kind: AssetImageKind = .original) {
+        self.source = source
+        self.kind = kind
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            RemoteImage(url: url, contentMode: .fit)
+            RemoteImage(source: source, contentMode: .fit, kind: kind)
                 .scaleEffect(scale)
                 .offset(offset)
                 .frame(width: proxy.size.width, height: proxy.size.height)

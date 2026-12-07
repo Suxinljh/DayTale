@@ -21,6 +21,9 @@ final class AppModel {
     private let log = Logger(subsystem: "top.luckysuxin.daytale", category: "app")
     /// Owns the persistent upload queue for the whole session.
     let importCoordinator: ImportCoordinator
+    /// Owns local moments and their photo references (PRD §4). The upload queue
+    /// above only serves backups now.
+    let momentStore: MomentStore
     /// Bumped whenever an import publishes, so lists know to refetch.
     private(set) var libraryRevision = 0
 
@@ -41,6 +44,7 @@ final class AppModel {
             client: client,
             context: ModelContext(container)
         )
+        self.momentStore = MomentStore(context: ModelContext(container))
         self.importCoordinator.onLibraryChanged = { [weak self] in
             self?.libraryRevision += 1
         }

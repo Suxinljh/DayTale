@@ -109,7 +109,10 @@ final class AssetImageProvider {
     }
 
     private static func targetSize(for kind: AssetImageKind, asset: PHAsset) -> CGSize {
-        let pixel: CGFloat = kind == .thumbnail ? 400 : 2048
+        // The viewer asks for `.original` only once the user is actually looking
+        // at one photo, so paying full resolution there is affordable.
+        if kind == .original { return PHImageManagerMaximumSize }
+        let pixel: CGFloat = 400
         let ratio = CGFloat(asset.pixelWidth) / max(CGFloat(asset.pixelHeight), 1)
         if ratio >= 1 {
             return CGSize(width: pixel, height: pixel / ratio)

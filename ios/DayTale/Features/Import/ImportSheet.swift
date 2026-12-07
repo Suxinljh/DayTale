@@ -26,7 +26,9 @@ struct ImportSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selection: [PhotosPickerItem] = []
-    @State private var photos: [PickedPhoto] = []
+    /// One row per picked photo. Library picks carry only an identifier; the
+    /// downgraded picker carries bytes (PRD §4.1).
+    @State private var photos: [PickedAsset] = []
     @State private var showLibraryPicker = false
     @State private var guideTarget: PermissionGuideTarget?
     @State private var title = ""
@@ -93,7 +95,7 @@ struct ImportSheet: View {
                             if isImporting {
                                 ProgressView().tint(Theme.ink)
                             } else {
-                                Text("上传").bold()
+                                Text("保存").bold()
                             }
                         }
                         .disabled(photos.isEmpty || isImporting || isLoadingSelection)
@@ -265,10 +267,21 @@ struct ImportSheet: View {
 
     private var previewGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-            ForEach(Array(photos.enumerated()), id: \.offset) { _, photo in
-                LocalThumbnail(data: photo.data)
-                    .aspectRatio(1, contentMode: .fill)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            ForEach(photos) { photo in
+                Group {
+                    if let identifier = photo.localIdentifier {
+                        RemoteImage(
+                            source: .photoKit(localIdentifier: identifier),
+                            kind: .thumbnail
+                        )
+                    } else if let data = photo.data {
+                        LocalThumbnail(data: data)
+                    } else {
+                        Theme.raised
+                    }
+                }
+                .aspectRatio(1, contentMode: .fill)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
     }
@@ -297,14 +310,23 @@ struct ImportSheet: View {
         isLoadingSelection = true
         defer { isLoadingSelection = false }
 
-        var loaded: [PickedPhoto] = []
+        var loaded: [PickedAsset] = []
         for (index, item) in items.enumerated() {
             do {
                 // `.current` keeps the original HEIC bytes and its EXIF; asking
                 // Photos to convert would drop GPS and the original dimensions.
                 if let data = try await item.loadTransferable(type: Data.self) {
                     let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                    loaded.append(PickedPhoto(data: data, filename: "photo-\(index + 1).\(ext)"))
+                    let size = Self.pixelSize(of: data)
+                    loaded.append(
+                        PickedAsset(
+                            data: data,
+                            filename: "photo-\(index + 1).\(ext)",
+                            pixelWidth: size.width,
+                            pixelHeight: size.height,
+                            capturedAt: ImageNormalizer.captureDate(in: data)
+                        )
+                    )
                 }
             } catch {
                 errorMessage = "有一张照片无法读取，已跳过。"
@@ -312,11 +334,26 @@ struct ImportSheet: View {
         }
         photos = loaded
 
-        if let first = loaded.first, let captured = ImageNormalizer.captureDate(in: first.data) {
+        if let captured = loaded.first?.capturedAt {
             eventDate = captured
         }
     }
 
+    /// Dimensions without decoding the image: the backup path needs them for the
+    /// upload intent, and asking ImageIO is cheap.
+    private static func pixelSize(of data: Data) -> (width: Int, height: Int) {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any]
+        else { return (0, 0) }
+        let width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+        return (width, height)
+    }
+
+    /// Writes local rows and closes. No draft, no upload, no wait: the moment is
+    /// on screen before the sheet finishes dismissing (PRD §4.1). Backup is a
+    /// separate button on the moment itself.
     private func startImport() async {
         guard !photos.isEmpty else { return }
         isImporting = true
@@ -327,24 +364,20 @@ struct ImportSheet: View {
             switch mode {
             case let .newMoment(album):
                 let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                try await app.importCoordinator.importPhotos(
-                    photos,
+                try app.momentStore.create(
                     albumId: album.id,
                     title: name.isEmpty ? defaultTitle(for: eventDate) : name,
-                    eventDate: Self.dayFormatter.string(from: eventDate)
+                    eventDate: eventDate,
+                    details: nil,
+                    assets: photos
                 )
             case let .append(moment):
-                try await app.importCoordinator.appendPhotos(photos, to: moment.id)
+                // An appended photo joins the local twin; the backup queue picks
+                // it up on the next sync of that moment.
+                try app.momentStore.append(photos, toLocalTwinOfMoment: moment)
             }
-            // Failures stay on screen so they can be retried; a clean run closes
-            // itself and the timeline refetches.
-            let failed = app.importCoordinator.items.contains { $0.state == .failed }
-            if failed {
-                errorPulse += 1
-            } else {
-                successPulse += 1
-                dismiss()
-            }
+            successPulse += 1
+            dismiss()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription

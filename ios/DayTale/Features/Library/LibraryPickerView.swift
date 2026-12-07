@@ -3,20 +3,18 @@ import SwiftUI
 
 /// The system library, laid out as a grid we control.
 ///
-/// This is not a photo browser for its own sake: it exists so picking belongs to
-/// the moment you are making (PRD §7.1-5) and so a limited library can be
-/// explained in place, which the system picker cannot do.
+/// Picking here returns identifiers, never bytes: the photo stays where it is and
+/// the moment only records which one it means (PRD §4.1). That is why finishing a
+/// selection is instant, works offline, and costs nothing even for a week of
+/// photos sitting in iCloud.
 struct LibraryPickerView: View {
     /// Ordered selection: the order the user tapped becomes the order in the
     /// moment, which is the only ordering the grid can later show as "first".
     @State private var selected: [String] = []
     @State private var assets: [PHAsset] = []
-    @State private var isReading = false
-    @State private var readProgress: Double = 0
-    @State private var errorMessage: String?
 
     let limit: Int
-    let onDone: ([PickedPhoto]) -> Void
+    let onDone: ([PickedAsset]) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -42,31 +40,13 @@ struct LibraryPickerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
-                        .disabled(isReading)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") {
-                        Task { await readSelection() }
-                    }
-                    .disabled(selected.isEmpty || isReading)
+                    Button("完成") { finish() }
+                        .disabled(selected.isEmpty)
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                footer
-            }
-            .overlay {
-                if isReading {
-                    readingOverlay
-                }
-            }
-            .alert("读取失败", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("好", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .safeAreaInset(edge: .bottom) { footer }
         }
         .onAppear(perform: load)
         // Registering here means a limited-library change flows straight into the
@@ -161,27 +141,6 @@ struct LibraryPickerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var readingOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
-            VStack(spacing: 12) {
-                ProgressView(value: readProgress)
-                    .tint(Theme.accent)
-                    .frame(width: 180)
-                Text("正在读取 \(Int(readProgress * 100))%")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink)
-                // iCloud-only originals have to come down first; saying so beats
-                // a bar that looks stuck (PRD §8.2).
-                Text("iCloud 中的原图会先下载")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.muted)
-            }
-            .padding(20)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-
     // MARK: - Actions
 
     private func load() {
@@ -205,38 +164,22 @@ struct LibraryPickerView: View {
         selected.append(id)
     }
 
-    /// Reads original bytes one by one. This is the only place that pays the
-    /// iCloud cost, and it pays it for the photos the user actually chose.
-    private func readSelection() async {
-        guard !selected.isEmpty, !isReading else { return }
-        isReading = true
-        readProgress = 0
-        errorMessage = nil
-        defer { isReading = false }
-
-        var picked: [PickedPhoto] = []
-        var failed = 0
-        for (index, id) in selected.enumerated() {
-            guard let asset = PhotoLibrary.shared.asset(for: id) else {
-                failed += 1
-                continue
-            }
-            if let data = await AssetImageProvider.shared.data(for: .photoKit(localIdentifier: id)) {
-                let name = PHAssetResource.assetResources(for: asset).first?.originalFilename
-                    ?? "photo-\(index + 1).heic"
-                picked.append(PickedPhoto(data: data, filename: name))
-            } else {
-                failed += 1
-            }
-            readProgress = Double(index + 1) / Double(selected.count)
-        }
-
-        guard !picked.isEmpty else {
-            errorMessage = "这些照片读不出来，可能还在 iCloud 里下载。"
-            return
-        }
-        if failed > 0 {
-            errorMessage = "有 \(failed) 张读取失败，已跳过。"
+    private func finish() {
+        let byIdentifier = Dictionary(
+            assets.map { ($0.localIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let picked: [PickedAsset] = selected.compactMap { id in
+            guard let asset = byIdentifier[id] else { return nil }
+            let name = PHAssetResource.assetResources(for: asset).first?.originalFilename
+                ?? "photo.heic"
+            return PickedAsset(
+                localIdentifier: id,
+                filename: name,
+                pixelWidth: asset.pixelWidth,
+                pixelHeight: asset.pixelHeight,
+                capturedAt: asset.creationDate
+            )
         }
         onDone(picked)
         dismiss()
