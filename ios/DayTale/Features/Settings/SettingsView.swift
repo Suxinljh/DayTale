@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var showSignOut = false
     @State private var showsPassword = false
     @State private var showsDeletion = false
-    @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = false
+    @AppStorage("uploadsWifiOnly") private var wifiOnlyUploads = true
     /// Mirrors the stored value; the real decisions are made at the point of
     /// upload (see `BackupPreferences`), this only renders and writes them.
     @State private var autoBackup = BackupPreferences.autoBackupEnabled

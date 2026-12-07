@@ -7,9 +7,20 @@ import Observation
 /// and personal hotspot, which is exactly what the switch is meant to hold back.
 enum UploadPolicy {
     private static let key = "uploadsWifiOnly"
+    private static let seededKey = "wifiOnlyDefaultSeeded"
 
+    /// Defaults to Wi-Fi-only. "Uploads just happen" must not also mean "uploads
+    /// just happen on your cellular plan", so the safe value is the default and
+    /// the setting exists to relax it.
     static var wifiOnly: Bool {
-        get { UserDefaults.standard.bool(forKey: key) }
+        get {
+            let defaults = UserDefaults.standard
+            if defaults.object(forKey: seededKey) == nil {
+                defaults.set(true, forKey: key)
+                defaults.set(true, forKey: seededKey)
+            }
+            return defaults.bool(forKey: key)
+        }
         set { UserDefaults.standard.set(newValue, forKey: key) }
     }
 }
