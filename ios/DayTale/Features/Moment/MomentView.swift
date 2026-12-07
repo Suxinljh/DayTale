@@ -25,51 +25,13 @@ struct MomentView: View {
     @State private var scrollOffset: CGFloat = 0
     /// The strip's centred frame, same anchoring as the featured page.
     @State private var stripFocusId: String?
-    /// Live position of the film, so a flick's travel can be capped.
-    @State private var filmBook = FilmScrollBook()
-    /// A finger (or the settle after it) owns the position while true; the
-    /// page's own re-park waits rather than pulling the film out from under it.
-    @State private var isStripScrolling = false
 
     private var layout: String { layoutOverride ?? app.photoLayout }
 
     private var isCompact: Bool { verticalSizeClass == .compact }
 
-    private func focusScale(_ id: String) -> CGFloat {
-        guard isCompact else { return 1 }
-        return (stripFocusId ?? assets.first?.id) == id ? 1 : 0.88
-    }
-
-    private func focusOpacity(_ id: String) -> CGFloat {
-        guard isCompact else { return 1 }
-        return (stripFocusId ?? assets.first?.id) == id ? 1 : 0.55
-    }
-
-    /// The width a frame may use: the whole viewport in landscape, 70% of it in
-    /// portrait so the neighbours keep a slice each. Layout and the analytic
-    /// snap centres have to share this budget or they would aim at widths the
-    /// frames were never drawn at.
-    private func frameBudget(_ viewport: CGFloat) -> CGFloat {
-        isCompact ? viewport : (viewport * 0.7).rounded()
-    }
-
-    /// True photo widths in scroll order: the snap centres frames from these
-    /// (same rule as the featured strip), so layout and snap agree.
-    private func filmWidths(_ viewport: CGFloat) -> [CGFloat] {
-        let budget = frameBudget(viewport)
-        return assets.map { stripFrameSize(for: $0, maxWidth: budget).width }
-    }
-
     private func ensureStripFocus() {
         if stripFocusId == nil { stripFocusId = assets.first?.id }
-    }
-
-    /// Rotation keeps the old scroll offset while frames resize; re-assigning
-    /// the id parks the focused frame under the centre anchor again.
-    private func recenterStrip() {
-        let target = stripFocusId ?? assets.first?.id
-        stripFocusId = nil
-        Task { @MainActor in stripFocusId = target }
     }
 
     /// The two readings of a moment are one gesture apart: spreading the grid
@@ -233,9 +195,6 @@ struct MomentView: View {
         .onChange(of: assets.first?.id, initial: true) { _, _ in
             ensureStripFocus()
         }
-        .onChange(of: isCompact) { _, _ in
-            recenterStrip()
-        }
         .refreshable { await load(reset: true) }
         .task { if assets.isEmpty { await load(reset: true) } }
         .fullScreenCover(item: $viewer) { selection in
@@ -351,104 +310,34 @@ struct MomentView: View {
     }
 
     /// Filmstrip, same metrics as the featured page's `MomentStrip`: one frame
-    /// dead-centre, neighbours peeking in on both sides, snapped frame by frame
-    /// on each frame's own centre. The width comes from the page, not from a
-    /// nested geometry reader: inside this vertical scroll view a horizontal
-    /// one reports zero width and draws nothing.
+    /// dead-centre, neighbours shrinking away on both sides, one frame per
+    /// flick on each frame's own centre.
+    ///
+    /// The scrolling is UIKit's (`FilmReel`): SwiftUI can only re-aim a landing
+    /// after the system has already coasted, which is the looseness that could
+    /// not be tuned away. Everything the film needs to know — a frame's size,
+    /// the end pads, the start/landing direction — still comes from the same
+    /// analytic functions the featured strip uses, so the two cannot drift.
     private func strip(width pageWidth: CGFloat) -> some View {
-        let viewport = pageWidth
-        let widths = filmWidths(viewport)
-        let gap = MomentStrip.gap
-        // Same two rules as the featured strip: each frame keeps its own ratio,
-        // and the end pads are half of whatever the end frame does not cover so
-        // it can still put its own centre on the middle. One shared function, so
-        // the two films cannot drift apart.
-        let pads = filmPads(viewport: viewport, widths: widths, gap: gap)
-        let signature = "\(Int(viewport))|" + widths.map { "\(Int($0))" }.joined(separator: "/")
-        return ScrollViewReader { reader in
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: gap) {
-                // Clear pads, sized to the end frames, so the first and last
-                // covers can reach the middle whatever their width: a snap rule
-                // that only aligns leading edges would park a narrow cover left
-                // of centre by half the difference.
-                Color.clear.frame(width: pads.lead, height: stripHeight)
-
-                ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
-                    Button {
-                        viewer = ViewerSelection(index: index)
-                    } label: {
-                        let size = stripFrameSize(for: asset, maxWidth: frameBudget(viewport))
-                        Color.clear
-                            .frame(width: size.width, height: size.height)
-                            .overlay { thumbnail(asset) }
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                        // Same depth curve as the featured film — both strips
-                        // share `strip-metrics.ts` on web, so they share this
-                        // falloff here too.
-                        let size = stripFrameSize(for: asset, maxWidth: frameBudget(viewport))
-                        let fall = MomentStrip.falloff(distance: abs(phase.value) * viewport / 2)
-                        let pull = (1 - fall.scale) * size.width / 2
-                        return content
-                            .scaleEffect(fall.scale)
-                            .offset(x: phase.value < 0 ? pull : -pull)
-                            .opacity(fall.opacity)
-                    }
-                    // Landscape: one focus follows the snapped id, the same rule
-                    // as the featured strip (wide viewport, several frames fully
-                    // visible at once).
-                    .scaleEffect(focusScale(asset.id))
-                    .opacity(focusOpacity(asset.id))
-                    .animation(.easeOut(duration: 0.2), value: stripFocusId)
-                    .onAppear { loadMoreIfNeeded(asset) }
+        FilmReel(
+            items: assets,
+            ratios: assets.map(aspectRatio(of:)),
+            widthFraction: isCompact ? 1 : 0.7,
+            height: stripHeight,
+            gap: MomentStrip.gap,
+            focus: $stripFocusId
+        ) { asset in
+            Button {
+                if let index = assets.firstIndex(of: asset) {
+                    viewer = ViewerSelection(index: index)
                 }
-
-                Color.clear.frame(width: pads.trail, height: stripHeight)
+            } label: {
+                Color.clear
+                    .overlay { thumbnail(asset) }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .scrollTargetLayout()
-        }
-        // Focus comes from the frames and the offset, not from a scroll-position
-        // binding: one writer, so the film cannot be scrolled by its own report.
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in
-            reportStripFocus(offset: x, viewport: viewport)
-        }
-        // One rule in both orientations: the frame's own centre lands on the
-        // viewport's centre, whatever the cover's width.
-        .scrollTargetBehavior(
-            CenteredFilmSnap(
-                centers: filmCenters(widths: widths, lead: pads.lead + gap, gap: gap),
-                widths: widths,
-                viewport: viewport,
-                book: filmBook
-            )
-        )
-        // `scrollPosition` only re-parks when the focused id changes. Moment
-        // covers settle after the first layout, so a park computed from the
-        // placeholder ratios would stay off centre; the signature moves with the
-        // geometry and each move re-parks on the frame's own centre.
-        .task(id: signature) {
-            guard !isStripScrolling,
-                  let target = stripFocusId ?? assets.first?.id else { return }
-            await Task.yield()
-            reader.scrollTo(target, anchor: .center)
-        }
-        .onScrollPhaseChange { _, phase in
-            let scrolling = phase != .idle
-            guard scrolling != isStripScrolling else { return }
-            isStripScrolling = scrolling
-        }
-        // Same rule as the featured film, enforced at rest: a frame whose cover
-        // ratio lands after the first park would otherwise stay off centre.
-        .modifier(
-            FilmRestCentre(
-                proxy: reader,
-                target: { stripFocusId ?? assets.first?.id },
-                isEnabled: true
-            )
-        )
+            .buttonStyle(.plain)
+            .onAppear { loadMoreIfNeeded(asset) }
         }
         .frame(height: stripHeight)
     }
@@ -459,30 +348,6 @@ struct MomentView: View {
         if verticalSizeClass == .compact { return 210 }
         let screen = UIScreen.main.bounds.size
         return min(max(max(screen.width, screen.height) * 0.3, 180), 300)
-    }
-
-    /// The photo under the strip's centre. Its frames are the assets in order,
-    /// so the offset alone identifies the focused one.
-    private func reportStripFocus(offset: CGFloat, viewport: CGFloat) {
-        guard viewport > 0, !assets.isEmpty else { return }
-        let widths = filmWidths(viewport)
-        let pads = filmPads(viewport: viewport, widths: widths, gap: MomentStrip.gap)
-        let centers = filmCenters(widths: widths, lead: pads.lead + MomentStrip.gap, gap: MomentStrip.gap)
-        let middle = offset + viewport / 2
-        guard let index = centers.enumerated()
-            .min(by: { abs($0.element - middle) < abs($1.element - middle) })?
-            .offset,
-            assets.indices.contains(index) else { return }
-        let id = assets[index].id
-        guard stripFocusId != id else { return }
-        stripFocusId = id
-    }
-
-    /// Frames keep their own ratio but never outgrow the row or the viewport:
-    /// landscape fills the width, portrait fills the height, and either way the
-    /// next frame stays partly visible.
-    private func stripFrameSize(for asset: PhotoAsset, maxWidth: CGFloat) -> CGSize {
-        filmFrameSize(ratio: aspectRatio(of: asset), height: stripHeight, maxWidth: maxWidth)
     }
 
     private func columnAssets(_ column: Int) -> [PhotoAsset] {
