@@ -115,22 +115,16 @@ struct TimelineView: View {
         .refreshable { await load(reset: true) }
         .task { if moments.isEmpty { await load(reset: true) } }
         .toolbar {
-            // Landscape: the title lives beside the back button from the start;
-            // the page header keeps only the blurb and counts.
-            if verticalSizeClass == .compact {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text(shown.title)
-                        .font(.headline)
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                }
-            }
+            // Landscape: the title lives in the bar from the start (the page
+            // header keeps only blurb and counts). It must ride the principal
+            // title slot — a custom view in the leading slot gets wrapped in a
+            // glass circle by iOS 26 and truncates to a single character.
             ToolbarItem(placement: .principal) {
                 Text(shown.title)
                     .font(.headline)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                    .opacity(verticalSizeClass == .compact ? 0 : titleCollapsed)
+                    .opacity(verticalSizeClass == .compact ? 1 : titleCollapsed)
                     .allowsHitTesting(false)
             }
             ToolbarItem(placement: .topBarTrailing) {

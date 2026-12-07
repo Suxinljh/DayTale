@@ -16,6 +16,14 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                // Landscape: a bar title would sit centered in the short bar, so
+                // the page carries its own leading heading instead, like the
+                // featured header. The bar itself is hidden below.
+                if verticalSizeClass == .compact {
+                    Text("设置")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                }
                 profileCard
                 preferenceSection
                 storageSection
@@ -32,6 +40,7 @@ struct SettingsView: View {
         .background(Theme.paper)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar(verticalSizeClass == .compact ? .hidden : .visible, for: .navigationBar)
         .task { await load() }
         // The cache has its own screen now, so the row's figure is refreshed on
         // every return instead of only on the first appearance.
