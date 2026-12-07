@@ -43,32 +43,52 @@ enum InsertMotion {
 /// sit centred. With true-width frames the centres are known analytically.
 struct CenteredFilmSnap: ScrollTargetBehavior {
     let centers: [CGFloat]
-    /// Each frame's own width, parallel to `centers`. The target is expressed
-    /// as the frame's real rect and centred by anchor, not as a zero-width
-    /// point: a degenerate rect is a degenerate target, and the scroll view is
-    /// entitled to rubber-band around it.
+    /// Each frame's own width, parallel to `centers`, so the target rect is the
+    /// frame itself and a centre anchor lands dead on it.
     let widths: [CGFloat]
     let viewport: CGFloat
-    /// Live scroll position, so a flick's travel can be measured from where the
-    /// finger actually let go. A class, not state: the snap reads it at the end
-    /// of a gesture and nothing has to re-render at scroll rate.
+    /// Live scroll position, so a flick can be judged from where the finger
+    /// actually let go. A class, not state: read at the end of a gesture, never
+    /// re-rendered.
     let book: FilmScrollBook?
 
     func updateTarget(_ target: inout ScrollTarget, context: ScrollTargetBehaviorContext) {
-        // The proposed target's centre is where the flick would land; park the
-        // nearest real frame centre on the viewport centre instead. A point
-        // target plus a centre anchor says exactly that, and lets covers of any
-        // width be centred — the offset is the point minus half a viewport.
-        let released = book.map { $0.offset + viewport / 2 }
-        guard let index = filmSnapIndex(
+        let container = context.containerSize.width
+        var originX = target.rect.minX
+
+        if #unavailable(iOS 18.4) {
+            // Newer systems are told the scroll is limited (`properties`), so
+            // they never coast far in the first place. Older ones rubber-band
+            // first and let the delegate sort it out afterwards; clamping the
+            // proposal to one screen keeps that bounce from showing.
+            let original = context.originalTarget.rect.minX
+            if container < abs(original - originX) {
+                originX = min(max(original - container, originX), original + container)
+            }
+        }
+
+        let aim = originX + container / 2
+        let released = book.map { $0.offset + container / 2 }
+        guard let landed = filmSnapIndex(
             centers: centers,
-            aim: target.rect.midX,
+            aim: aim,
             releasedAt: released,
-            maxTravel: filmFlickTravel(viewport: viewport, velocity: context.velocity.dx)
+            velocity: context.velocity.dx
         ) else { return }
-        let width = index < widths.count ? widths[index] : 0
-        target.rect = CGRect(x: centers[index] - width / 2, y: 0, width: width, height: 0)
+
+        let width = widths.indices.contains(landed) ? widths[landed] : 0
+        target.rect = CGRect(x: centers[landed] - width / 2, y: 0, width: width, height: 0)
         target.anchor = .center
+    }
+
+    /// The knob SwiftUI's default behaviour does not set: a limited scroll lets
+    /// the system decelerate *into* the target instead of projecting a landing
+    /// far past the finger and leaving the behaviour to drag it back.
+    @available(iOS 18.4, *)
+    func properties(context: PropertiesContext) -> Properties {
+        var properties = Properties()
+        properties.limitsScrolls = true
+        return properties
     }
 }
 
@@ -78,54 +98,41 @@ final class FilmScrollBook {
     var offset: CGFloat = 0
 }
 
-/// The frame a flick may land on: the one nearest the projected landing, but no
-/// further than `maxTravel` points of content from the frame under the finger
-/// when it lifted.
+/// Which frame a gesture lands on.
 ///
-/// The cap is measured in points, not frames, because a frame's width is not
-/// fixed: it is a share of the viewport in portrait but only a fraction of a
-/// wide landscape screen. Capping by count made a landscape flick move one
-/// 315pt frame on an 874pt screen — it looked like the film would not budge.
-/// One step is always allowed, so a nudge still advances a frame.
+/// Ported from CenteredCollectionView / SnappingLayout: take the frame nearest
+/// the projected landing, then — when the flick has real speed — make sure the
+/// film moves at least one frame *in the direction the finger went*, and never
+/// backwards. That is what "one page per flick" actually is; a distance budget
+/// cannot express it, because a frame's width depends on the cover.
 func filmSnapIndex(
     centers: [CGFloat],
     aim: CGFloat,
     releasedAt: CGFloat?,
-    maxTravel: CGFloat
+    velocity: CGFloat
 ) -> Int? {
     guard !centers.isEmpty else { return nil }
-    func nearestIndex(to x: CGFloat) -> Int {
+    func nearest(to x: CGFloat) -> Int {
         centers.enumerated().min { abs($0.element - x) < abs($1.element - x) }?.offset ?? 0
     }
-    let candidate = nearestIndex(to: aim)
-    guard let releasedAt else { return candidate }
-    let from = nearestIndex(to: releasedAt)
-    guard candidate != from else { return candidate }
 
-    let direction = candidate > from ? 1 : -1
-    var landed = from
-    var travelled: CGFloat = 0
-    while landed != candidate {
-        let next = landed + direction
-        guard centers.indices.contains(next) else { break }
-        let step = abs(centers[next] - centers[landed])
-        // The first step is unconditional; the rest have to fit the budget.
-        if landed != from, travelled + step > maxTravel { break }
-        travelled += step
-        landed = next
+    let landed = nearest(to: aim)
+    guard let releasedAt else { return landed }
+    let from = nearest(to: releasedAt)
+
+    // A flick that barely moved is not a flick: it settles on the nearest frame,
+    // which is the one it started on.
+    guard abs(velocity) >= filmFlickVelocity else { return landed }
+    if velocity > 0 {
+        return min(max(landed, from + 1), centers.count - 1)
     }
-    return landed
+    return max(min(landed, from - 1), 0)
 }
 
-/// How far one flick may carry the film, in points: a nudge still lands on the
-/// next frame, an ordinary flick about a screenful, a hard one a little more.
-func filmFlickTravel(viewport: CGFloat, velocity: CGFloat) -> CGFloat {
-    let screen = max(viewport, 1)
-    let speed = abs(velocity)
-    if speed < 300 { return screen * 0.55 }
-    if speed < 1500 { return screen * 0.95 }
-    return screen * 1.5
-}
+/// Points per second below which a release is treated as coming to rest rather
+/// than as a flick. `SnappingLayout` uses 0.3 on UIKit's normalised velocity;
+/// this is the same idea in points.
+let filmFlickVelocity: CGFloat = 300
 
 /// A frame's size from its cover's own ratio: landscape fills the width up to
 /// the budget, portrait fills the shared height. Only the ratio and the two
@@ -169,9 +176,6 @@ struct FilmRestCentre: ViewModifier {
     let target: () -> String?
     /// Off while the page owns the position (insertion slot opening/closing).
     let isEnabled: Bool
-    /// Kept up to date for the snap behaviour, which needs to know where the
-    /// finger let go in order to cap a flick's travel.
-    let book: FilmScrollBook?
 
     @State private var isScrolling = false
     @State private var isSettling = false
@@ -180,9 +184,6 @@ struct FilmRestCentre: ViewModifier {
         content
             .onScrollPhaseChange { _, phase in
                 isScrolling = phase != .idle
-            }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, new in
-                book?.offset = new
             }
             // Only when the frames' widths change — the covers' ratios landing.
             // Correcting on every rest instead reads as a second, unasked-for
@@ -248,8 +249,10 @@ struct MomentStrip: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// Live scroll position for the snap behaviour; see `FilmScrollBook`.
     @State private var book = FilmScrollBook()
-    /// The frame under the centre, tracked by the scroll view itself.
-    @State private var trackedId: String?
+    /// Whether the film is under a finger (or settling) right now. The page can
+    /// ask for a frame at any time, but while this is true the finger owns the
+    /// position: a programmatic scroll here would fight it.
+    @State private var isFilmScrolling = false
 
     let moments: [StripMoment]
     /// The card the page is "on" — reported back so the heading can track it.
@@ -339,6 +342,8 @@ struct MomentStrip: View {
             let viewport = proxy.size.width
             let widths = filmWidths(viewport)
             let pads = filmPads(viewport: viewport, widths: widths, gap: Self.gap)
+            let centers = filmCenters(widths: widths, lead: pads.lead + Self.gap, gap: Self.gap)
+            let ids = filmIds()
             // Frames are laid out from cover ratios that only settle once the
             // moments arrive, so a park computed from an earlier set of widths
             // leaves the focused frame off centre for good. The signature moves
@@ -391,18 +396,27 @@ struct MomentStrip: View {
                 }
                 .scrollTargetLayout()
             }
-            // The page only reads the focused id; wiring its binding into the
-            // scroll position makes every heading update a programmatic scroll,
-            // which fights the finger. Track locally and report outwards.
-            .scrollPosition(id: $trackedId, anchor: .center)
-            .onChange(of: trackedId) { _, new in
-                guard let new, new != focusedId else { return }
-                focusedId = new
+            // No `scrollPosition` here on purpose: binding the page's id into the
+            // scroll position turns every heading refresh into a programmatic
+            // scroll, which fights the finger. The film reports the frame under
+            // its centre instead, and only scrolls when the page asks it to.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in
+                book.offset = x
+                reportFocus(offset: x, viewport: viewport, centers: centers, ids: ids)
+            }
+            .onScrollPhaseChange { _, phase in
+                let scrolling = phase != .idle
+                guard scrolling != isFilmScrolling else { return }
+                isFilmScrolling = scrolling
+            }
+            .onChange(of: focusedId) { _, new in
+                guard let new, !isFilmScrolling else { return }
+                centreIfNeeded(new, viewport: viewport, centers: centers, ids: ids, reader: reader)
             }
             .scrollDisabled(insertAfterId != nil)
             .scrollTargetBehavior(
                 CenteredFilmSnap(
-                    centers: filmCenters(widths: widths, lead: pads.lead + Self.gap, gap: Self.gap),
+                    centers: centers,
                     widths: widths,
                     viewport: viewport,
                     book: book
@@ -411,7 +425,8 @@ struct MomentStrip: View {
             // `scrollPosition` only re-parks when the focused id changes; this
             // catches the case where the id stayed but its frame moved.
             .task(id: signature) {
-                guard let target = focusedId ?? moments.first?.id else { return }
+                guard !isFilmScrolling,
+                      let target = focusedId ?? moments.first?.id else { return }
                 await Task.yield()
                 reader.scrollTo(target, anchor: .center)
             }
@@ -419,13 +434,57 @@ struct MomentStrip: View {
                 FilmRestCentre(
                     proxy: reader,
                     target: { focusedId ?? moments.first?.id },
-                    isEnabled: insertAfterId == nil,
-                    book: book
+                    isEnabled: insertAfterId == nil
                 )
             )
             }
         }
         .frame(height: height)
+    }
+
+    /// Ids in scroll order, insertion slot included — parallel to the frame
+    /// centres, so an id and its position can be looked up either way.
+    private func filmIds() -> [String?] {
+        var ids: [String?] = []
+        for moment in moments {
+            ids.append(moment.id)
+            if moment.id == insertAfterId { ids.append(InsertMotion.slotId) }
+        }
+        return ids
+    }
+
+    /// The frame under the viewport's centre is the focused one. Same rule as
+    /// the repositories' `midScreenItemIndex`: read the frames and the offset,
+    /// not a scroll-position binding.
+    private func reportFocus(offset: CGFloat, viewport: CGFloat, centers: [CGFloat], ids: [String?]) {
+        guard viewport > 0, !centers.isEmpty else { return }
+        let middle = offset + viewport / 2
+        guard let index = centers.enumerated()
+            .min(by: { abs($0.element - middle) < abs($1.element - middle) })?
+            .offset,
+            ids.indices.contains(index),
+            let id = ids[index] else { return }
+        guard focusedId != id else { return }
+        focusedId = id
+    }
+
+    /// Scroll only when the page actually asks for a frame the film is not
+    /// already showing dead-centre. This is the one place a programmatic scroll
+    /// can come from, so it cannot chatter against a gesture.
+    private func centreIfNeeded(
+        _ id: String,
+        viewport: CGFloat,
+        centers: [CGFloat],
+        ids: [String?],
+        reader: ScrollViewProxy
+    ) {
+        guard let index = ids.firstIndex(where: { $0 == id }), centers.indices.contains(index) else {
+            reader.scrollTo(id, anchor: .center)
+            return
+        }
+        let desired = centers[index] - viewport / 2
+        guard abs(book.offset - desired) > 0.5 else { return }
+        reader.scrollTo(id, anchor: .center)
     }
 
     private func frame(_ moment: StripMoment, maxWidth: CGFloat) -> some View {

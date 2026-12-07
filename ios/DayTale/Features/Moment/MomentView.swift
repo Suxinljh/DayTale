@@ -27,6 +27,9 @@ struct MomentView: View {
     @State private var stripFocusId: String?
     /// Live position of the film, so a flick's travel can be capped.
     @State private var filmBook = FilmScrollBook()
+    /// A finger (or the settle after it) owns the position while true; the
+    /// page's own re-park waits rather than pulling the film out from under it.
+    @State private var isStripScrolling = false
 
     private var layout: String { layoutOverride ?? app.photoLayout }
 
@@ -407,7 +410,11 @@ struct MomentView: View {
             }
             .scrollTargetLayout()
         }
-        .scrollPosition(id: $stripFocusId, anchor: .center)
+        // Focus comes from the frames and the offset, not from a scroll-position
+        // binding: one writer, so the film cannot be scrolled by its own report.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in
+            reportStripFocus(offset: x, viewport: viewport)
+        }
         // One rule in both orientations: the frame's own centre lands on the
         // viewport's centre, whatever the cover's width.
         .scrollTargetBehavior(
@@ -423,9 +430,15 @@ struct MomentView: View {
         // placeholder ratios would stay off centre; the signature moves with the
         // geometry and each move re-parks on the frame's own centre.
         .task(id: signature) {
-            guard let target = stripFocusId ?? assets.first?.id else { return }
+            guard !isStripScrolling,
+                  let target = stripFocusId ?? assets.first?.id else { return }
             await Task.yield()
             reader.scrollTo(target, anchor: .center)
+        }
+        .onScrollPhaseChange { _, phase in
+            let scrolling = phase != .idle
+            guard scrolling != isStripScrolling else { return }
+            isStripScrolling = scrolling
         }
         // Same rule as the featured film, enforced at rest: a frame whose cover
         // ratio lands after the first park would otherwise stay off centre.
@@ -433,8 +446,7 @@ struct MomentView: View {
             FilmRestCentre(
                 proxy: reader,
                 target: { stripFocusId ?? assets.first?.id },
-                isEnabled: true,
-                book: filmBook
+                isEnabled: true
             )
         )
         }
@@ -447,6 +459,23 @@ struct MomentView: View {
         if verticalSizeClass == .compact { return 210 }
         let screen = UIScreen.main.bounds.size
         return min(max(max(screen.width, screen.height) * 0.3, 180), 300)
+    }
+
+    /// The photo under the strip's centre. Its frames are the assets in order,
+    /// so the offset alone identifies the focused one.
+    private func reportStripFocus(offset: CGFloat, viewport: CGFloat) {
+        guard viewport > 0, !assets.isEmpty else { return }
+        let widths = filmWidths(viewport)
+        let pads = filmPads(viewport: viewport, widths: widths, gap: MomentStrip.gap)
+        let centers = filmCenters(widths: widths, lead: pads.lead + MomentStrip.gap, gap: MomentStrip.gap)
+        let middle = offset + viewport / 2
+        guard let index = centers.enumerated()
+            .min(by: { abs($0.element - middle) < abs($1.element - middle) })?
+            .offset,
+            assets.indices.contains(index) else { return }
+        let id = assets[index].id
+        guard stripFocusId != id else { return }
+        stripFocusId = id
     }
 
     /// Frames keep their own ratio but never outgrow the row or the viewport:
