@@ -40,16 +40,10 @@ struct MomentView: View {
         return (stripFocusId ?? assets.first?.id) == id ? 1 : 0.55
     }
 
-    /// Landscape snaps by uniform slots (same rule as the featured strip):
-    /// equal-width slots are the only way `.viewAligned` can park every frame
-    /// dead-centre; each photo keeps its ratio, centred inside its slot. The
-    /// slot hugs a 3:2 cover plus a narrow peek to keep the gap tight.
-    private var slotWidth: CGFloat { (stripHeight * 1.5 + 32).rounded() }
-
-    private func sideMargin(_ viewport: CGFloat) -> CGFloat {
-        isCompact
-            ? max((viewport - slotWidth) / 2, 0)
-            : (viewport * 0.15).rounded()
+    /// True photo widths in scroll order: the landscape snap centres frames
+    /// from these (same rule as the featured strip), so layout and snap agree.
+    private func filmWidths(_ viewport: CGFloat) -> [CGFloat] {
+        assets.map { stripFrameSize(for: $0, maxWidth: viewport).width }
     }
 
     private func ensureStripFocus() {
@@ -329,15 +323,23 @@ struct MomentView: View {
     /// sizes itself to its first frame.
     private var strip: some View {
         GeometryReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 4) {
+            let viewport = proxy.size.width
+            let widths = filmWidths(viewport)
+            let gap = MomentStrip.gap
+            let lead = max((viewport - (widths.first ?? 0)) / 2, 0)
+            let trail = max((viewport - (widths.last ?? 0)) / 2, 0)
+            let film = ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: gap) {
+                    if isCompact {
+                        Color.clear.frame(width: max(lead - gap, 0), height: 1)
+                    }
                     ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
                         Button {
                             viewer = ViewerSelection(index: index)
                         } label: {
                             let size = stripFrameSize(
                                 for: asset,
-                                maxWidth: isCompact ? slotWidth : (proxy.size.width * 0.7).rounded()
+                                maxWidth: isCompact ? viewport : (viewport * 0.7).rounded()
                             )
                             Color.clear
                                 .frame(width: size.width, height: size.height)
@@ -345,7 +347,6 @@ struct MomentView: View {
                                 .clipShape(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
-                                .frame(width: isCompact ? slotWidth : nil)
                         }
                         .buttonStyle(.plain)
                         .scrollTransition(
@@ -364,14 +365,32 @@ struct MomentView: View {
                         .animation(.easeOut(duration: 0.2), value: stripFocusId)
                         .onAppear { loadMoreIfNeeded(asset) }
                     }
+                    if isCompact {
+                        Color.clear.frame(width: max(trail - gap, 0), height: 1)
+                    }
                 }
                 .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $stripFocusId, anchor: .center)
-            // Half of the leftover width per side, so even the first and last
-            // frame sit dead-centre with room for a neighbour on both sides.
-            .contentMargins(.horizontal, sideMargin(proxy.size.width), for: .scrollContent)
+            .contentMargins(
+                .horizontal,
+                isCompact ? 0 : (viewport * 0.15).rounded(),
+                for: .scrollContent
+            )
+            if isCompact {
+                film.scrollTargetBehavior(
+                    CenteredFilmSnap(
+                        centers: filmCenters(
+                            widths: widths,
+                            lead: max(lead - gap, 0) + gap,
+                            gap: gap
+                        ),
+                        viewport: viewport
+                    )
+                )
+            } else {
+                film.scrollTargetBehavior(.viewAligned)
+            }
         }
         .frame(height: stripHeight)
     }

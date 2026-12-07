@@ -88,38 +88,22 @@ struct BackupBadge: View {
         }
     }
 
-    /// `drawOn` is iOS 26 only; older systems keep the icon and drop the drawing.
-    ///
-    /// It also does not rasterise on the iOS 26 simulator: the icon comes out
-    /// blank, while every other symbol effect (`pulse`, `bounce`, `variableColor`)
-    /// renders normally, and it stays blank across monochrome, hierarchical and
-    /// palette rendering. That reads as a simulator defect rather than a bug
-    /// here, so the simulator falls back to the still icon and the page stays
-    /// reviewable. The device keeps the motion.
+    /// `drawOn` rasterises blank on the iOS 26 simulator AND on iOS 27 devices
+    /// (the badge came out an empty disc on a real iPhone 15 Pro), while `pulse`
+    /// and `bounce` render everywhere. So the motion vocabulary here is pulse
+    /// for in-flight work and one bounce for a finished result — never drawOn.
     @ViewBuilder
     private func drawn(_ name: String, motion: Motion) -> some View {
-        if #available(iOS 26.0, *), !Self.drawOnUnavailableHere {
-            switch motion {
-            case .continuous:
-                Image(systemName: name)
-                    .symbolEffect(.drawOn.individually, options: .repeat(.continuous))
-            case .once:
-                Image(systemName: name)
-                    .symbolEffect(.drawOn.byLayer, options: .nonRepeating)
-            case .still:
-                Image(systemName: name)
-            }
-        } else {
+        switch motion {
+        case .continuous:
+            Image(systemName: name)
+                .symbolEffect(.pulse, options: .repeat(.continuous))
+        case .once:
+            Image(systemName: name)
+                .symbolEffect(.bounce, options: .nonRepeating)
+        case .still:
             Image(systemName: name)
         }
-    }
-
-    private static var drawOnUnavailableHere: Bool {
-        #if targetEnvironment(simulator)
-        true
-        #else
-        false
-        #endif
     }
 
     private var accessibilityLabel: String {

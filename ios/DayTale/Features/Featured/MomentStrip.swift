@@ -36,6 +36,42 @@ enum InsertMotion {
     }
 }
 
+/// Landscape film snap: park the nearest frame's centre on the viewport's
+/// centre. `.viewAligned` can only do that for equal-width slots (it aligns a
+/// target's leading edge), which padded portrait covers out to landscape
+/// holes; with true-width frames the centres are known analytically instead.
+struct CenteredFilmSnap: ScrollTargetBehavior {
+    let centers: [CGFloat]
+    let viewport: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: ScrollTargetBehaviorContext) {
+        // The proposed target's centre is where the flick would land; park the
+        // nearest real frame centre on the viewport centre instead, by handing
+        // back a viewport-wide rect whose origin is the desired content offset.
+        let aim = target.rect.midX
+        guard let nearest = centers.min(by: { abs($0 - aim) < abs($1 - aim) }) else { return }
+        target.rect = CGRect(
+            x: nearest - viewport / 2,
+            y: 0,
+            width: viewport,
+            height: context.containerSize.height
+        )
+        target.anchor = UnitPoint(x: 0, y: 0)
+    }
+}
+
+/// Centre x of every frame in scroll content coordinates, given the leading
+/// pad's end and the fixed gap between frames.
+func filmCenters(widths: [CGFloat], lead: CGFloat, gap: CGFloat) -> [CGFloat] {
+    var x = lead
+    var centers: [CGFloat] = []
+    for width in widths {
+        centers.append(x + width / 2)
+        x += width + gap
+    }
+    return centers
+}
+
 /// What the strip needs from a moment, whichever side of the backup line it
 /// lives on.
 ///
@@ -104,28 +140,37 @@ struct MomentStrip: View {
         return (focusedId ?? moments.first?.id) == id ? 1 : 0.55
     }
 
-    /// Landscape snaps by uniform slots: `.viewAligned` parks a slot's leading
-    /// edge at the content margin, so only equal-width slots can every land
-    /// dead-centre. Each frame keeps its own ratio, centred inside its slot.
-    /// The slot hugs a 3:2 cover plus a narrow peek, keeping the black gap
-    /// between neighbouring photos tight.
-    private var slotWidth: CGFloat { (height * 1.5 + 32).rounded() }
+    /// Fixed black gap between neighbouring frames in the landscape film.
+    static let gap: CGFloat = 4
 
-    private func sideMargin(_ viewport: CGFloat) -> CGFloat {
-        isCompact
-            ? max((viewport - slotWidth) / 2, 0)
-            : (viewport * 0.15).rounded()
+    /// True frame widths in scroll order, insertion slot included: the snap
+    /// behaviour centres frames from these, so layout and snap cannot drift.
+    private func filmWidths(_ viewport: CGFloat) -> [CGFloat] {
+        var widths: [CGFloat] = []
+        for moment in moments {
+            widths.append(frameSize(for: moment, maxWidth: viewport).width)
+            if moment.id == insertAfterId { widths.append((height * 0.72).rounded()) }
+        }
+        return widths
     }
 
     var body: some View {
         GeometryReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 4) {
+            let viewport = proxy.size.width
+            let widths = filmWidths(viewport)
+            let lead = max((viewport - (widths.first ?? 0)) / 2, 0)
+            let trail = max((viewport - (widths.last ?? 0)) / 2, 0)
+            let film = ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: Self.gap) {
+                    // Clear pads (not contentMargins) so the analytic centres
+                    // and the scroll content share one coordinate origin.
+                    if isCompact {
+                        Color.clear.frame(width: max(lead - Self.gap, 0), height: 1)
+                    }
                     ForEach(moments) { moment in
-                        // The focused frame keeps ~30% of the width for its
-                        // neighbours, so both sides always peek in meaningfully.
-                        frame(moment, maxWidth: isCompact ? slotWidth : (proxy.size.width * 0.7).rounded())
-                            .frame(width: isCompact ? slotWidth : nil)
+                        // Landscape: the cover's own ratio at the shared height,
+                        // no slot padding. Portrait keeps the 70% width cap.
+                        frame(moment, maxWidth: isCompact ? viewport : (viewport * 0.7).rounded())
                             .scrollTransition(
                                 isCompact ? .identity : .interactive,
                                 axis: .horizontal
@@ -149,19 +194,37 @@ struct MomentStrip: View {
                         // cards: inserting it slides the right neighbours away.
                         if moment.id == insertAfterId {
                             insertionSlot
-                                .frame(width: isCompact ? slotWidth : nil)
+                                .frame(width: isCompact ? (height * 0.72).rounded() : nil)
                                 .id(InsertMotion.slotId)
                         }
+                    }
+                    if isCompact {
+                        Color.clear.frame(width: max(trail - Self.gap, 0), height: 1)
                     }
                 }
                 .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $focusedId, anchor: .center)
             .scrollDisabled(insertAfterId != nil)
-            // Half of the leftover width on each side: even the first and last
-            // frame can sit dead-centre with room for a neighbour on both sides.
-            .contentMargins(.horizontal, sideMargin(proxy.size.width), for: .scrollContent)
+            .contentMargins(
+                .horizontal,
+                isCompact ? 0 : (viewport * 0.15).rounded(),
+                for: .scrollContent
+            )
+            if isCompact {
+                film.scrollTargetBehavior(
+                    CenteredFilmSnap(
+                        centers: filmCenters(
+                            widths: widths,
+                            lead: max(lead - Self.gap, 0) + Self.gap,
+                            gap: Self.gap
+                        ),
+                        viewport: viewport
+                    )
+                )
+            } else {
+                film.scrollTargetBehavior(.viewAligned)
+            }
         }
         .frame(height: height)
     }
