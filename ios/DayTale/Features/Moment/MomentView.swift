@@ -58,6 +58,23 @@ struct MomentView: View {
         Task { @MainActor in stripFocusId = target }
     }
 
+    /// The two readings of a moment are one gesture apart: spreading the grid
+    /// opens the film, closing the film puts the grid back. Only the release
+    /// decides, and the thresholds sit well off 1.0 — two fingers that merely
+    /// steady themselves on the page must not flip it.
+    private var layoutPinch: some Gesture {
+        MagnificationGesture()
+            .onEnded { scale in
+                guard !assets.isEmpty,
+                      let next = MomentLayoutPinch.resolve(layout: layout, scale: scale)
+                else { return }
+                layoutOverride = next
+                // Entering the film with no focus would leave it parked at the
+                // leading edge; claim the first frame like the initial load does.
+                if next == "timeline" { ensureStripFocus() }
+            }
+    }
+
     var body: some View {
         GeometryReader { viewport in
             ScrollView {
@@ -111,6 +128,9 @@ struct MomentView: View {
                     alignment: .top
                 )
             }
+            // Simultaneous so the page keeps scrolling under the fingers: a
+            // pinch is two touches, which the scroll view never claims.
+            .simultaneousGesture(layoutPinch)
         }
         .sensoryFeedback(.selection, trigger: layout)
         .background(Theme.paper)
