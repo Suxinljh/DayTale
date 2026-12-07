@@ -15,6 +15,12 @@ final class MomentStore {
     /// Bumped on every local write so merged lists refetch.
     private(set) var revision = 0
 
+    /// Lets a sibling module (the backup coordinator) signal that records it
+    /// edited in place are now worth re-reading.
+    func touch() {
+        revision += 1
+    }
+
     init(context: ModelContext) {
         self.context = context
     }

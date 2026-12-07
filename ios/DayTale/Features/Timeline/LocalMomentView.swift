@@ -148,25 +148,42 @@ struct LocalMomentView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                // Phase D wires the backup queue here.
+                Task {
+                    await app.backupCoordinator.backup(record: record, refs: refs)
+                }
             } label: {
                 HStack {
-                    Image(systemName: "icloud.and.arrow.up")
-                    Text("备份这个瞬间")
+                    if app.backupCoordinator.isBusy,
+                       app.backupCoordinator.activeMomentId == record.localId {
+                        ProgressView()
+                            .tint(Theme.muted)
+                        Text("正在备份 \(Int(app.backupCoordinator.progress * 100))%")
+                            .foregroundStyle(Theme.muted)
+                    } else {
+                        Image(systemName: record.isBackedUp ? "arrow.triangle.2.circlepath" : "icloud.and.arrow.up")
+                        Text(record.isBackedUp ? "备份新增的照片" : "备份这个瞬间")
+                            .foregroundStyle(Theme.ink)
+                    }
                     Spacer()
                 }
                 .font(.callout)
-                .foregroundStyle(Theme.muted)
                 .padding(15)
                 .frame(maxWidth: .infinity)
                 .background(Theme.raised)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
             }
-            .disabled(true)
+            .disabled(app.backupCoordinator.isBusy)
 
-            Text("备份后会传到云端，网页和其他设备才能看到。照片本身仍留在你的相册里。")
-                .font(.caption2)
-                .foregroundStyle(Theme.muted)
+            if let error = app.backupCoordinator.lastError,
+               app.backupCoordinator.activeMomentId == nil {
+                Text(error)
+                    .font(.caption2)
+                    .foregroundStyle(Theme.danger)
+            } else {
+                Text("备份后会传到云端，网页和其他设备才能看到。照片本身仍留在你的相册里。")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.muted)
+            }
         }
         .padding(.top, 6)
     }

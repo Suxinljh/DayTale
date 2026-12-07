@@ -24,6 +24,9 @@ final class AppModel {
     /// Owns local moments and their photo references (PRD §4). The upload queue
     /// above only serves backups now.
     let momentStore: MomentStore
+    /// Uploads a local moment on request (PRD §5.1). Shares the moment store's
+    /// context so the two see the same records without a merge step.
+    let backupCoordinator: BackupCoordinator
     /// Bumped whenever an import publishes, so lists know to refetch.
     private(set) var libraryRevision = 0
 
@@ -44,7 +47,11 @@ final class AppModel {
             client: client,
             context: ModelContext(container)
         )
-        self.momentStore = MomentStore(context: ModelContext(container))
+        let libraryContext = ModelContext(container)
+        let store = MomentStore(context: libraryContext)
+        self.momentStore = store
+        self.backupCoordinator = BackupCoordinator(client: client, context: libraryContext)
+        self.backupCoordinator.onWrite = { [weak store] in store?.touch() }
         self.importCoordinator.onLibraryChanged = { [weak self] in
             self?.libraryRevision += 1
         }
