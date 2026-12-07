@@ -133,6 +133,10 @@ struct MomentStrip: View {
     var insertTileShown = true
     /// The whole slot is the tap target; the tile inside is decoration.
     var onInsertTap: (() -> Void)?
+    /// Where the slot's tile sits on screen, reported while it is still a
+    /// placeholder: the page flies the add button to exactly this box, which a
+    /// hosted cell cannot be the destination of by itself.
+    var onSlotTileFrame: ((CGRect) -> Void)?
     /// Cards are a scrub surface only; opening one is the page's job (the
     /// 「查看」 button), so a stray tap while scrolling cannot leave the page.
     var onReachEnd: (() -> Void)?
@@ -303,24 +307,34 @@ struct MomentStrip: View {
     @ViewBuilder
     private var insertTile: some View {
         if !insertTileShown {
-            // Keeps the slot's layout stable while the flight is still pending.
-            Color.clear.frame(width: 48, height: 48)
+            // Holds the tile's box while the page is still flying the add button
+            // toward it, and tells the page where that box ended up.
+            Color.clear
+                .frame(width: InsertTilePlate.side, height: InsertTilePlate.side)
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onChange(of: proxy.frame(in: .global), initial: true) { _, rect in
+                                onSlotTileFrame?(rect)
+                            }
+                    }
+                }
         } else {
-            // The tile is drawn inside the reel's own hosting tree now, so the
-            // page's matched-geometry flight cannot land on it. It scales in on
-            // its own beat instead of cutting, and the add button leaves on the
-            // same cue.
-            tilePlate
-                .scaleEffect(insertTileShown ? 1 : 0.6)
-                .animation(InsertMotion.open, value: insertTileShown)
+            InsertTilePlate()
         }
     }
+}
 
-    private var tilePlate: some View {
+/// The add tile: the strip's slot and the page's flight both draw this, so the
+/// hand-off lands on a pixel-identical square.
+struct InsertTilePlate: View {
+    static let side: CGFloat = 48
+
+    var body: some View {
         Image(systemName: "plus")
             .font(.system(size: 18, weight: .regular))
             .foregroundStyle(Theme.ink)
-            .frame(width: 48, height: 48)
+            .frame(width: Self.side, height: Self.side)
             .background(
                 Theme.raised,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)

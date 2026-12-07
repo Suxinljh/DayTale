@@ -26,6 +26,12 @@ struct FeaturedView: View {
     @State private var insertAnchorId: String?
     @State private var insertContentShown = false
     @State private var insertTileShown = false
+    /// The add tile's flight. A hosted cell cannot be a matched-geometry
+    /// destination, so the page measures both ends — the button's box and the
+    /// slot's tile box — and animates one explicit rect between them.
+    @State private var addButtonWindowRect: CGRect?
+    @State private var slotTileWindowRect: CGRect?
+    @State private var insertFlightRect: CGRect?
     @State private var insertRevealTask: Task<Void, Never>?
 
     /// Light haptics: one tick when the strip lands on another moment (the
@@ -173,6 +179,7 @@ struct FeaturedView: View {
                 .frame(minHeight: proxy.size.height - (isCompact ? 0 : 24))
             }
             .background(Theme.paper)
+            .overlay(alignment: .topLeading) { insertFlight }
             // A plain tap anywhere outside the slot cancels the insertion.
             // Buttons (the slot itself, 查看, tabs) consume their own taps,
             // so this only fires on the "empty" page and the strip's cards.
@@ -387,6 +394,7 @@ struct FeaturedView: View {
                     insertContentShown: insertContentShown,
                     insertTileShown: insertTileShown,
                     onInsertTap: { isImporting = true },
+                    onSlotTileFrame: { slotTileWindowRect = $0 },
                     onReachEnd: {
                         if let nextCursor {
                             Task { await loadMore(cursor: nextCursor) }
@@ -403,6 +411,22 @@ struct FeaturedView: View {
         }
     }
 
+    /// The add tile in the air: one rect, animated between the button's box and
+    /// the slot's tile box. Drawn above the film because the slot lives inside
+    /// the reel's UIKit tree and cannot host the flight itself.
+    @ViewBuilder
+    private var insertFlight: some View {
+        if let rect = insertFlightRect {
+            GeometryReader { space in
+                let origin = space.frame(in: .global).origin
+                InsertTilePlate()
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
     /// The Web's pair of rounded-square actions: the strip scrubs, these
     /// decide. The add button leaves for the strip while the slot is up, so
     /// 查看 keeps the row to itself and sits centred; when the insert is
@@ -414,16 +438,25 @@ struct FeaturedView: View {
                     open(displayedEntry)
                 }
             }
-            // The button stays until its stand-in takes off, so the flight
-            // has a source the moment the tile appears.
+            // The button keeps its box while its stand-in is in the air, so the
+            // flight has a source and the row does not re-centre under a tile
+            // that is still taking off; it leaves only once the tile has landed.
             if insertAnchorId == nil || !insertTileShown {
                 SquareActionButton(systemImage: "plus", label: "添加") {
                     openInsert()
                 }
-                // The film owns the slot's tile now, so the hand-off is a
-                // matched crossfade rather than a flight across two hosting
-                // trees: the button leaves on the beat the tile lands.
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                .opacity(insertFlightRect == nil ? 1 : 0)
+                .allowsHitTesting(insertFlightRect == nil)
+                // Where the flight starts. Measured while the button is still
+                // standing, so the tile can take off from its exact box.
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onChange(of: proxy.frame(in: .global), initial: true) { _, rect in
+                                addButtonWindowRect = rect
+                            }
+                    }
+                }
             }
         }
         .padding(.top, 2)
@@ -485,10 +518,30 @@ struct FeaturedView: View {
                 focusedId = InsertMotion.slotId
             }
             // One frame's worth of settle so the flight starts from a final
-            // layout, not a provisional one.
+            // layout, not a provisional one: the slot is parked, and its tile
+            // has reported where it now sits.
             try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
-            withAnimation(InsertMotion.open) {
+            if let start = addButtonWindowRect, let end = slotTileWindowRect {
+                // Take off from the button's box without animating the first
+                // frame, then fly the rect into the slot's tile and let the real
+                // tile take over in the same instant it lands.
+                insertFlightRect = start
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled else { return }
+                withAnimation(InsertMotion.open) {
+                    insertFlightRect = end
+                } completion: {
+                    var settle = Transaction()
+                    settle.disablesAnimations = true
+                    withTransaction(settle) {
+                        insertFlightRect = nil
+                        insertTileShown = true
+                    }
+                }
+            } else {
+                // No measurement (a frame too early, or reduce motion): land the
+                // tile in place rather than leaving the slot empty.
                 insertTileShown = true
             }
             // Decoration follows the landing, not the takeoff.
@@ -505,8 +558,10 @@ struct FeaturedView: View {
         insertRevealTask?.cancel()
         withAnimation(InsertMotion.close) {
             insertTileShown = false
+            insertFlightRect = nil
             insertAnchorId = nil
             insertContentShown = false
+            slotTileWindowRect = nil
             // Scroll back to the moment the slot opened after.
             focusedId = anchor
         }
