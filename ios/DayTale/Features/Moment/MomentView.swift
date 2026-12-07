@@ -406,7 +406,6 @@ struct MomentView: View {
                 Color.clear.frame(width: pads.trail, height: stripHeight)
             }
             .scrollTargetLayout()
-            .background(FilmStripMotion.fastDeceleration())
         }
         .scrollPosition(id: $stripFocusId, anchor: .center)
         // One rule in both orientations: the frame's own centre lands on the
@@ -414,6 +413,7 @@ struct MomentView: View {
         .scrollTargetBehavior(
             CenteredFilmSnap(
                 centers: filmCenters(widths: widths, lead: pads.lead + gap, gap: gap),
+                widths: widths,
                 viewport: viewport,
                 book: filmBook
             )

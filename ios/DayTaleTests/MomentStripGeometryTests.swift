@@ -83,60 +83,44 @@ final class MomentStripGeometryTests: XCTestCase {
         XCTAssertEqual(pads.trail, 0, accuracy: 0.001)
     }
 
-    /// A gentle flick moves exactly one frame even though the deceleration is
-    /// projected far past the finger.
-    func testAGentleFlickMovesOneFrame() {
-        let centers: [CGFloat] = [100, 300, 500, 700, 900]
-        // Released on frame 1 (centered at 300), projected landing at 900.
-        let index = filmSnapIndex(centers: centers, aim: 900, releasedAt: 300, maxSkip: 1)
+    /// A frame is ~281pt wide on a 402pt portrait screen, so one screenful of
+    /// travel carries exactly one frame — the tight portrait feel.
+    func testAPortraitFlickCarriesOneFrame() {
+        let centers: [CGFloat] = [100, 385, 670, 955]
+        let index = filmSnapIndex(centers: centers, aim: 955, releasedAt: 385, maxTravel: 382)
         XCTAssertEqual(index, 2)
     }
 
-    /// A hard flick may carry a few frames, but never the whole film.
-    func testAHardFlickIsStillCapped() {
-        let centers: [CGFloat] = [100, 300, 500, 700, 900]
-        let index = filmSnapIndex(centers: centers, aim: 900, releasedAt: 300, maxSkip: 3)
-        XCTAssertEqual(index, 4)
-        // Released on frame 0: three frames of travel puts it on frame 3, even
-        // though the projection reached frame 4.
-        let capped = filmSnapIndex(centers: centers, aim: 900, releasedAt: 100, maxSkip: 3)
-        XCTAssertEqual(capped, 3)
+    /// The same travel on a landscape screen, where frames are only ~315pt
+    /// wide, carries several — the film actually moves.
+    func testALandscapeFlickCarriesSeveralFrames() {
+        let centers: [CGFloat] = stride(from: 160.0, through: 1600.0, by: 319.0).map { $0 }
+        // 319pt per frame: two steps (638) fit an 830pt budget, three do not.
+        let index = filmSnapIndex(centers: centers, aim: 1600, releasedAt: 160, maxTravel: 830)
+        XCTAssertEqual(index, 2)
     }
 
-    /// Without a recorded release position the snap still lands on the frame
-    /// nearest the projection — the old behaviour, kept as the fallback.
+    /// However small the budget, a flick always advances at least one frame.
+    func testTheFirstStepIsAlwaysAllowed() {
+        let centers: [CGFloat] = [100, 385, 670]
+        let index = filmSnapIndex(centers: centers, aim: 670, releasedAt: 100, maxTravel: 1)
+        XCTAssertEqual(index, 1)
+    }
+
+    /// Without a release position the snap still lands on the frame nearest the
+    /// projection.
     func testWithoutAReleasePositionItStillSnaps() {
         let centers: [CGFloat] = [100, 300, 500]
-        XCTAssertEqual(filmSnapIndex(centers: centers, aim: 420, releasedAt: nil, maxSkip: 1), 2)
+        XCTAssertEqual(filmSnapIndex(centers: centers, aim: 420, releasedAt: nil, maxTravel: 100), 2)
     }
 
-    /// Speeds map to travel: a nudge is one frame, a firm flick two, a hard one
-    /// three.
-    func testFlickTravelFollowsSpeed() {
-        XCTAssertEqual(filmFlickSkip(velocity: -120), 1)
-        XCTAssertEqual(filmFlickSkip(velocity: 600), 1)
-        XCTAssertEqual(filmFlickSkip(velocity: 1200), 2)
-        XCTAssertEqual(filmFlickSkip(velocity: -2600), 3)
+    /// Travel follows speed, and scales with the viewport: one screenful is the
+    /// ordinary flick, whatever the screen.
+    func testFlickTravelFollowsSpeedAndViewport() {
+        XCTAssertEqual(filmFlickTravel(viewport: 402, velocity: 120), 402 * 0.55, accuracy: 0.001)
+        XCTAssertEqual(filmFlickTravel(viewport: 402, velocity: 900), 402 * 0.95, accuracy: 0.001)
+        XCTAssertEqual(filmFlickTravel(viewport: 874, velocity: 900), 874 * 0.95, accuracy: 0.001)
+        XCTAssertEqual(filmFlickTravel(viewport: 874, velocity: -2600), 874 * 1.5, accuracy: 0.001)
     }
 
-    /// Depth falloff: full size at the centre, the floor far away, and strictly
-    /// decreasing in between — the web film's curve, ported.
-    func testDepthFalloffRecedesWithDistance() {
-        let centre = MomentStrip.falloff(distance: 0)
-        XCTAssertEqual(centre.scale, 1, accuracy: 0.001)
-        XCTAssertEqual(centre.opacity, 1, accuracy: 0.001)
-
-        let neighbour = MomentStrip.falloff(distance: 230)
-        XCTAssertLessThan(neighbour.scale, 1)
-        XCTAssertGreaterThan(neighbour.scale, MomentStrip.minScale)
-
-        let far = MomentStrip.falloff(distance: 5000)
-        XCTAssertEqual(far.scale, MomentStrip.minScale, accuracy: 0.001)
-        XCTAssertEqual(far.opacity, MomentStrip.minOpacity, accuracy: 0.001)
-
-        XCTAssertGreaterThan(
-            MomentStrip.falloff(distance: 200).scale,
-            MomentStrip.falloff(distance: 600).scale
-        )
-    }
 }
