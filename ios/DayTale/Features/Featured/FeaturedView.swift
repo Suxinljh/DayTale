@@ -5,10 +5,13 @@ struct FeaturedView: View {
 
     @State private var albums: [AlbumSummary] = []
     @State private var featuredAlbumId: String?
-    @State private var moments: [MomentSummary] = []
+    /// Only the cloud half of the strip. Local moments are read from the store on
+    /// every render, so a moment created offline shows up without a refetch.
+    @State private var remoteMoments: [MomentSummary] = []
     @State private var nextCursor: String?
     @State private var focusedId: String?
     @State private var openedMoment: MomentSummary?
+    @State private var openedLocal: MomentRecord?
     @State private var isImporting = false
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -44,19 +47,77 @@ struct FeaturedView: View {
         return albums.first
     }
 
-    private var focusedMoment: MomentSummary? {
-        guard let focusedId else { return moments.first }
-        return moments.first(where: { $0.id == focusedId }) ?? moments.first
+    /// Local records and the cloud page, merged on the server's own sort tuple.
+    /// Reading the store here (not caching it in `@State`) is what makes a
+    /// just-created moment appear in the strip immediately.
+    private var entries: [TimelineEntry] {
+        let _ = app.libraryRevision
+        let _ = app.momentStore.revision
+        guard let album = activeAlbum else { return [] }
+        return TimelineEntry.merge(
+            local: app.momentStore.moments(inAlbum: album.id),
+            remote: remoteMoments
+        )
+    }
+
+    private var stripMoments: [StripMoment] {
+        entries.map { entry in
+            switch entry {
+            case let .local(record):
+                let refs = app.momentStore.refs(momentLocalId: record.localId)
+                return StripMoment(
+                    id: entry.id,
+                    title: record.title,
+                    eventDate: record.eventDate,
+                    photoCount: refs.count,
+                    cover: refs.first?.source,
+                    coverWidth: refs.first?.pixelWidth,
+                    coverHeight: refs.first?.pixelHeight,
+                    isLocalOnly: record.remoteMomentId == nil
+                )
+            case let .remote(moment):
+                return StripMoment(
+                    id: entry.id,
+                    title: moment.title,
+                    eventDate: moment.eventDate,
+                    photoCount: moment.photoCount,
+                    cover: AssetSource.remoteURL(moment.displayCoverUrl),
+                    coverWidth: moment.coverWidth,
+                    coverHeight: moment.coverHeight,
+                    isLocalOnly: false
+                )
+            }
+        }
+    }
+
+    private var focusedEntry: TimelineEntry? {
+        guard !entries.isEmpty else { return nil }
+        guard let focusedId else { return entries.first }
+        return entries.first(where: { $0.id == focusedId }) ?? entries.first
     }
 
     /// While the slot is open the heading stays on the anchor moment, even if
     /// the strip's scroll position reports a different focus mid-animation.
-    private var displayedMoment: MomentSummary? {
+    private var displayedEntry: TimelineEntry? {
         if let insertAnchorId,
-           let anchored = moments.first(where: { $0.id == insertAnchorId }) {
+           let anchored = entries.first(where: { $0.id == insertAnchorId }) {
             return anchored
         }
-        return focusedMoment
+        return focusedEntry
+    }
+
+    /// Date and count line under the headline, from whichever side the moment is.
+    private var displayedDetail: String? {
+        guard let displayedEntry else { return nil }
+        let count: Int
+        switch displayedEntry {
+        case let .local(record):
+            count = app.momentStore.refs(momentLocalId: record.localId).count
+        case let .remote(moment):
+            count = moment.photoCount
+        }
+        let date = Format.eventDate(displayedEntry.eventDate)
+        return "\(date) · \(count) 张照片"
     }
 
     var body: some View {
@@ -141,6 +202,9 @@ struct FeaturedView: View {
         .navigationDestination(item: $openedMoment) { moment in
             MomentView(moment: moment)
         }
+        .navigationDestination(item: $openedLocal) { record in
+            LocalMomentView(record: record)
+        }
         .sheet(isPresented: $isImporting) {
             if let album = activeAlbum {
                 ImportSheet(mode: .newMoment(album))
@@ -189,25 +253,37 @@ struct FeaturedView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity)
 
-                if let displayedMoment {
-                    Text(
-                        "\(Format.eventDate(displayedMoment.eventDate)) · \(displayedMoment.photoCount) 张照片"
-                    )
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.muted)
+                if let displayedDetail {
+                    Text(displayedDetail)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.muted)
+                }
+
+                // Being honest about the backup line beats a badge that implies
+                // something failed: this moment simply has not left the phone.
+                if case let .local(record) = displayedEntry, record.remoteMomentId == nil {
+                    Text("仅本机")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            Theme.raised,
+                            in: Capsule()
+                        )
                 }
             }
             .padding(.horizontal, 20)
 
-            if moments.isEmpty {
+            if entries.isEmpty {
                 EmptyStateView(
                     title: "还没有瞬间",
                     message: "在这本相册里添加第一个瞬间，它会出现在这里。"
                 )
             } else {
                 MomentStrip(
-                    moments: moments,
+                    moments: stripMoments,
                     focusedId: $focusedId,
                     insertAfterId: insertAnchorId,
                     insertNamespace: insertNamespace,
@@ -227,9 +303,9 @@ struct FeaturedView: View {
             // is up, so 查看 keeps the row to itself and sits centred; when the
             // insert is cancelled the returned add button pushes it back left.
             HStack(spacing: 12) {
-                if displayedMoment != nil {
+                if let displayedEntry {
                     SquareActionButton(systemImage: "eye", label: "查看") {
-                        openedMoment = displayedMoment
+                        open(displayedEntry)
                     }
                 }
                 // The button stays until its stand-in takes off, so the flight
@@ -246,8 +322,17 @@ struct FeaturedView: View {
     }
 
     private var headline: String {
-        guard !moments.isEmpty else { return "还没有瞬间。" }
-        return displayedMoment?.title ?? ""
+        guard !entries.isEmpty else { return "还没有瞬间。" }
+        return displayedEntry?.title ?? ""
+    }
+
+    /// One tap target for both sides: a local record opens the local detail, a
+    /// cloud moment the existing remote one.
+    private func open(_ entry: TimelineEntry) {
+        switch entry {
+        case let .local(record): openedLocal = record
+        case let .remote(moment): openedMoment = moment
+        }
     }
 
     /// The add button takes off. Two beats on purpose: the strip first parks
@@ -259,7 +344,7 @@ struct FeaturedView: View {
         // The press lands before anything moves, so the tap is acknowledged
         // even when the sheet opens instead of the slot.
         addPulse += 1
-        guard let anchor = focusedMoment?.id else {
+        guard let anchor = focusedEntry?.id else {
             isImporting = true
             return
         }
@@ -342,7 +427,7 @@ struct FeaturedView: View {
                 FeaturedSnapshot(
                     albums: page.data,
                     featuredAlbumId: current.data.featuredAlbumId,
-                    moments: moments
+                    moments: remoteMoments
                 ),
                 for: "featured"
             )
@@ -355,8 +440,8 @@ struct FeaturedView: View {
                ) {
                 albums = snapshot.albums
                 featuredAlbumId = snapshot.featuredAlbumId
-                moments = snapshot.moments ?? []
-                focusedId = moments.first?.id
+                remoteMoments = snapshot.moments ?? []
+                focusedId = nil
                 cachedAt = savedAt
             } else {
                 errorMessage = error.localizedDescription
@@ -371,11 +456,11 @@ struct FeaturedView: View {
                 "/api/albums/\(albumId)/moments",
                 query: [URLQueryItem(name: "limit", value: "30")]
             )
-            moments = reset ? page.data : moments + page.data
+            remoteMoments = reset ? page.data : remoteMoments + page.data
             nextCursor = page.meta?.nextCursor
             // A fresh page invalidates the old focus; the strip opens on the
             // newest moment of this album.
-            if reset || focusedId == nil { focusedId = moments.first?.id }
+            if reset || focusedId == nil { focusedId = entries.first?.id }
         } catch {
             if (error as? APIError)?.isCancellation != true {
                 errorMessage = error.localizedDescription
@@ -393,7 +478,7 @@ struct FeaturedView: View {
                     URLQueryItem(name: "cursor", value: cursor),
                 ]
             )
-            moments.append(contentsOf: page.data)
+            remoteMoments.append(contentsOf: page.data)
             nextCursor = page.meta?.nextCursor
         } catch {
             // A failed extra page keeps the strip as it is.

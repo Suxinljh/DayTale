@@ -35,6 +35,14 @@ enum TimelineEntry: Identifiable {
         }
     }
 
+    /// `YYYY-MM-DD` on both sides, which is why the two lists can share one sort.
+    var eventDate: String {
+        switch self {
+        case let .local(record): return record.eventDate
+        case let .remote(moment): return moment.eventDate
+        }
+    }
+
     var isLocalOnly: Bool {
         switch self {
         case let .local(record): return record.remoteMomentId == nil
