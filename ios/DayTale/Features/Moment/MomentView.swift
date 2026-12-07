@@ -354,16 +354,20 @@ struct MomentView: View {
         let viewport = pageWidth
         let widths = filmWidths(viewport)
         let gap = MomentStrip.gap
-        let lead = max((viewport - (widths.first ?? 0)) / 2, 0)
-        let trail = max((viewport - (widths.last ?? 0)) / 2, 0)
-        let pad = max(lead, gap)
-        return ScrollView(.horizontal, showsIndicators: false) {
+        // Same two rules as the featured strip: each frame keeps its own ratio,
+        // and the end pads are half of whatever the end frame does not cover so
+        // it can still put its own centre on the middle. One shared function, so
+        // the two films cannot drift apart.
+        let pads = filmPads(viewport: viewport, widths: widths, gap: gap)
+        let signature = "\(Int(viewport))|" + widths.map { "\(Int($0))" }.joined(separator: "/")
+        return ScrollViewReader { reader in
+        ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: gap) {
                 // Clear pads, sized to the end frames, so the first and last
                 // covers can reach the middle whatever their width: a snap rule
                 // that only aligns leading edges would park a narrow cover left
                 // of centre by half the difference.
-                Color.clear.frame(width: max(pad - gap, 0), height: stripHeight)
+                Color.clear.frame(width: pads.lead, height: stripHeight)
 
                 ForEach(Array(assets.enumerated()), id: \.element.id) { index, asset in
                     Button {
@@ -393,10 +397,7 @@ struct MomentView: View {
                     .onAppear { loadMoreIfNeeded(asset) }
                 }
 
-                Color.clear.frame(
-                    width: max(max(trail, gap) - gap, 0),
-                    height: stripHeight
-                )
+                Color.clear.frame(width: pads.trail, height: stripHeight)
             }
             .scrollTargetLayout()
         }
@@ -405,10 +406,20 @@ struct MomentView: View {
         // viewport's centre, whatever the cover's width.
         .scrollTargetBehavior(
             CenteredFilmSnap(
-                centers: filmCenters(widths: widths, lead: pad, gap: gap),
+                centers: filmCenters(widths: widths, lead: pads.lead + gap, gap: gap),
                 viewport: viewport
             )
         )
+        // `scrollPosition` only re-parks when the focused id changes. Moment
+        // covers settle after the first layout, so a park computed from the
+        // placeholder ratios would stay off centre; the signature moves with the
+        // geometry and each move re-parks on the frame's own centre.
+        .task(id: signature) {
+            guard let target = stripFocusId ?? assets.first?.id else { return }
+            await Task.yield()
+            reader.scrollTo(target, anchor: .center)
+        }
+        }
         .frame(height: stripHeight)
     }
 
@@ -424,12 +435,7 @@ struct MomentView: View {
     /// landscape fills the width, portrait fills the height, and either way the
     /// next frame stays partly visible.
     private func stripFrameSize(for asset: PhotoAsset, maxWidth: CGFloat) -> CGSize {
-        let ratio = max(aspectRatio(of: asset), 0.4)
-        if ratio >= 1 {
-            let width = min(stripHeight * ratio, maxWidth)
-            return CGSize(width: width, height: width / ratio)
-        }
-        return CGSize(width: stripHeight * ratio, height: stripHeight)
+        filmFrameSize(ratio: aspectRatio(of: asset), height: stripHeight, maxWidth: maxWidth)
     }
 
     private func columnAssets(_ column: Int) -> [PhotoAsset] {

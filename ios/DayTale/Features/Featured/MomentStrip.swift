@@ -57,6 +57,31 @@ struct CenteredFilmSnap: ScrollTargetBehavior {
     }
 }
 
+/// A frame's size from its cover's own ratio: landscape fills the width up to
+/// the budget, portrait fills the shared height. Only the ratio and the two
+/// clamps decide, so two covers of the same shape always render the same size
+/// and nothing is ever cropped to match a neighbour.
+func filmFrameSize(ratio: CGFloat, height: CGFloat, maxWidth: CGFloat) -> CGSize {
+    let ratio = max(ratio, 0.4)
+    if ratio >= 1 {
+        let width = min(height * ratio, maxWidth)
+        return CGSize(width: width, height: width / ratio)
+    }
+    return CGSize(width: height * ratio, height: height)
+}
+
+/// Side pads that let the first and last frames reach the viewport's centre.
+/// Half of whatever the frame does not cover, so the very first flick already
+/// has a centre to land on instead of being stopped by the content edge.
+func filmPads(viewport: CGFloat, widths: [CGFloat], gap: CGFloat) -> (lead: CGFloat, trail: CGFloat) {
+    let first = widths.first ?? 0
+    let last = widths.last ?? 0
+    return (
+        max((viewport - first) / 2, gap) - gap,
+        max((viewport - last) / 2, gap) - gap
+    )
+}
+
 /// Centre x of every frame in scroll content coordinates, given the leading
 /// pad's end and the fixed gap between frames.
 func filmCenters(widths: [CGFloat], lead: CGFloat, gap: CGFloat) -> [CGFloat] {
@@ -164,10 +189,17 @@ struct MomentStrip: View {
         GeometryReader { proxy in
             let viewport = proxy.size.width
             let widths = filmWidths(viewport)
-            let pad = max((viewport - (widths.first ?? 0)) / 2, Self.gap)
+            let pads = filmPads(viewport: viewport, widths: widths, gap: Self.gap)
+            // Frames are laid out from cover ratios that only settle once the
+            // moments arrive, so a park computed from an earlier set of widths
+            // leaves the focused frame off centre for good. The signature moves
+            // whenever the geometry does, and each move re-parks on the frame's
+            // own centre.
+            let signature = "\(Int(viewport))|" + widths.map { "\(Int($0))" }.joined(separator: "/")
+            ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: Self.gap) {
-                    Color.clear.frame(width: pad - Self.gap, height: height)
+                    Color.clear.frame(width: pads.lead, height: height)
                     ForEach(moments) { moment in
                         frame(moment, maxWidth: frameBudget(viewport))
                             .scrollTransition(
@@ -197,10 +229,7 @@ struct MomentStrip: View {
                                 .id(InsertMotion.slotId)
                         }
                     }
-                    Color.clear.frame(
-                        width: max((viewport - (widths.last ?? 0)) / 2, Self.gap) - Self.gap,
-                        height: height
-                    )
+                    Color.clear.frame(width: pads.trail, height: height)
                 }
                 .scrollTargetLayout()
             }
@@ -208,10 +237,18 @@ struct MomentStrip: View {
             .scrollDisabled(insertAfterId != nil)
             .scrollTargetBehavior(
                 CenteredFilmSnap(
-                    centers: filmCenters(widths: widths, lead: pad, gap: Self.gap),
+                    centers: filmCenters(widths: widths, lead: pads.lead + Self.gap, gap: Self.gap),
                     viewport: viewport
                 )
             )
+            // `scrollPosition` only re-parks when the focused id changes; this
+            // catches the case where the id stayed but its frame moved.
+            .task(id: signature) {
+                guard let target = focusedId ?? moments.first?.id else { return }
+                await Task.yield()
+                reader.scrollTo(target, anchor: .center)
+            }
+            }
         }
         .frame(height: height)
     }
@@ -226,16 +263,10 @@ struct MomentStrip: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    /// Frames keep their cover's own ratio at the shared height: landscape fills
-    /// the width, portrait fills the height, and either way the next frame stays
-    /// partly visible.
+    /// A frame keeps its cover's own ratio at the shared height; only the two
+    /// clamps (the film's height and the frame budget) decide the rest.
     private func frameSize(for moment: StripMoment, maxWidth: CGFloat) -> CGSize {
-        let ratio = coverRatio(moment)
-        if ratio >= 1 {
-            let width = min(height * ratio, maxWidth)
-            return CGSize(width: width, height: width / ratio)
-        }
-        return CGSize(width: height * ratio, height: height)
+        filmFrameSize(ratio: coverRatio(moment), height: height, maxWidth: maxWidth)
     }
 
     private func coverRatio(_ moment: StripMoment) -> CGFloat {
