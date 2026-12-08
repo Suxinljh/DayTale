@@ -23,6 +23,9 @@ sealed interface TimelineEntry {
         val covers: List<CoverImage> = emptyList(),
         val doneCount: Int = 0,
         val failedCount: Int = 0,
+        /** The cover's pixel size, when the reference knows it: the reel's aspect. */
+        val coverWidth: Int? = null,
+        val coverHeight: Int? = null,
     ) : TimelineEntry {
         override val eventDate: String get() = record.eventDate
     }
@@ -32,6 +35,13 @@ sealed interface TimelineEntry {
         override val photoCount: Int get() = moment.photoCount
     }
 }
+
+/** Stable identity across both sides: the local row's id or the cloud id. */
+val TimelineEntry.id: String
+    get() = when (this) {
+        is TimelineEntry.Local -> record.localId
+        is TimelineEntry.Cloud -> moment.id
+    }
 
 /**
  * Merges a page of cloud moments into the local rows, both already sorted.

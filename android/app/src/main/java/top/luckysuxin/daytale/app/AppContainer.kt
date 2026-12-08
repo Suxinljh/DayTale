@@ -17,6 +17,7 @@ import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.networking.AccessUrlStore
 import top.luckysuxin.daytale.core.backup.AutoBackupEngine
 import top.luckysuxin.daytale.core.backup.BackupCoordinator
+import top.luckysuxin.daytale.core.backup.BackupNudge
 import top.luckysuxin.daytale.core.backup.BackupService
 import top.luckysuxin.daytale.core.backup.BackupSettings
 import top.luckysuxin.daytale.core.backup.ImageNormalizer
@@ -56,6 +57,11 @@ class AppContainer(context: Context) {
 
     /** Backup: settings, normalizer, one-moment coordinator and the pump. */
     val backupSettings = BackupSettings(context)
+
+    /** The once-in-a-while prompt; the featured page is its only caller. */
+    val nudge = BackupNudge(context)
+
+    private val appContext = context.applicationContext
 
     private val backupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -105,4 +111,34 @@ class AppContainer(context: Context) {
 
     /** Legal pages are served by the Web app, the same text App Review reads. */
     fun legalUrl(path: String): String = "${BuildConfig.API_BASE_URL.trimEnd('/')}/$path"
+
+    /**
+     * The bytes DayTale itself owns: the sandbox library for no-grant picks and
+     * the upload staging directory. The system gallery is never measured here.
+     */
+    fun localCopyBytes(): Long =
+        directorySize(media.libraryDirectory()) + directorySize(stagingDirectory())
+
+    fun stagingDirectory(): File = File(appContext.filesDir, "staging")
+
+    /** Account deletion: staged uploads are the user's bytes, and they are gone. */
+    fun purgeStaging() {
+        runCatching { stagingDirectory().deleteRecursively() }
+    }
+
+    /**
+     * The whole deletion sequence: server first, then local rows and staged
+     * files, then the normal sign-out cleanup through [bindAccount].
+     */
+    suspend fun deleteAccount(password: String) {
+        session.deleteAccount(password) {
+            moments.deleteEverything()
+            purgeStaging()
+        }
+    }
+
+    private fun directorySize(directory: File): Long {
+        if (!directory.exists()) return 0
+        return directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
 }

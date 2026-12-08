@@ -114,6 +114,8 @@ class AutoBackupEngine(
                         ?: "有 $failed 张照片上传失败"
                 } else {
                     retryAfter.remove(next.localId)
+                    settings.recordBackupSuccess()
+                    _lastError.value = null
                 }
                 _status.value = Status.Idle
                 // Keep draining the queue: the next moment starts immediately.

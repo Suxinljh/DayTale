@@ -42,6 +42,16 @@ interface MomentDao {
     @Query("SELECT * FROM moment_records ORDER BY eventDate, createdAt, localId")
     fun allMoments(): Flow<List<MomentRecord>>
 
+    /** Snapshot for the backup summary; the screen wants one number, not a stream. */
+    @Query("SELECT * FROM moment_records")
+    suspend fun allMomentsOnce(): List<MomentRecord>
+
+    @Query("SELECT COUNT(*) FROM photo_refs WHERE backupState != 'DONE'")
+    suspend fun pendingPhotoCountOnce(): Int
+
+    @Query("SELECT COUNT(*) FROM moment_records")
+    fun momentCount(): Flow<Int>
+
     @Query(
         "SELECT * FROM moment_records WHERE albumId = :albumId " +
             "ORDER BY eventDate, createdAt, localId",
@@ -120,4 +130,11 @@ interface MomentDao {
         insertMoment(record)
         insertRefs(refs)
     }
+
+    /** Account deletion: the rows are the user's, and the account is gone. */
+    @Query("DELETE FROM photo_refs")
+    suspend fun clearRefs()
+
+    @Query("DELETE FROM moment_records")
+    suspend fun clearMoments()
 }

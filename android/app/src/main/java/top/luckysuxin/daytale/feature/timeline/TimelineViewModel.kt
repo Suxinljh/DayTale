@@ -189,5 +189,7 @@ class TimelineViewModel(
         covers = covers.map { CoverImage.Local(uri = it.mediaUri, file = it.localFile) },
         doneCount = doneCount,
         failedCount = failedCount,
+        coverWidth = covers.firstOrNull()?.pixelWidth,
+        coverHeight = covers.firstOrNull()?.pixelHeight,
     )
 }

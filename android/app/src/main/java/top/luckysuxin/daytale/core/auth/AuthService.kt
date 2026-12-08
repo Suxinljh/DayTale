@@ -4,6 +4,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import top.luckysuxin.daytale.core.model.AccountDeletionAck
+import top.luckysuxin.daytale.core.model.AccountDeletionBody
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.core.model.PasswordState
 import top.luckysuxin.daytale.core.model.SettingsPayload
@@ -63,6 +65,17 @@ class AuthService(private val client: ApiClient) {
         client.post<ChangePasswordBody, PasswordState>(
             "/api/settings/password/change",
             ChangePasswordBody(currentPassword, newPassword),
+        )
+    }
+
+    /**
+     * Account deletion (Play policy, `PRD §6.6`). The confirmation phrase is a
+     * literal the server also checks; the password is the identity proof.
+     */
+    suspend fun deleteAccount(password: String) {
+        client.post<AccountDeletionBody, AccountDeletionAck>(
+            "/api/account/delete",
+            AccountDeletionBody(confirmation = "注销账号", password = password),
         )
     }
 

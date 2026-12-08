@@ -112,6 +112,17 @@ class SessionManager(
         _passwordSet.value = true
     }
 
+    /**
+     * Deletes the account, then everything that belongs to it. The server is the
+     * authority: local cleanup only runs once the request succeeded, so a failed
+     * deletion never destroys the phone's copies.
+     */
+    suspend fun deleteAccount(password: String, purgeLocal: suspend () -> Unit) {
+        auth.deleteAccount(password)
+        purgeLocal()
+        signOut()
+    }
+
     // MARK: - Internals
 
     private suspend fun complete(result: AuthResult) {

@@ -2,6 +2,7 @@ package top.luckysuxin.daytale.core.library
 
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import top.luckysuxin.daytale.core.db.BackupState
 import top.luckysuxin.daytale.core.db.DayTaleDatabase
@@ -49,6 +50,38 @@ class MomentStore(
 
     /** Called after any local write so the backup pump can pick the queue up. */
     var onPersisted: (() -> Unit)? = null
+
+    /**
+     * What the badge, the backup sheet and the settings row read: how many local
+     * moments exist, how many have a cloud twin, and how many photos still need
+     * bytes. Derived from facts, never stored — there is no sync-state column
+     * (`PRD §4.2-1`).
+     */
+    data class BackupSummary(
+        val totalMoments: Int,
+        val backedUpMoments: Int,
+        val pendingPhotos: Int,
+    ) {
+        val pendingMoments: Int get() = (totalMoments - backedUpMoments).coerceAtLeast(0)
+    }
+
+    val backupSummary: Flow<BackupSummary> =
+        combine(dao.allMoments(), dao.pendingPhotoCount()) { records, pending ->
+            BackupSummary(
+                totalMoments = records.size,
+                backedUpMoments = records.count { it.remoteMomentId != null },
+                pendingPhotos = pending,
+            )
+        }
+
+    suspend fun backupSummaryOnce(): BackupSummary {
+        val records = dao.allMomentsOnce()
+        return BackupSummary(
+            totalMoments = records.size,
+            backedUpMoments = records.count { it.remoteMomentId != null },
+            pendingPhotos = dao.pendingPhotoCountOnce(),
+        )
+    }
 
     fun momentsInAlbum(albumId: String): Flow<List<LocalMoment>> =
         dao.momentsInAlbum(albumId).map { records -> records.map { withCount(it) } }
@@ -136,6 +169,19 @@ class MomentStore(
         dao.deleteMoment(localId)
     }
 
+    /**
+     * Account deletion only: the account and everything it owned are gone, so the
+     * local rows and the copied files go too (`PRD §6.6-3`). Sign-out never
+     * calls this — local moments survive a sign-out.
+     */
+    suspend fun deleteEverything() {
+        dao.allMomentsOnce().forEach { record ->
+            dao.refsOfOnce(record.localId).forEach { media.deleteLibraryFile(it.localFile) }
+        }
+        dao.clearRefs()
+        dao.clearMoments()
+    }
+
     suspend fun update(
         localId: String,
         title: String? = null,
@@ -154,8 +200,7 @@ class MomentStore(
     }
 
     /** Photos whose system asset vanished, kept as refs and rendered as holes. */
-    suspend fun missingRefIds(momentLocalId: String): Set<String> {
-        if (!media.access().canRead) return emptySet()
+    suspend fun missingRefIds(momentLocalId: String): Set<String> {        if (!media.access().canRead) return emptySet()
         return refsOnce(momentLocalId)
             .filter { ref -> ref.mediaUri?.let { !media.exists(android.net.Uri.parse(it)) } ?: false }
             .map { it.refId }

@@ -1,13 +1,21 @@
 package top.luckysuxin.daytale.core.library
 
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import top.luckysuxin.daytale.core.model.AlbumDraft
 import top.luckysuxin.daytale.core.model.AlbumPatch
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.DeletedRef
+import top.luckysuxin.daytale.core.model.EmptyTrashResult
 import top.luckysuxin.daytale.core.model.MomentPatch
 import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.core.model.PhotoAsset
+import top.luckysuxin.daytale.core.model.PurgeResult
+import top.luckysuxin.daytale.core.model.RestoreResult
 import top.luckysuxin.daytale.core.model.SettingsPayload
+import top.luckysuxin.daytale.core.model.TrashItem
 import top.luckysuxin.daytale.core.networking.ApiClient
 
 /** One page of a cursor list plus the cursor that follows it. */
@@ -108,10 +116,60 @@ class LibraryService(private val client: ApiClient) {
         return Page(envelope.data, envelope.meta?.nextCursor)
     }
 
+    /**
+     * Settings. `storage` travels inside this payload on the server
+     * (`SettingsPayload`), so the settings page needs exactly one call.
+     */
+    suspend fun settings(): SettingsPayload = client.get("/api/settings")
+
+    /**
+     * PATCH only the field that changed. `featuredAlbumId` is triply optional:
+     * an outer null means "leave it", an inner null means "clear it" (the
+     * server stores 「最新」 as absence), a value picks an album.
+     */
+    suspend fun updateSettings(
+        featuredAlbumId: String?? = null,
+        photoLayout: String? = null,
+    ): SettingsPayload {
+        val body = buildJsonObject {
+            if (featuredAlbumId != null) {
+                val value = featuredAlbumId
+                if (value == null) put("featuredAlbumId", JsonNull) else put("featuredAlbumId", value)
+            }
+            photoLayout?.let { put("photoLayout", it) }
+        }
+        return client.patch<JsonObject, SettingsPayload>("/api/settings", body)
+    }
+
+    // MARK: - Trash
+
+    suspend fun trash(cursor: String? = null): Page<TrashItem> {
+        val query = buildList {
+            add("limit" to TRASH_PAGE.toString())
+            cursor?.let { add("cursor" to it) }
+        }
+        val envelope = client.getEnvelope<List<TrashItem>>("/api/trash", query)
+        return Page(envelope.data, envelope.meta?.nextCursor)
+    }
+
+    suspend fun restoreTrash(item: TrashItem): RestoreResult =
+        client.post<Unit, RestoreResult>("/api/trash/${item.type}/${item.id}/restore", Unit)
+
+    suspend fun purgeTrash(item: TrashItem): PurgeResult =
+        client.delete("/api/trash/${item.type}/${item.id}")
+
+    /** Purges one bounded batch per call; keep calling while `remaining > 0`. */
+    suspend fun emptyTrash(): EmptyTrashResult =
+        client.post<Unit, EmptyTrashResult>("/api/trash/empty", Unit)
+
+    suspend fun deleteAsset(assetId: String): DeletedRef =
+        client.delete("/api/assets/$assetId")
+
     private companion object {
         /** Page sizes mirror iOS: albums 50, timeline 40 (`Technical-Spec §5.2`). */
         const val ALBUM_PAGE = 50
         const val MOMENT_PAGE = 40
         const val ASSET_PAGE = 60
+        const val TRASH_PAGE = 30
     }
 }

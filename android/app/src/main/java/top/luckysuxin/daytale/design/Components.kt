@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -294,5 +295,58 @@ fun TextLink(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
         modifier = modifier.clickable(onClick = onClick),
         style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
         color = DayTaleColors.Ink,
+    )
+}
+
+/**
+ * One number with its label, used three at a time by the settings page and the
+ * backup page. Three independent cards read as three facts; one card split by
+ * rules reads as a table (`SettingsView.swift`).
+ */
+@Composable
+fun StatCard(
+    label: String,
+    value: String,
+    note: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(DayTaleShapes.card)
+            .background(DayTaleColors.Raised)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = DayTaleColors.Muted)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Default),
+            color = DayTaleColors.Ink,
+            maxLines = 1,
+        )
+        Text(
+            text = note ?: " ",
+            style = MaterialTheme.typography.labelSmall,
+            color = DayTaleColors.Muted,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * "离线 · 显示 X 的数据": a cached list is preferable to an error page, but it
+ * must say so instead of pretending to be fresh (`OfflineBanner` on iOS).
+ */
+@Composable
+fun OfflineBanner(savedAt: Long, modifier: Modifier = Modifier) {
+    Text(
+        text = "离线 · 显示 ${top.luckysuxin.daytale.core.support.Format.relative(savedAt)}的数据",
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(DayTaleShapes.control)
+            .background(DayTaleColors.Raised)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = DayTaleColors.Muted,
     )
 }

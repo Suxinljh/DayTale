@@ -20,8 +20,16 @@ import okhttp3.Request
  * — so a re-signed URL for the same object is a hit, and signing lifetimes never
  * leak into identity (`Technical-Spec §10.2`). Anything larger than
  * [MAX_CACHED_BYTES] is shown but not written to disk.
+ *
+ * Disk budgets are two-level like the iOS pipeline: thumbnails 200 MB, originals
+ * 300 MB, 500 MB combined, LRU by mtime. Enforcement is throttled to one pass
+ * every five seconds so a grid of thirty thumbnails costs one directory walk.
  */
 class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: File) {
+
+    data class DiskUsage(val thumbnails: Long, val originals: Long) {
+        val total: Long get() = thumbnails + originals
+    }
 
     private val bitmapCache = object : LruCache<String, Bitmap>(memoryBudgetKb()) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
@@ -29,6 +37,7 @@ class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: Fil
     private val inFlight = ConcurrentHashMap<String, Mutex>()
     private var accountId: String? = null
     private var directory: File = cacheRoot
+    private var lastBudgetPass = 0L
 
     fun setAccount(accountId: String?) {
         this.accountId = accountId
@@ -49,6 +58,8 @@ class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: Fil
             bitmapCache.get(key)?.let { return@withLock it }
             val file = File(directory, key)
             val bytes = if (file.exists()) {
+                // Reading is a touch: LRU order is mtime.
+                file.setLastModified(System.currentTimeMillis())
                 runCatching { file.readBytes() }.getOrNull()
             } else {
                 download(url)?.also { payload ->
@@ -57,12 +68,95 @@ class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: Fil
                             directory.mkdirs()
                             file.writeBytes(payload)
                         }
+                        maybeEnforceBudgets()
                     }
                 }
             } ?: return@withLock null
             decode(bytes, targetWidth)?.also { bitmap -> bitmapCache.put(key, bitmap) }
         }
     }
+
+    /**
+     * Raw bytes for export — share, save to gallery, EXIF panel. Deliberately
+     * bypasses the disk cache in both directions (`PRD §8.3-4`): a one-off read
+     * must not evict something the grid is about to need.
+     */
+    suspend fun data(url: String): ByteArray? = withContext(Dispatchers.IO) { download(url) }
+
+    fun diskUsage(): DiskUsage {
+        val files = runCatching { directory.listFiles()?.filter { it.isFile } ?: emptyList() }
+            .getOrDefault(emptyList())
+        var thumbs = 0L
+        var originals = 0L
+        files.forEach { file ->
+            if (isThumbnailKey(file.name)) thumbs += file.length() else originals += file.length()
+        }
+        return DiskUsage(thumbnails = thumbs, originals = originals)
+    }
+
+    /** Cache screen only: clears this account's copies, never the cloud objects. */
+    fun clearDisk() {
+        bitmapCache.evictAll()
+        runCatching {
+            directory.listFiles()?.forEach { it.deleteRecursively() }
+        }
+    }
+
+    /**
+     * A deleted asset/moment/album makes every cached copy stale. Keys carry the
+     * object path, so a substring match is the whole rule (`invalidateAsset`… on
+     * iOS). The fragment is an id, never a signed parameter.
+     */
+    fun invalidate(fragment: String) {
+        if (fragment.isEmpty()) return
+        bitmapCache.snapshot().keys
+            .filter { it.contains(fragment) }
+            .forEach { bitmapCache.remove(it) }
+        runCatching {
+            directory.listFiles()
+                ?.filter { it.isFile && it.name.contains(fragment) }
+                ?.forEach { it.delete() }
+        }
+    }
+
+    private fun maybeEnforceBudgets() {
+        val now = System.currentTimeMillis()
+        if (now - lastBudgetPass < BUDGET_INTERVAL_MILLIS) return
+        lastBudgetPass = now
+        enforceBudgets()
+    }
+
+    /** Thumbnails first to their own ceiling, then originals, then combined. */
+    private fun enforceBudgets() {
+        val files = runCatching { directory.listFiles()?.filter { it.isFile } ?: emptyList() }
+            .getOrDefault(emptyList())
+        if (files.isEmpty()) return
+        val byAge = files.sortedBy { it.lastModified() }
+        val thumbnails = byAge.filter { isThumbnailKey(it.name) }.toMutableList()
+        val originals = byAge.filterNot { isThumbnailKey(it.name) }.toMutableList()
+
+        fun total() = thumbnails.sumOf { it.length() } + originals.sumOf { it.length() }
+        fun evict(list: MutableList<File>) {
+            val file = list.removeFirstOrNull() ?: return
+            file.delete()
+        }
+
+        var guard = 0
+        while (originals.sumOf { it.length() } > ORIGINAL_BUDGET && guard++ < 500) {
+            evict(originals)
+        }
+        while (total() > COMBINED_BUDGET && originals.isNotEmpty() && guard++ < 1000) {
+            evict(originals)
+        }
+        while (thumbnails.sumOf { it.length() } > THUMBNAIL_BUDGET && guard++ < 1500) {
+            evict(thumbnails)
+        }
+        while (total() > COMBINED_BUDGET && thumbnails.isNotEmpty() && guard++ < 2000) {
+            evict(thumbnails)
+        }
+    }
+
+    private fun isThumbnailKey(name: String): Boolean = name.contains("thumbnails")
 
     private fun download(url: String): ByteArray? = runCatching {
         val request = Request.Builder().url(url).get().build()
@@ -73,7 +167,7 @@ class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: Fil
     }.onFailure { error ->
         // Silent in release; a missing thumbnail is not worth a crash report.
         if (top.luckysuxin.daytale.BuildConfig.DEBUG) {
-            android.util.Log.w("DayTaleImages", "download failed: $url", error)
+            android.util.Log.w("DayTaleImages", "download failed", error)
         }
     }.getOrNull()
 
@@ -107,5 +201,9 @@ class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: Fil
 
     private companion object {
         const val MAX_CACHED_BYTES = 25 * 1024 * 1024
+        const val THUMBNAIL_BUDGET = 200L * 1024 * 1024
+        const val ORIGINAL_BUDGET = 300L * 1024 * 1024
+        const val COMBINED_BUDGET = 500L * 1024 * 1024
+        const val BUDGET_INTERVAL_MILLIS = 5_000L
     }
 }

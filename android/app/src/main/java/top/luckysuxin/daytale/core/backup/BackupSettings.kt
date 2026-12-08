@@ -3,6 +3,7 @@ package top.luckysuxin.daytale.core.backup
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -19,6 +20,7 @@ class BackupSettings(private val context: Context) {
     private object Keys {
         val Enabled = booleanPreferencesKey("auto_backup_enabled")
         val WifiOnly = booleanPreferencesKey("wifi_only")
+        val LastSuccess = longPreferencesKey("last_success_at")
     }
 
     val autoBackupEnabled: Flow<Boolean> =
@@ -33,5 +35,13 @@ class BackupSettings(private val context: Context) {
 
     suspend fun setWifiOnly(wifiOnly: Boolean) {
         context.backupDataStore.edit { it[Keys.WifiOnly] = wifiOnly }
+    }
+
+    /** The sheet's "上次备份" line; 0 means never since this install. */
+    val lastBackupAt: Flow<Long> =
+        context.backupDataStore.data.map { it[Keys.LastSuccess] ?: 0L }
+
+    suspend fun recordBackupSuccess() {
+        context.backupDataStore.edit { it[Keys.LastSuccess] = System.currentTimeMillis() }
     }
 }

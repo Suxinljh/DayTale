@@ -81,7 +81,50 @@ data class StorageStats(
     val photoCount: Int = 0,
     val bytesUsed: Long = 0,
     val bytesLimit: Long = 0,
+    /** Bytes accepted but not yet published; the settings "上传中" card. */
+    val pendingPhotoCount: Int = 0,
+    val pendingBytes: Long = 0,
+    val trashItemCount: Int = 0,
+    val trashPhotoCount: Int = 0,
+    val trashBytes: Long = 0,
 )
+
+/** One deletion root in `/api/trash`: an album, a moment or a single photo. */
+@Serializable
+data class TrashItem(
+    val type: String,
+    val id: String,
+    val title: String = "",
+    val thumbnailUrl: String? = null,
+    /** Moments cascade-deleted inside an album root; 0 for other types. */
+    val momentCount: Int = 0,
+    val photoCount: Int = 0,
+    val bytes: Long = 0,
+    val deletedAt: Long = 0,
+    val expiresAt: Long = 0,
+) {
+    val typeLabel: String
+        get() = when (type) {
+            "album" -> "相册"
+            "moment" -> "瞬间"
+            else -> "照片"
+        }
+}
+
+@Serializable
+data class RestoreResult(val id: String, val restored: Boolean = false)
+
+@Serializable
+data class PurgeResult(val id: String, val purged: Boolean = false)
+
+@Serializable
+data class EmptyTrashResult(val purged: Int = 0, val remaining: Int = 0)
+
+@Serializable
+data class AccountDeletionBody(val confirmation: String, val password: String)
+
+@Serializable
+data class AccountDeletionAck(val requestedAt: Long = 0, val status: String = "")
 
 /**
  * Write bodies. `null` means "clear the field" on a PATCH, so the optional
