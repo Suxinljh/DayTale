@@ -37,7 +37,8 @@ class ApiClient(private val baseUrl: String) {
 
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
-    private val client = OkHttpClient.Builder()
+    /** Shared by the JSON client and [top.luckysuxin.daytale.core.images.ImagePipeline]. */
+    val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -53,6 +54,12 @@ class ApiClient(private val baseUrl: String) {
         path: String,
         query: List<Pair<String, String>> = emptyList(),
     ): T = decodeEnvelope<T>(execute("GET", path, query, null).body).data
+
+    /** Same call, but returns the whole envelope so `meta.nextCursor` survives. */
+    suspend inline fun <reified T> getEnvelope(
+        path: String,
+        query: List<Pair<String, String>> = emptyList(),
+    ): ApiEnvelope<T> = decodeEnvelope(execute("GET", path, query, null).body)
 
     suspend inline fun <reified Body, reified T> post(path: String, body: Body): T =
         decodeEnvelope<T>(execute("POST", path, emptyList(), json.encodeToString(body)).body).data
@@ -80,6 +87,11 @@ class ApiClient(private val baseUrl: String) {
         try {
             json.decodeFromString<ApiEnvelope<T>>(raw)
         } catch (error: SerializationException) {
+            // The payload is truncated and debug-only: enough to see which field
+            // broke without writing library contents into release logs.
+            if (top.luckysuxin.daytale.BuildConfig.DEBUG) {
+                android.util.Log.w("DayTaleAPI", "decode ${T::class.simpleName}: ${error.message} :: ${raw.take(160)}")
+            }
             throw ApiException.Decoding(error)
         }
 
@@ -117,7 +129,7 @@ class ApiClient(private val baseUrl: String) {
         }
 
         val response = try {
-            client.newCall(builder.build()).execute()
+            http.newCall(builder.build()).execute()
         } catch (error: IOException) {
             throw ApiException.Transport(error)
         }

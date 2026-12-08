@@ -37,6 +37,3 @@ data class SignInResponse(
 
 @Serializable
 data class PasswordState(val passwordSet: Boolean)
-
-@Serializable
-data class PreferencesPayload(val photoLayout: String = "grid")

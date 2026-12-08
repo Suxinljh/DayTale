@@ -6,7 +6,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.core.model.PasswordState
-import top.luckysuxin.daytale.core.model.PreferencesPayload
+import top.luckysuxin.daytale.core.model.SettingsPayload
 import top.luckysuxin.daytale.core.model.SessionPayload
 import top.luckysuxin.daytale.core.model.SignInResponse
 import top.luckysuxin.daytale.core.networking.ApiClient
@@ -50,7 +50,7 @@ class AuthService(private val client: ApiClient) {
 
     suspend fun security(): Boolean = client.get<PasswordState>("/api/settings/security").passwordSet
 
-    suspend fun photoLayout(): String = client.get<PreferencesPayload>("/api/settings").photoLayout
+    suspend fun photoLayout(): String = client.get<SettingsPayload>("/api/settings").photoLayout
 
     suspend fun setPassword(newPassword: String) {
         client.post<NewPasswordBody, PasswordState>(

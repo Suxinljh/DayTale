@@ -160,4 +160,10 @@ cd android
 - It talks to the same Worker API as iOS: bearer token, `{ data, meta? }`
   envelope, and `Origin: daytale://app` on every `/api/auth/*` call. No worker
   or D1 change is needed to ship a client feature that iOS already has.
+- `pnpm dev` binds localhost; for the emulator prefer
+  `adb reverse tcp:5173 tcp:5173` with `daytale.apiBaseUrl=http://127.0.0.1:5173`
+  over the `10.0.2.2` alias, which fails silently when the emulator network is
+  unhealthy.
+- Debug builds allow cleartext HTTP (`app/src/debug/AndroidManifest.xml`);
+  release does not, so any non-TLS base URL only works in debug.
 - Styling comes only from `design/Tokens.kt`; dark theme only, no Material You.

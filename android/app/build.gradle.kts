@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
 
 /**
@@ -20,6 +21,12 @@ val localProperties = Properties().apply {
 }
 val releaseBaseUrl = "https://daytale.luckysuxin.top"
 val debugBaseUrl = localProperties.getProperty("daytale.apiBaseUrl") ?: "http://10.0.2.2:5173"
+
+ksp {
+    // Keep the schema JSON in the repo: it is the input for every future
+    // migration and the only proof of what a shipped version wrote to disk.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
 
 android {
     namespace = "top.luckysuxin.daytale"
@@ -87,6 +94,9 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

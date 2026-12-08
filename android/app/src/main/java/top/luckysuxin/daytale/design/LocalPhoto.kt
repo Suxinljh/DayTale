@@ -1,0 +1,81 @@
+package top.luckysuxin.daytale.design
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import top.luckysuxin.daytale.DayTaleApplication
+
+/**
+ * A photo that lives on this phone, either a MediaStore URI or a copied file in
+ * `DayTaleLibrary/`. Thumbnails come from the system decoder and are kept in a
+ * small in-memory cache; nothing is written to disk, because the source already
+ * is local.
+ */
+@Composable
+fun LocalPhoto(
+    uri: String?,
+    localFile: String?,
+    width: Dp,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    background: Color = DayTaleColors.Raised,
+) {
+    val context = LocalContext.current
+    val container = (context.applicationContext as DayTaleApplication).container
+    val targetPx = with(LocalDensity.current) { width.roundToPx() }
+    val key = localFile ?: uri
+    val bitmap by produceState<Bitmap?>(null, key, targetPx) {
+        value = when {
+            key == null -> null
+            else -> thumbCache.get(thumbKey(key, targetPx)) ?: run {
+                val loaded = if (localFile != null) {
+                    decodeFile(container.media.libraryFile(localFile).absolutePath, targetPx)
+                } else {
+                    container.media.thumbnail(Uri.parse(uri), targetPx)
+                }
+                loaded?.also { thumbCache.put(thumbKey(key, targetPx), it) }
+            }
+        }
+    }
+
+    Box(modifier = modifier.background(background)) {
+        bitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+            )
+        }
+    }
+}
+
+private fun thumbKey(key: String, targetPx: Int) = "$key@$targetPx"
+
+private fun decodeFile(path: String, targetPx: Int): Bitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= targetPx) sample *= 2
+    BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+}.getOrNull()
+
+/** Small on purpose: grid thumbnails only, the viewer decodes at full size. */
+private val thumbCache = object : LruCache<String, Bitmap>(24 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+}

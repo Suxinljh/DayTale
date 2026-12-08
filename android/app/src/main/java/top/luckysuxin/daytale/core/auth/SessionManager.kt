@@ -62,9 +62,12 @@ class SessionManager(
             }
         } catch (_: ApiException.Unauthorized) {
             signOut()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // Offline launch: keep the token so the next launch can retry, but the
             // UI needs a session to render, so show the sign-in screen.
+            if (top.luckysuxin.daytale.BuildConfig.DEBUG) {
+                android.util.Log.w("DayTaleSession", "bootstrap failed", error)
+            }
             _phase.value = Phase.SignedOut
         }
     }

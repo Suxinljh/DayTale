@@ -27,6 +27,12 @@ daytale.apiBaseUrl=http://10.0.2.2:5173
 `daytale.apiBaseUrl` becomes `BuildConfig.API_BASE_URL`. Debug defaults to the
 emulator's host loopback (`10.0.2.2:5173`), so run `pnpm dev -- --host` in the
 repo root first; on a physical device override it with the Mac's LAN address.
+
+`pnpm dev` binds localhost only. The emulator's `10.0.2.2` alias reaches the
+host's loopback, but it is the first thing to break when the emulator's network
+stack is unhealthy — `adb reverse tcp:5173 tcp:5173` plus
+`daytale.apiBaseUrl=http://127.0.0.1:5173` is the dependency-free fallback, and
+it also works for a locally running mock server.
 Release builds ignore it and pin `https://daytale.luckysuxin.top`.
 
 ## Commands

@@ -52,6 +52,7 @@ import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LinkRow
 import top.luckysuxin.daytale.design.SectionHeader
+import top.luckysuxin.daytale.feature.albums.AlbumsTab
 
 private data class Tab(val label: String, val icon: ImageVector)
 
@@ -73,13 +74,16 @@ fun MainScreen(
     modifier: Modifier = Modifier,
 ) {
     var selection by rememberSaveable { mutableIntStateOf(0) }
+    // An album and everything under it are their own place: the tab bar yields
+    // to them, as `toolbar(.hidden, for: .tabBar)` does on iOS.
+    var chromeHidden by remember { mutableStateOf(false) }
     val passwordSet by session.passwordSet.collectAsStateWithLifecycle()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = DayTaleColors.Paper,
         bottomBar = {
-            NavigationBar(containerColor = DayTaleColors.Raised, tonalElevation = 0.dp) {
+            if (!chromeHidden) NavigationBar(containerColor = DayTaleColors.Raised, tonalElevation = 0.dp) {
                 Tabs.forEachIndexed { index, tab ->
                     NavigationBarItem(
                         selected = selection == index,
@@ -107,7 +111,7 @@ fun MainScreen(
         ) {
             when (selection) {
                 0 -> FeaturedPlaceholder()
-                1 -> AlbumsPlaceholder()
+                1 -> AlbumsTab(onImmersiveChange = { chromeHidden = it })
                 else -> SettingsTab(
                     session = session,
                     user = user,

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds talk to `http://10.0.2.2:5173` (or a LAN address) because the
+     local Worker runs without TLS. Release keeps cleartext off: the production
+     API is HTTPS only, and a silent downgrade there would leak the bearer. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
+</manifest>

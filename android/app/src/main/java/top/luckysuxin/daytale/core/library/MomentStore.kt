@@ -1,0 +1,160 @@
+package top.luckysuxin.daytale.core.library
+
+import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import top.luckysuxin.daytale.core.db.BackupState
+import top.luckysuxin.daytale.core.db.DayTaleDatabase
+import top.luckysuxin.daytale.core.db.MomentRecord
+import top.luckysuxin.daytale.core.db.PhotoRef
+import top.luckysuxin.daytale.core.db.RefSource
+import top.luckysuxin.daytale.core.support.DayFormat
+
+/**
+ * Creates and edits moments that live on this phone (`MomentStore.swift`).
+ *
+ * Everything here is local and offline: no network, no transcode, no upload. A
+ * library pick costs one row, and only the Photo Picker fallback copies bytes
+ * into [MediaLibrary.LIBRARY_DIR] — that copy is the user's only one, so it is
+ * written before the row exists.
+ */
+class MomentStore(
+    private val database: DayTaleDatabase,
+    private val media: MediaLibrary,
+) {
+    private val dao = database.moments()
+
+    /** A photo the user just picked, before it becomes a [PhotoRef]. */
+    data class PickedAsset(
+        val uri: String?,
+        val copiedFileName: String?,
+        val filename: String,
+        val width: Int,
+        val height: Int,
+        val capturedAt: Long?,
+    )
+
+    /** One local moment plus the count the cards show. */
+    data class LocalMoment(
+        val record: MomentRecord,
+        val photoCount: Int,
+        /** The first photo, which the timeline card uses as its cover. */
+        val cover: PhotoRef?,
+        /** Up to three photos, front first, for the card's cover stack. */
+        val covers: List<PhotoRef> = emptyList(),
+    )
+
+    fun momentsInAlbum(albumId: String): Flow<List<LocalMoment>> =
+        dao.momentsInAlbum(albumId).map { records -> records.map { withCount(it) } }
+
+    fun allMoments(): Flow<List<LocalMoment>> =
+        dao.allMoments().map { records -> records.map { withCount(it) } }
+
+    fun refs(momentLocalId: String): Flow<List<PhotoRef>> = dao.refsOf(momentLocalId)
+
+    suspend fun refsOnce(momentLocalId: String): List<PhotoRef> = dao.refsOfOnce(momentLocalId)
+
+    suspend fun moment(localId: String): MomentRecord? = dao.moment(localId)
+
+    suspend fun momentForRemote(remoteId: String): MomentRecord? = dao.momentByRemoteId(remoteId)
+
+    /**
+     * Writes a moment and its references. Picks that came through the system
+     * picker are copied first; a pick with neither bytes nor a URI is skipped
+     * rather than failing the whole moment.
+     */
+    suspend fun create(
+        albumId: String,
+        title: String,
+        eventDateMillis: Long,
+        details: String?,
+        picks: List<PickedAsset>,
+    ): MomentRecord {
+        val now = System.currentTimeMillis()
+        val record = MomentRecord(
+            localId = UUID.randomUUID().toString(),
+            albumId = albumId,
+            title = title,
+            eventDate = DayFormat.of(eventDateMillis),
+            details = details,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val refs = ArrayList<PhotoRef>(picks.size)
+        picks.forEachIndexed { index, pick ->
+            val copied = pick.copiedFileName ?: pick.uri?.let { uri ->
+                // The picker's grant is transient; the copy is what survives a
+                // reboot and a revoked permission (`PRD §3.4-5`).
+                media.copyIntoLibrary(android.net.Uri.parse(uri), pick.filename)
+            }
+            refs += PhotoRef(
+                refId = UUID.randomUUID().toString(),
+                momentLocalId = record.localId,
+                source = if (pick.uri != null) RefSource.MEDIA_STORE.name else RefSource.SANDBOX.name,
+                mediaUri = pick.uri,
+                localFile = copied.takeIf { pick.copiedFileName == null },
+                backupState = BackupState.NONE,
+                pixelWidth = pick.width,
+                pixelHeight = pick.height,
+                capturedAt = pick.capturedAt,
+                sortIndex = index,
+            )
+        }
+        dao.insertMomentWithRefs(record, refs)
+        return record
+    }
+
+    /**
+     * Removes one photo from the moment. The system asset is untouched: that is
+     * the only correct meaning of "delete" for a reference (`PRD §4.3-3`).
+     */
+    suspend fun removeRef(ref: PhotoRef) {
+        media.deleteLibraryFile(ref.localFile)
+        dao.deleteRef(ref.refId)
+    }
+
+    /**
+     * Drops the local moment and its refs. Backed-up bytes are not deleted here;
+     * that is the backup coordinator's call.
+     */
+    suspend fun delete(localId: String) {
+        dao.refsOfOnce(localId).forEach { media.deleteLibraryFile(it.localFile) }
+        dao.deleteMoment(localId)
+    }
+
+    suspend fun update(
+        localId: String,
+        title: String? = null,
+        eventDateMillis: Long? = null,
+        details: String? = null,
+    ) {
+        val record = dao.moment(localId) ?: return
+        dao.updateMoment(
+            record.copy(
+                title = title ?: record.title,
+                eventDate = eventDateMillis?.let(DayFormat::of) ?: record.eventDate,
+                details = details ?: record.details,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    /** Photos whose system asset vanished, kept as refs and rendered as holes. */
+    suspend fun missingRefIds(momentLocalId: String): Set<String> {
+        if (!media.access().canRead) return emptySet()
+        return refsOnce(momentLocalId)
+            .filter { ref -> ref.mediaUri?.let { !media.exists(android.net.Uri.parse(it)) } ?: false }
+            .map { it.refId }
+            .toSet()
+    }
+
+    private suspend fun withCount(record: MomentRecord): LocalMoment {
+        val covers = dao.coverRefs(record.localId)
+        return LocalMoment(
+            record = record,
+            photoCount = dao.refCount(record.localId),
+            cover = covers.firstOrNull(),
+            covers = covers,
+        )
+    }
+}
