@@ -144,6 +144,9 @@ class ImageNormalizer(private val context: Context) {
                 val hasCoordinates = from.getLatLong(coordinates)
                 val to = ExifInterface(target.absolutePath)
                 taken?.let { to.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, it) }
+                // The bitmap was decoded with orientation applied, so the pixels
+                // are upright; leaving the source's tag would rotate them twice.
+                to.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
                 if (hasCoordinates) {
                     to.setLatLong(coordinates[0].toDouble(), coordinates[1].toDouble())
                 }
@@ -152,37 +155,45 @@ class ImageNormalizer(private val context: Context) {
         }
     }
 
-    /** Longest side 1600 px, JPEG q0.8 — the size the CDN thumbnails use. */
+    /**
+     * Longest side 1600 px, JPEG q0.8 — the size the CDN thumbnails use.
+     *
+     * Decoded through `ImageDecoder` rather than `BitmapFactory` so HEIC decodes
+     * and the EXIF/HEIF orientation is applied: a portrait photo taken sideways
+     * must not get a landscape thumbnail.
+     */
     private fun makeThumbnail(
         ref: PhotoRef,
         staging: File,
         index: Int,
     ): Triple<File, Int, Int>? = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openSource(ref)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0) return@runCatching null
-
-        val sample = maxOf(1, minOf(bounds.outWidth, bounds.outHeight) / 1600)
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap = openSource(ref)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: return@runCatching null
-
-        val scale = 1600f / maxOf(bitmap.width, bitmap.height)
-        val out = if (scale < 1f) {
-            Bitmap.createScaledBitmap(
-                bitmap,
-                (bitmap.width * scale).toInt().coerceAtLeast(1),
-                (bitmap.height * scale).toInt().coerceAtLeast(1),
-                true,
-            )
-        } else {
-            bitmap
+        val raw = openSource(ref)?.use { it.readBytes() } ?: return@runCatching null
+        val bitmap = runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(raw))) {
+                    decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = maxOf(info.size.width, info.size.height)
+                if (longest > THUMBNAIL_LONGEST) {
+                    val scale = THUMBNAIL_LONGEST.toFloat() / longest
+                    decoder.setTargetSize(
+                        (info.size.width * scale).toInt().coerceAtLeast(1),
+                        (info.size.height * scale).toInt().coerceAtLeast(1),
+                    )
+                }
+            }
+        }.getOrElse {
+            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, options)
+                ?: return@runCatching null
         }
         val file = File(staging, "$index-${ref.refId}-thumb.jpg")
-        FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.JPEG, 80, it) }
-        val size = Pair(out.width, out.height)
-        if (out !== bitmap) bitmap.recycle()
-        out.recycle()
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+        val size = Pair(bitmap.width, bitmap.height)
+        bitmap.recycle()
         Triple(file, size.first, size.second)
     }.getOrNull()
+
+    private companion object {
+        const val THUMBNAIL_LONGEST = 1600
+    }
 }
