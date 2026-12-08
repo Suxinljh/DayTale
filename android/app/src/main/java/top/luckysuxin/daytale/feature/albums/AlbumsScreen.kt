@@ -1,5 +1,6 @@
 package top.luckysuxin.daytale.feature.albums
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,9 +72,10 @@ fun AlbumsScreen(
         if (atEnd && state.nextCursor != null) viewModel.loadMore()
     }
 
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     LazyVerticalGrid(
         modifier = modifier.fillMaxSize(),
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Fixed(if (landscape) 4 else 2),
         state = gridState,
         contentPadding = PaddingValues(
             start = DayTaleDimens.screenPadding,

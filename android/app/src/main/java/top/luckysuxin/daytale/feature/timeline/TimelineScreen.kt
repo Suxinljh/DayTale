@@ -1,5 +1,6 @@
 package top.luckysuxin.daytale.feature.timeline
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +79,7 @@ fun TimelineScreen(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showingDrift by remember { mutableStateOf(false) }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val detail by viewModel.album.collectAsStateWithLifecycle()
     val backupStatus by container.autoBackup.status.collectAsStateWithLifecycle()
     val deleted by viewModel.deleted.collectAsStateWithLifecycle()
@@ -202,7 +205,7 @@ fun TimelineScreen(
             else -> LazyVerticalGrid(
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(if (landscape) 4 else 2),
                 contentPadding = PaddingValues(
                     start = DayTaleDimens.screenPadding,
                     end = DayTaleDimens.screenPadding,

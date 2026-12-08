@@ -1,14 +1,20 @@
 package top.luckysuxin.daytale.feature.main
 
+import android.content.res.Configuration
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,12 +92,14 @@ fun MainScreen(
     // to them, as `toolbar(.hidden, for: .tabBar)` does on iOS.
     var chromeHidden by remember { mutableStateOf(false) }
     val passwordSet by session.passwordSet.collectAsStateWithLifecycle()
+    // Landscape trades the bottom bar for the right-edge rail (`CompactTabRail`).
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = DayTaleColors.Paper,
         bottomBar = {
-            if (!chromeHidden) NavigationBar(containerColor = DayTaleColors.Raised, tonalElevation = 0.dp) {
+            if (!chromeHidden && !landscape) NavigationBar(containerColor = DayTaleColors.Raised, tonalElevation = 0.dp) {
                 Tabs.forEachIndexed { index, tab ->
                     NavigationBarItem(
                         selected = selection == index,
@@ -111,19 +120,74 @@ fun MainScreen(
             }
         },
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            when (selection) {
-                0 -> FeaturedTab(onImmersiveChange = { chromeHidden = it })
-                1 -> AlbumsTab(onImmersiveChange = { chromeHidden = it })
-                else -> SettingsTab(
-                    session = session,
-                    user = user,
-                    passwordSet = passwordSet,
-                    onImmersiveChange = { chromeHidden = it },
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = if (landscape && !chromeHidden) 76.dp else 0.dp),
+            ) {
+                when (selection) {
+                    0 -> FeaturedTab(onImmersiveChange = { chromeHidden = it })
+                    1 -> AlbumsTab(onImmersiveChange = { chromeHidden = it })
+                    else -> SettingsTab(
+                        session = session,
+                        user = user,
+                        passwordSet = passwordSet,
+                        onImmersiveChange = { chromeHidden = it },
+                    )
+                }
+            }
+            if (landscape && !chromeHidden) {
+                CompactTabRail(
+                    selection = selection,
+                    onSelect = { selection = it },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The landscape rail from `CompactTabRail`: three icon-over-label targets on
+ * the right edge, translucent so the page reads as one surface behind it.
+ */
+@Composable
+private fun CompactTabRail(
+    selection: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .width(76.dp)
+            .fillMaxHeight()
+            .background(DayTaleColors.Raised.copy(alpha = 0.92f))
+            .navigationBarsPadding()
+            .padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Tabs.forEachIndexed { index, tab ->
+            val selected = selection == index
+            Column(
+                modifier = Modifier
+                    .clip(DayTaleShapes.control)
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = tab.label,
+                    tint = if (selected) DayTaleColors.Accent else DayTaleColors.Muted,
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = tab.label,
+                    fontSize = 10.sp,
+                    color = if (selected) DayTaleColors.Accent else DayTaleColors.Muted,
                 )
             }
         }
