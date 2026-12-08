@@ -42,7 +42,13 @@ class MomentStore(
         val cover: PhotoRef?,
         /** Up to three photos, front first, for the card's cover stack. */
         val covers: List<PhotoRef> = emptyList(),
+        /** Backed-up photos, so the card can tell "partly" from "not at all". */
+        val doneCount: Int = 0,
+        val failedCount: Int = 0,
     )
+
+    /** Called after any local write so the backup pump can pick the queue up. */
+    var onPersisted: (() -> Unit)? = null
 
     fun momentsInAlbum(albumId: String): Flow<List<LocalMoment>> =
         dao.momentsInAlbum(albumId).map { records -> records.map { withCount(it) } }
@@ -101,6 +107,9 @@ class MomentStore(
             )
         }
         dao.insertMomentWithRefs(record, refs)
+        // The pump listens here: a brand-new moment is the normal backup trigger
+        // (`Technical-Spec §9.4`) and this costs no network by itself.
+        onPersisted?.invoke()
         return record
     }
 
@@ -108,6 +117,11 @@ class MomentStore(
      * Removes one photo from the moment. The system asset is untouched: that is
      * the only correct meaning of "delete" for a reference (`PRD §4.3-3`).
      */
+    /** Puts a failed photo back in the queue; the bytes are re-read on the retry. */
+    suspend fun retry(ref: PhotoRef) {
+        dao.setBackupState(ref.refId, BackupState.QUEUED, null)
+    }
+
     suspend fun removeRef(ref: PhotoRef) {
         media.deleteLibraryFile(ref.localFile)
         dao.deleteRef(ref.refId)
@@ -155,6 +169,8 @@ class MomentStore(
             photoCount = dao.refCount(record.localId),
             cover = covers.firstOrNull(),
             covers = covers,
+            doneCount = dao.doneCount(record.localId),
+            failedCount = dao.failedCount(record.localId),
         )
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -202,6 +204,45 @@ fun GlassDisc(
 }
 
 /** A row inside a shared card: no background of its own, just the chevron. */
+/**
+ * A labelled switch inside a raised card. Backup has two of these and the
+ * settings page is the only place they live, but the shape is shared.
+ */
+@Composable
+fun BackupSwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = DayTaleColors.Ink)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Muted)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = DayTaleColors.Ink,
+                checkedTrackColor = DayTaleColors.Accent,
+                uncheckedThumbColor = DayTaleColors.Muted,
+                uncheckedTrackColor = DayTaleColors.Raised,
+                uncheckedBorderColor = DayTaleColors.Line,
+            ),
+        )
+    }
+}
+
 @Composable
 fun LinkRow(
     title: String,

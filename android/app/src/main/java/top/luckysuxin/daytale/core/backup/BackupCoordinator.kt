@@ -1,0 +1,163 @@
+package top.luckysuxin.daytale.core.backup
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import top.luckysuxin.daytale.core.db.BackupState
+import top.luckysuxin.daytale.core.db.MomentDao
+import top.luckysuxin.daytale.core.db.PhotoRef
+
+/**
+ * One moment's backup, start to finish (`Technical-Spec §9.2`): draft, prepare,
+ * intents, serial PUTs, complete, publish. Serial on purpose — a village
+ * connection does better with one stream than thirty.
+ */
+class BackupCoordinator(
+    private val dao: MomentDao,
+    private val service: BackupService,
+    private val normalizer: ImageNormalizer,
+) {
+
+    data class Progress(val localId: String, val done: Int, val total: Int, val phase: Phase) {
+        enum class Phase { PREPARING, UPLOADING, PUBLISHING }
+    }
+
+    private val _progress = MutableStateFlow<Progress?>(null)
+    val progress: StateFlow<Progress?> = _progress.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    /**
+     * Backs up whatever is not DONE yet. Returns the number of photos that
+     * failed; publishing still happens so the successful ones become visible.
+     */
+    suspend fun backup(localId: String): Int {
+        val record = dao.moment(localId) ?: return 0
+        _lastError.value = null
+
+        var remoteId = record.remoteMomentId
+        if (remoteId == null) {
+            _progress.value = Progress(localId, 0, 0, Progress.Phase.PREPARING)
+            remoteId = runCatching {
+                service.createDraft(record.albumId, record.title, record.eventDate, record.details)
+            }.getOrElse { error ->
+                _lastError.value = error.message ?: "无法创建云端草稿"
+                _progress.value = null
+                return 0
+            }
+            dao.setRemoteMomentId(localId, remoteId)
+        }
+
+        val pending = dao.refsOfOnce(localId).filter { it.backupState != BackupState.DONE }
+        if (pending.isEmpty()) {
+            runCatching { service.publish(remoteId) }
+            _progress.value = null
+            return 0
+        }
+
+        _progress.value = Progress(localId, 0, pending.size, Progress.Phase.PREPARING)
+        var failed = 0
+
+        // The server accepts at most 30 files per intent call, so a long moment
+        // is uploaded in rounds.
+        val rounds = pending.chunked(MAX_FILES_PER_INTENT)
+        for (round in rounds) {
+            val prepared = mutableListOf<Pair<PhotoRef, ImageNormalizer.Prepared>>()
+            for ((offset, ref) in round.withIndex()) {
+                val result = runCatching { normalizer.prepare(ref, ref.sortIndex) }
+                result.onSuccess { prepared += ref to it }
+                    .onFailure {
+                        failed++
+                        dao.setBackupState(ref.refId, BackupState.FAILED, "读取失败")
+                    }
+                _progress.value = Progress(
+                    localId,
+                    offset + 1,
+                    pending.size,
+                    Progress.Phase.PREPARING,
+                )
+            }
+            if (prepared.isEmpty()) continue
+
+            val intents = runCatching {
+                service.uploadIntents(
+                    remoteId,
+                    prepared.map { (ref, file) ->
+                        UploadFileSpec(
+                            clientId = ref.refId,
+                            filename = file.filename,
+                            mimeType = file.mimeType,
+                            size = file.bytes.length(),
+                            width = file.width,
+                            height = file.height,
+                            thumbnail = file.thumbnail?.let {
+                                ThumbSpec(
+                                    mimeType = "image/jpeg",
+                                    size = it.length(),
+                                    width = file.thumbnailWidth,
+                                    height = file.thumbnailHeight,
+                                )
+                            },
+                        )
+                    },
+                )
+            }.getOrElse { error ->
+                prepared.forEach { normalizer.discard(it.second) }
+                _lastError.value = error.message ?: "无法创建上传任务"
+                _progress.value = null
+                return failed + prepared.size
+            }
+
+            val byClient = intents.associateBy { it.clientId }
+            var done = 0
+            for ((ref, file) in prepared) {
+                val intent = byClient[ref.refId]
+                if (intent == null) {
+                    failed++
+                    dao.setBackupState(ref.refId, BackupState.FAILED, "服务端未接受这张照片")
+                    normalizer.discard(file)
+                    continue
+                }
+                dao.setBackupState(ref.refId, BackupState.UPLOADING)
+                _progress.value = Progress(localId, done, pending.size, Progress.Phase.UPLOADING)
+                val uploaded = runCatching {
+                    withContext(Dispatchers.IO) {
+                        service.put(intent.originalUploadUrl, file.bytes.readBytes(), file.mimeType)
+                        val thumb = file.thumbnail
+                        val thumbUrl = intent.thumbnailUploadUrl
+                        if (thumb != null && thumbUrl != null) {
+                            service.put(thumbUrl, thumb.readBytes(), "image/jpeg")
+                        }
+                        service.complete(intent.assetId)
+                    }
+                }
+                uploaded.onSuccess {
+                    dao.markBackedUp(ref.refId, intent.assetId)
+                    normalizer.discard(file)
+                    done++
+                }.onFailure { error ->
+                    failed++
+                    dao.setBackupState(
+                        ref.refId,
+                        BackupState.FAILED,
+                        error.message ?: "上传失败",
+                    )
+                    // Staging survives a failure: the retry reuses those bytes.
+                }
+            }
+        }
+
+        _progress.value = Progress(localId, pending.size, pending.size, Progress.Phase.PUBLISHING)
+        runCatching { service.publish(remoteId) }
+            .onFailure { _lastError.value = it.message ?: "发布失败" }
+        _progress.value = null
+        return failed
+    }
+
+    private companion object {
+        const val MAX_FILES_PER_INTENT = 30
+    }
+}

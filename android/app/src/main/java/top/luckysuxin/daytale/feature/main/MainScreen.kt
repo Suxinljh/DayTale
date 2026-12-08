@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,9 +42,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.BuildConfig
+import top.luckysuxin.daytale.core.backup.AutoBackupEngine
 import top.luckysuxin.daytale.core.auth.SessionManager
 import top.luckysuxin.daytale.core.model.AuthUser
+import top.luckysuxin.daytale.design.BackupSwitchRow
 import top.luckysuxin.daytale.design.BrandFontFamily
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleColors
@@ -53,6 +57,7 @@ import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LinkRow
 import top.luckysuxin.daytale.design.SectionHeader
 import top.luckysuxin.daytale.feature.albums.AlbumsTab
+import top.luckysuxin.daytale.feature.common.appContainer
 
 private data class Tab(val label: String, val icon: ImageVector)
 
@@ -149,7 +154,7 @@ private fun FeaturedPlaceholder() {
             modifier = Modifier.padding(top = 24.dp),
         )
         Text(
-            text = "这一版先接好了登录与会话；相册、瞬间与备份在下一步接入。",
+            text = "精选相册的胶片视图会在下一步接入；先在「相册」里翻看它们。",
             modifier = Modifier.padding(top = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             color = DayTaleColors.Muted,
@@ -196,6 +201,20 @@ private fun SettingsTab(
     passwordSet: Boolean?,
 ) {
     var confirmingSignOut by remember { mutableStateOf(false) }
+    val container = appContainer()
+    val scope = rememberCoroutineScope()
+    val autoBackup by container.backupSettings.autoBackupEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
+    val wifiOnly by container.backupSettings.wifiOnly
+        .collectAsStateWithLifecycle(initialValue = true)
+    val backupStatus by container.autoBackup.status.collectAsStateWithLifecycle()
+    val backupError by container.autoBackup.lastError.collectAsStateWithLifecycle()
+    val backupStatusText = when (val status = backupStatus) {
+        is AutoBackupEngine.Status.Running -> "备份中…"
+        is AutoBackupEngine.Status.Waiting -> status.reason
+        AutoBackupEngine.Status.Idle ->
+            if (!autoBackup) "已关闭" else backupError ?: "暂无待备份"
+    }
 
     Column(
         modifier = Modifier
@@ -255,7 +274,30 @@ private fun SettingsTab(
                 .clip(DayTaleShapes.card)
                 .background(DayTaleColors.Raised),
         ) {
-            LinkRow(title = "备份与照片", trailing = "下一步接入", enabled = false)
+            BackupSwitchRow(
+                title = "自动备份",
+                subtitle = "照片上传后才会离开这台手机。",
+                checked = autoBackup,
+                onChange = { enabled ->
+                    scope.launch { container.backupSettings.setAutoBackupEnabled(enabled) }
+                },
+            )
+            BackupSwitchRow(
+                title = "仅在 Wi-Fi 下备份",
+                subtitle = if (wifiOnly) "移动数据下暂停上传。" else "也会使用移动数据。",
+                checked = wifiOnly,
+                onChange = { value ->
+                    scope.launch { container.backupSettings.setWifiOnly(value) }
+                },
+            )
+            LinkRow(
+                title = "立即备份",
+                trailing = backupStatusText,
+                onClick = {
+                    scope.launch { container.backupSettings.setAutoBackupEnabled(true) }
+                    container.autoBackup.pump(manual = true)
+                },
+            )
             LinkRow(title = "回收站", trailing = "下一步接入", enabled = false)
         }
 

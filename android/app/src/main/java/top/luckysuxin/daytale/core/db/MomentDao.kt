@@ -64,11 +64,48 @@ interface MomentDao {
     @Query("SELECT COUNT(*) FROM photo_refs WHERE momentLocalId = :localId")
     suspend fun refCount(localId: String): Int
 
+    @Query("SELECT COUNT(*) FROM photo_refs WHERE momentLocalId = :localId AND backupState = 'DONE'")
+    suspend fun doneCount(localId: String): Int
+
+    @Query("SELECT COUNT(*) FROM photo_refs WHERE momentLocalId = :localId AND backupState = 'FAILED'")
+    suspend fun failedCount(localId: String): Int
+
     @Query("SELECT * FROM photo_refs WHERE refId = :refId")
     suspend fun ref(refId: String): PhotoRef?
 
-    @Query("UPDATE photo_refs SET backupState = :state WHERE refId = :refId")
-    suspend fun setBackupState(refId: String, state: BackupState)
+    @Query("UPDATE photo_refs SET backupState = :state, failureReason = :reason WHERE refId = :refId")
+    suspend fun setBackupState(refId: String, state: BackupState, reason: String? = null)
+
+    @Query("UPDATE photo_refs SET remoteAssetId = :assetId, backupState = 'DONE', failureReason = NULL WHERE refId = :refId")
+    suspend fun markBackedUp(refId: String, assetId: String)
+
+    @Query("UPDATE moment_records SET remoteMomentId = :remoteId WHERE localId = :localId")
+    suspend fun setRemoteMomentId(localId: String, remoteId: String)
+
+    /**
+     * Unbacked refs oldest first: the queue order the pump promises. A row is
+     * pending whenever it is not DONE, which is exactly what the resume scan
+     * needs after a kill (`Technical-Spec §9.3`).
+     */
+    @Query(
+        """
+        SELECT * FROM photo_refs
+        WHERE backupState != 'DONE'
+        ORDER BY sortIndex
+        """,
+    )
+    suspend fun pendingRefs(): List<PhotoRef>
+
+    /** Moments with anything left to upload, oldest first — the pump's order. */
+    @Query(
+        """
+        SELECT DISTINCT m.* FROM moment_records m
+        JOIN photo_refs r ON r.momentLocalId = m.localId
+        WHERE r.backupState != 'DONE'
+        ORDER BY m.createdAt ASC
+        """,
+    )
+    suspend fun momentsWithPendingRefs(): List<MomentRecord>
 
     /** Backup bookkeeping for the settings screen. */
     @Query("SELECT COUNT(*) FROM photo_refs WHERE backupState != 'DONE'")

@@ -69,6 +69,8 @@ data class PhotoRef(
     val localFile: String? = null,
     val remoteAssetId: String? = null,
     val backupState: BackupState = BackupState.NONE,
+    /** Why the last attempt failed, shown on the row; null while fine. */
+    val failureReason: String? = null,
     val pixelWidth: Int = 0,
     val pixelHeight: Int = 0,
     val capturedAt: Long? = null,

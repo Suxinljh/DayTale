@@ -21,6 +21,8 @@ sealed interface TimelineEntry {
         override val photoCount: Int,
         /** Front-first covers for the card's stack; empty for a moment with no photos. */
         val covers: List<CoverImage> = emptyList(),
+        val doneCount: Int = 0,
+        val failedCount: Int = 0,
     ) : TimelineEntry {
         override val eventDate: String get() = record.eventDate
     }

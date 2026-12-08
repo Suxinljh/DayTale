@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import top.luckysuxin.daytale.core.db.BackupState
 import top.luckysuxin.daytale.core.db.MomentRecord
 import top.luckysuxin.daytale.core.db.PhotoRef
 import top.luckysuxin.daytale.design.DayTaleColors
@@ -65,6 +68,9 @@ fun LocalMomentScreen(
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
     var confirmingDelete by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var backingUp by remember { mutableStateOf(false) }
+    val progress by container.backup.progress.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -88,13 +94,73 @@ fun LocalMomentScreen(
                     color = DayTaleColors.Ink,
                 )
                 Text(
-                    text = "${refs.size} 张照片 · 未备份",
+                    text = when {
+                        progress?.localId == localId && progress != null ->
+                            "备份中 ${progress?.done ?: 0}/${progress?.total ?: refs.size}"
+                        backingUp -> "备份中"
+                        record?.isBackedUp == true -> "${refs.size} 张照片 · 已备份"
+                        else -> "${refs.size} 张照片 · 未备份"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = DayTaleColors.Muted,
                 )
             }
-            GlassDisc(onClick = { confirmingDelete = true }) {
-                Text("⋯", fontSize = 18.sp, color = DayTaleColors.Ink)
+            Box {
+                GlassDisc(onClick = { menuOpen = true }) {
+                    Text("⋯", fontSize = 18.sp, color = DayTaleColors.Ink)
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    containerColor = DayTaleColors.Raised,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("立即备份", color = DayTaleColors.Ink) },
+                        onClick = {
+                            menuOpen = false
+                            if (backingUp) return@DropdownMenuItem
+                            backingUp = true
+                            scope.launch {
+                                runCatching { container.backup.backup(localId) }
+                                backingUp = false
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除瞬间", color = DayTaleColors.Danger) },
+                        onClick = {
+                            menuOpen = false
+                            confirmingDelete = true
+                        },
+                    )
+                }
+            }
+        }
+
+        val failed = refs.filter { it.backupState == BackupState.FAILED }
+        if (failed.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = DayTaleDimens.screenPadding, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "${failed.size} 张备份失败：${failed.first().failureReason ?: "上传失败"}",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DayTaleColors.Danger,
+                )
+                TextButton(onClick = {
+                    if (backingUp) return@TextButton
+                    backingUp = true
+                    scope.launch {
+                        failed.forEach { container.moments.retry(it) }
+                        runCatching { container.backup.backup(localId) }
+                        backingUp = false
+                    }
+                }) { Text("重试", color = DayTaleColors.Accent) }
             }
         }
 

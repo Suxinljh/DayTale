@@ -64,3 +64,25 @@ Rules worth keeping: colours only via `design/Tokens.kt` (ported from
 `ios/DayTale/Design/Theme.swift`), no Material You dynamic colour, dark theme
 only, and every `/api/auth/*` call sends `Origin: daytale://app` because Better
 Auth's CSRF check requires a trusted origin and OkHttp sends none.
+
+## Backup
+
+Photos leave the phone only through the server's own protocol, in this order:
+draft → upload-intents → signed PUT (original + thumbnail) → complete → publish
+(`core/backup/BackupCoordinator.kt`, Technical-Spec §9). Details that bite:
+
+- originals are normalised first (`ImageNormalizer`): JPEG/PNG/WebP pass through
+  byte-for-byte, HEIC/HEIF/AVIF are decoded with `ImageDecoder` and re-encoded as
+  JPEG q92 with `DateTimeOriginal`/GPS copied across; thumbnails are 1600 px
+  longest edge, q80. All files land in `filesDir/staging` so a failed upload can
+  be retried after a process death without re-reading MediaStore.
+- the signed PUT uses its own OkHttp client with no bearer token — sending one
+  to R2/S3 breaks the signature.
+- `PhotoRef.failureReason` (Room v2, `MIGRATION_1_2`) keeps the reason a photo
+  failed; nothing is destructive, an unbacked local row is the user's only copy.
+- `AutoBackupEngine` is the foreground pump: one moment at a time, oldest first,
+  300 s backoff per moment, re-pumped on network availability. `auto_backup_enabled`
+  and `wifi_only` live in DataStore (`BackupSettings`).
+- the emulator often reports no active network (only `adb reverse` works). With
+  "仅在 Wi-Fi 下备份" on, the pump correctly waits; turn it off in 设置 to exercise
+  the upload path against the mock.

@@ -51,6 +51,7 @@ import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.common.containerViewModel
 
 /**
@@ -70,11 +71,13 @@ fun TimelineScreen(
     reloadKey: Int,
     modifier: Modifier = Modifier,
 ) {
+    val container = appContainer()
     val viewModel = containerViewModel("timeline-${album.id}") { c ->
         TimelineViewModel(album, c.library, c.moments, c.offline)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val detail by viewModel.album.collectAsStateWithLifecycle()
+    val backupStatus by container.autoBackup.status.collectAsStateWithLifecycle()
     val deleted by viewModel.deleted.collectAsStateWithLifecycle()
 
     // A sibling screen wrote (cloud moment edited or deleted); refetch both the
@@ -205,7 +208,7 @@ fun TimelineScreen(
                             eventDate = entry.record.eventDate,
                             title = entry.record.title,
                             photoCount = entry.photoCount,
-                            localOnly = !entry.record.isBackedUp,
+                            badge = backupBadge(entry, backupStatus),
                             onClick = { onOpenLocal(entry.record.localId) },
                         )
                         is TimelineEntry.Cloud -> MomentCard(
@@ -213,7 +216,7 @@ fun TimelineScreen(
                             eventDate = entry.moment.eventDate,
                             title = entry.moment.title,
                             photoCount = entry.moment.photoCount,
-                            localOnly = false,
+                            badge = null,
                             onClick = { onOpenCloud(entry.moment) },
                         )
                     }
@@ -239,6 +242,22 @@ fun TimelineScreen(
     }
 }
 
+/**
+ * The card's badge, in the order the user needs it: what is happening now, what
+ * went wrong, then whether anything has left the phone at all.
+ */
+private fun backupBadge(
+    entry: TimelineEntry.Local,
+    status: top.luckysuxin.daytale.core.backup.AutoBackupEngine.Status,
+): String? = when {
+    status is top.luckysuxin.daytale.core.backup.AutoBackupEngine.Status.Running &&
+        status.localId == entry.record.localId -> "备份中"
+    entry.failedCount > 0 -> "备份失败"
+    entry.photoCount > 0 && entry.doneCount >= entry.photoCount -> null
+    entry.doneCount > 0 -> "部分备份"
+    else -> "仅本机"
+}
+
 private fun entryKey(entry: TimelineEntry): String = when (entry) {
     is TimelineEntry.Local -> "local:${entry.record.localId}"
     is TimelineEntry.Cloud -> "cloud:${entry.moment.id}"
@@ -255,7 +274,7 @@ private fun MomentCard(
     eventDate: String,
     title: String,
     photoCount: Int,
-    localOnly: Boolean,
+    badge: String?,
     onClick: () -> Unit,
 ) {
     Column(
@@ -269,9 +288,9 @@ private fun MomentCard(
                 .aspectRatio(1f),
         ) {
             CoverStack(sources = sources, modifier = Modifier.fillMaxSize())
-            if (localOnly) {
+            if (badge != null) {
                 Text(
-                    text = "仅本机",
+                    text = badge,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)

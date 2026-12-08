@@ -167,3 +167,8 @@ cd android
 - Debug builds allow cleartext HTTP (`app/src/debug/AndroidManifest.xml`);
   release does not, so any non-TLS base URL only works in debug.
 - Styling comes only from `design/Tokens.kt`; dark theme only, no Material You.
+- Backup is server-protocol driven (`core/backup/`): draft → intents → signed
+  PUT → complete → publish. The signed PUT must not carry the bearer token, and
+  staging files under `filesDir/staging` are the retry source — never delete
+  them on failure. Room v2 adds `PhotoRef.failureReason` via `MIGRATION_1_2`;
+  local rows are the user's only copy until publish succeeds.
