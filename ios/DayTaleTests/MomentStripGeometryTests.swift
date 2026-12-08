@@ -126,4 +126,23 @@ final class MomentStripGeometryTests: XCTestCase {
             MomentStrip.falloff(distance: 600).scale
         )
     }
+
+    /// The spotlight scrim: nothing on the focused frame, a real darkening on the
+    /// frame right beside it, a ceiling far away, and monotonic in between.
+    func testSpotlightScrimLeavesOnlyTheFocusLit() {
+        XCTAssertEqual(MomentStrip.scrim(distance: 0), 0, accuracy: 0.0001)
+
+        // One frame away on a 393pt-wide portrait phone: the neighbour must
+        // already read as clearly behind the light.
+        XCTAssertGreaterThan(MomentStrip.scrim(distance: 279), 0.35)
+
+        let far = MomentStrip.scrim(distance: 5000)
+        XCTAssertEqual(far, MomentStrip.scrimMax, accuracy: 0.001)
+
+        // The scrim only ever gets darker with distance, never lighter.
+        XCTAssertLessThan(
+            MomentStrip.scrim(distance: 200),
+            MomentStrip.scrim(distance: 600)
+        )
+    }
 }

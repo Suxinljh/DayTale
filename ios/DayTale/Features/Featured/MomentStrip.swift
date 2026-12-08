@@ -175,6 +175,22 @@ struct MomentStrip: View {
         )
     }
 
+    /// The spotlight's black scrim, read off the same distance.
+    ///
+    /// Opacity alone cannot do this job: it fades a frame into the void instead
+    /// of darkening it, so a neighbour keeps its colours and reads as bright as
+    /// the focused frame. A scrim sits on top of the picture, so the focused
+    /// frame is the only thing at full light and everything else recedes.
+    /// A shorter reach than the size falloff makes the drop-off immediate — the
+    /// frame right beside the focus is already clearly behind the light.
+    static let scrimMax: CGFloat = 0.72
+    static let scrimReach: CGFloat = 200
+
+    static func scrim(distance: CGFloat) -> CGFloat {
+        guard distance > 0 else { return 0 }
+        return scrimMax * (1 - exp(-distance / scrimReach))
+    }
+
     /// One cell of the film: a moment's frame, or the insertion slot that opens
     /// after the focused one. The reel takes frames in scroll order, so the slot
     /// is simply the next item — no `if` inside the layout.

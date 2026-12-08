@@ -239,6 +239,10 @@ struct FilmReel<Item: Identifiable, Cell: View>: UIViewRepresentable where Item.
                       let center = layout.center(at: indexPath.item) else { continue }
                 let distance = abs(center - middle)
                 let fall = MomentStrip.falloff(distance: distance)
+                // The spotlight is independent of the size curve: it must lift
+                // off the focused frame even during a slow drag, when the scale
+                // has barely moved yet.
+                (cell as? FilmReelCell)?.scrimOpacity = MomentStrip.scrim(distance: distance)
                 guard abs(fall.scale - 1) > 0.0005 || cell.transform != .identity else {
                     cell.alpha = 1
                     continue
@@ -274,11 +278,55 @@ struct ReelHost: View {
 final class FilmReelCell: UICollectionViewCell {
     static let reuseIdentifier = "film-reel-frame"
 
+    /// The spotlight's scrim: a black plate over the picture, held at zero on
+    /// the focused frame. A layer rather than a subview, so it cannot be
+    /// reordered under the hosted content when the configuration is reapplied.
+    private let scrim = CALayer()
+
+    var scrimOpacity: CGFloat = 0 {
+        didSet {
+            guard scrim.opacity != Float(scrimOpacity) else { return }
+            scrim.opacity = Float(scrimOpacity)
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        configureScrim()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configureScrim()
+    }
+
+    private func configureScrim() {
+        scrim.backgroundColor = UIColor.black.cgColor
+        // The same plate as the covers' own clip, so the dark corners follow
+        // the rounded picture instead of squaring it off.
+        scrim.cornerRadius = 12
+        scrim.cornerCurve = .continuous
+        scrim.zPosition = 1
+        scrim.opacity = 0
+        layer.addSublayer(scrim)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Scrolling sets this every frame; an implicit animation would lag the
+        // scrim one tick behind the finger.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        scrim.frame = bounds
+        CATransaction.commit()
+    }
+
     override func prepareForReuse() {
         super.prepareForReuse()
         contentConfiguration = nil
         transform = .identity
         alpha = 1
+        scrimOpacity = 0
     }
 }
 
