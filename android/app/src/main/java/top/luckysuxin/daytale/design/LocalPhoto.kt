@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -39,6 +45,7 @@ fun LocalPhoto(
     val container = (context.applicationContext as DayTaleApplication).container
     val targetPx = with(LocalDensity.current) { width.roundToPx() }
     val key = localFile ?: uri
+    var attempted by remember(key, targetPx) { mutableStateOf(false) }
     val bitmap by produceState<Bitmap?>(null, key, targetPx) {
         value = when {
             key == null -> null
@@ -51,9 +58,10 @@ fun LocalPhoto(
                 loaded?.also { thumbCache.put(thumbKey(key, targetPx), it) }
             }
         }
+        attempted = true
     }
 
-    Box(modifier = modifier.background(background)) {
+    Box(modifier = modifier.background(background), contentAlignment = Alignment.Center) {
         bitmap?.let {
             Image(
                 bitmap = it.asImageBitmap(),
@@ -61,6 +69,16 @@ fun LocalPhoto(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
             )
+        } ?: run {
+            if (attempted && key != null) {
+                // A revoked grant or a moved file leaves the row without pixels;
+                // say so instead of showing an unexplained empty tile (`PRD §7.3-5`).
+                Text(
+                    text = "不可访问",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DayTaleColors.Muted,
+                )
+            }
         }
     }
 }
