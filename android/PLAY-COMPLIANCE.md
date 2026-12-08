@@ -4,6 +4,17 @@
 产品事实，避免提审时临时翻代码。具体表单文案以 Play Console 当前的字段为准，
 政策数字（测试人数、目标 API 截止日期等）请在提审前再核对一次。
 
+## 0. 公开链接
+
+| 用途 | URL |
+| --- | --- |
+| 用户协议 | https://daytale.luckysuxin.top/terms |
+| 隐私政策 | https://daytale.luckysuxin.top/privacy |
+| 账号删除说明（Play 的 Data deletion 入口） | https://daytale.luckysuxin.top/account-deletion |
+| 支持邮箱 | support@luckysuxin.top |
+
+隐私政策生效日期 2026-12-05，第六、七节写明了保留期限与注销后的处理方式。
+
 ## 1. 应用事实
 
 | 项目 | 值 |
@@ -52,15 +63,17 @@
 - 应用内路径：设置 → 注销账号 → 输入「注销账号」+ 当前密码。
 - 服务端：`POST /api/account/delete` 标记删除并交给 cron 清理 D1/R2；成功后
   客户端清除本地瞬间、引用、暂存文件并退出登录。
-- Play 要求提供网页端的删除入口。DayTale 的 Web 端已有账号删除流程，提审时
-  需要把公开 URL 填进 Data deletion 表单（URL 由产品侧确认后补充）。
+- 网页入口：https://daytale.luckysuxin.top/account-deletion （无需登录即可访问，
+  说明应用内路径、邮件申请方式、删除范围与时限）。无法登录时可用注册邮箱发信到
+  support@luckysuxin.top 申请，核验身份后 7 个工作日内完成删除或匿名化。
 
 ## 5. 提审前检查清单
 
-- [ ] 隐私政策 URL 已发布，并在 Play Console 与 Web 端页脚一致。
+- [x] 隐私政策 URL 已发布：https://daytale.luckysuxin.top/privacy
+- [x] 用户协议 URL 已发布：https://daytale.luckysuxin.top/terms
 - [ ] Photo and Video Permissions 表单已提交（含上面第 2 节的用途与降级说明）。
 - [ ] Data safety 表单与第 3 节一致；确认没有遗漏新增依赖带来的数据收集。
-- [ ] 账号删除网页入口可访问，且无需登录即可看到说明。
+- [x] 账号删除网页入口可访问：https://daytale.luckysuxin.top/account-deletion
 - [ ] 内容分级问卷（无用户生成公开内容、无广告）。
 - [ ] 目标 API 级别符合提审当天的 Play 要求（当前 targetSdk 35，若政策上调需先升级）。
 - [ ] 封闭测试轨道按 Play Console 当时的要求完成测试人数与天数。
