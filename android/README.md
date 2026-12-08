@@ -86,3 +86,29 @@ draft → upload-intents → signed PUT (original + thumbnail) → complete → 
 - the emulator often reports no active network (only `adb reverse` works). With
   "仅在 Wi-Fi 下备份" on, the pump correctly waits; turn it off in 设置 to exercise
   the upload path against the mock.
+
+## Progress against the M5 scope
+
+Implemented and verified with `:app:assembleDebug`, `:app:testDebugUnitTest` and
+`:app:lintDebug`:
+
+- Featured tab: featured album picker, centre-snapped film strip with insert
+  animation, five-state backup badge, backup sheet, calm three-per-lifetime
+  backup nudge.
+- Settings: profile, featured album / photo layout preferences, cloud storage
+  cards, backup settings page, cache page (thumbnails / originals / total),
+  trash with restore and permanent delete, password sheet, account deletion.
+- Viewers: share, save to `Pictures/DayTale`, EXIF info sheet, delete (cloud) or
+  remove (local) with confirmation; pinch and double-tap zoom; chrome hides on
+  tap.
+- Cloud moment: masonry grid ⇄ film strip with pinch or the header button, and
+  "添加照片" creates the local twin that the backup pump later appends to the
+  existing cloud record.
+- Timeline: moments whose cloud copy was deleted are listed in a sheet with
+  "保留在这里" / "移除本机副本" instead of being removed silently.
+- Landscape: the bottom bar becomes the 76 dp right-edge rail and the album and
+  timeline grids go from two to four columns.
+
+Still open (tracked in `docs/prd/V2.0-Android/PRD.md`): pull-to-refresh on the
+five list screens, drag-to-close in the viewer, the title hand-off between the
+in-page and top-bar titles, and the Play Store compliance material for M6.
