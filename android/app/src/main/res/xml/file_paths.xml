@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared photos only: the cache subdirectory the export helper writes into. -->
+<paths>
+    <cache-path name="share" path="DayTaleShare/" />
+</paths>

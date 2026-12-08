@@ -11,13 +11,20 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,8 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +72,7 @@ fun LocalMomentScreen(
 ) {
     val container = appContainer()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val refs by container.moments.refs(localId).collectAsStateWithLifecycle(emptyList())
     val record by produceState<MomentRecord?>(null, localId) {
         value = container.moments.moment(localId)
@@ -70,6 +81,12 @@ fun LocalMomentScreen(
     var confirmingDelete by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var backingUp by remember { mutableStateOf(false) }
+    var actionMessage by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<PhotoInfo?>(null) }
+    var infoLoading by remember { mutableStateOf(false) }
+    var showingInfo by remember { mutableStateOf(false) }
+    var removingRef by remember { mutableStateOf<PhotoRef?>(null) }
     val progress by container.backup.progress.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -212,16 +229,80 @@ fun LocalMomentScreen(
             count = refs.size,
             startIndex = start,
             onClose = { viewing = null },
-            trailing = {
-                TextButton(onClick = {
-                    val ref = refs.getOrNull(start) ?: return@TextButton
-                    scope.launch {
-                        container.moments.removeRef(ref)
-                        viewing = null
-                    }
-                }) {
-                    Text("移除", color = DayTaleColors.Danger)
-                }
+            bottom = { index ->
+                val ref = refs.getOrNull(index)
+                PhotoViewerRail(
+                    message = actionMessage,
+                    enabled = ref != null && !busy,
+                    onShare = {
+                        val target = ref ?: return@PhotoViewerRail
+                        if (busy) return@PhotoViewerRail
+                        busy = true
+                        actionMessage = null
+                        scope.launch {
+                            val bytes = PhotoExport.localBytes(context, target.mediaUri, target.localFile)
+                            val filename = target.localFile ?: "DayTale-${target.refId}.jpg"
+                            val mime = PhotoExport.mimeType(context, target.mediaUri, filename)
+                            val file = bytes?.let {
+                                PhotoExport.temporaryFile(context, it, filename)
+                            }
+                            busy = false
+                            if (file == null) {
+                                actionMessage = "照片读取失败，可能已不在本机。"
+                            } else {
+                                PhotoExport.share(context, file, mime)
+                            }
+                        }
+                    },
+                    onSave = {
+                        val target = ref ?: return@PhotoViewerRail
+                        if (busy) return@PhotoViewerRail
+                        busy = true
+                        actionMessage = null
+                        scope.launch {
+                            val bytes = PhotoExport.localBytes(context, target.mediaUri, target.localFile)
+                            val filename = target.localFile ?: "DayTale-${target.refId}.jpg"
+                            val mime = PhotoExport.mimeType(context, target.mediaUri, filename)
+                            val saved = bytes != null &&
+                                PhotoExport.saveToGallery(context, bytes, filename, mime)
+                            busy = false
+                            actionMessage = if (saved) "已保存到相册" else "保存失败，请稍后重试。"
+                        }
+                    },
+                    onInfo = {
+                        val target = ref ?: return@PhotoViewerRail
+                        info = PhotoInfo.read(
+                            filename = target.localFile ?: "本机照片",
+                            mimeType = PhotoExport.mimeType(context, target.mediaUri, target.localFile),
+                            bytes = 0,
+                            width = target.pixelWidth.takeIf { it > 0 },
+                            height = target.pixelHeight.takeIf { it > 0 },
+                            capturedAt = target.capturedAt,
+                            data = null,
+                        )
+                        infoLoading = true
+                        showingInfo = true
+                        scope.launch {
+                            val bytes = PhotoExport.localBytes(context, target.mediaUri, target.localFile)
+                            if (bytes != null) {
+                                info = PhotoInfo.read(
+                                    filename = target.localFile ?: "本机照片",
+                                    mimeType = PhotoExport.mimeType(context, target.mediaUri, target.localFile),
+                                    bytes = bytes.size.toLong(),
+                                    width = target.pixelWidth.takeIf { it > 0 },
+                                    height = target.pixelHeight.takeIf { it > 0 },
+                                    capturedAt = target.capturedAt,
+                                    data = bytes,
+                                )
+                            }
+                            infoLoading = false
+                        }
+                    },
+                    onDelete = {
+                        removingRef = ref
+                    },
+                    deleteLabel = "移除",
+                )
             },
         ) { index ->
             val ref: PhotoRef = refs.getOrNull(index) ?: return@PhotoPager
@@ -234,6 +315,45 @@ fun LocalMomentScreen(
                 background = DayTaleColors.Paper,
             )
         }
+    }
+
+    if (showingInfo) {
+        PhotoInfoSheet(
+            info = info,
+            loading = infoLoading,
+            onDismiss = { showingInfo = false },
+        )
+    }
+
+    removingRef?.let { target ->
+        AlertDialog(
+            onDismissRequest = { removingRef = null },
+            containerColor = DayTaleColors.Raised,
+            title = {
+                Text("从瞬间中移除？", style = MaterialTheme.typography.titleLarge, color = DayTaleColors.Ink)
+            },
+            text = {
+                Text(
+                    "只会删除 DayTale 里的引用，系统相册中的照片不会动。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DayTaleColors.Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingRef = null
+                    scope.launch {
+                        container.moments.removeRef(target)
+                        viewing = null
+                    }
+                }) { Text("移除", color = DayTaleColors.Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { removingRef = null }) {
+                    Text("取消", color = DayTaleColors.Muted)
+                }
+            },
+        )
     }
 
     if (confirmingDelete) {

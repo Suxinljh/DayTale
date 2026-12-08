@@ -1,12 +1,19 @@
 package top.luckysuxin.daytale.feature.moment
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -15,6 +22,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -27,11 +38,15 @@ import top.luckysuxin.daytale.design.GlassDisc
 
 /**
  * Full-screen pager shared by local and cloud moments. The caller supplies the
- * page content so this file never needs to know where the bytes live.
+ * page content and, when it has actions, the bottom bar, so this file never
+ * needs to know where the bytes live.
  *
  * It is a dialog rather than an overlay inside the tab: the tab bar and the
  * album's header must disappear entirely while a photo is open (`fullScreenCover`
  * on iOS), and a child composable cannot reach outside its own tab.
+ *
+ * One tap on the photo takes the chrome away, the next brings it back — the
+ * photo is the subject, the controls are furniture (`PhotoViewerView.swift`).
  */
 @Composable
 fun PhotoPager(
@@ -39,12 +54,15 @@ fun PhotoPager(
     startIndex: Int,
     onClose: () -> Unit,
     trailing: @Composable (() -> Unit)? = null,
+    bottom: (@Composable (Int) -> Unit)? = null,
     page: @Composable (index: Int) -> Unit,
 ) {
     val pagerState = rememberPagerState(
         initialPage = startIndex.coerceIn(0, (count - 1).coerceAtLeast(0)),
         pageCount = { count },
     )
+    var chromeShown by remember { mutableStateOf(true) }
+
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(
@@ -60,26 +78,65 @@ fun PhotoPager(
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { index ->
                 page(index)
             }
-            Row(
+
+            // Tap layer: above the pager, below the chrome. It consumes taps and
+            // leaves drags to the pager, so paging survives the overlay.
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = DayTaleDimens.screenPadding)
-                    .padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { chromeShown = !chromeShown },
+            )
+
+            AnimatedVisibility(
+                visible = chromeShown,
+                enter = fadeIn(),
+                exit = fadeOut(),
             ) {
-                GlassDisc(onClick = onClose) {
-                    Text("×", fontSize = 18.sp, color = DayTaleColors.Ink)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(horizontal = DayTaleDimens.screenPadding)
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassDisc(onClick = onClose) {
+                            Text("×", fontSize = 18.sp, color = DayTaleColors.Ink)
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / $count",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DayTaleColors.Muted,
+                            )
+                        }
+                        trailing?.invoke()
+                    }
                 }
-                Box(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${pagerState.currentPage + 1} / $count",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DayTaleColors.Muted,
-                    )
+            }
+
+            if (bottom != null) {
+                AnimatedVisibility(
+                    visible = chromeShown,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(bottom = 24.dp, start = 20.dp, end = 20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        bottom(pagerState.currentPage)
+                    }
                 }
-                trailing?.invoke()
             }
         }
     }
