@@ -21,6 +21,7 @@ struct LocalMomentView: View {
     /// this text is gone.
     @State private var backupError: String?
     @State private var showsImport = false
+    @State private var isEditing = false
     /// Same multi-select flow as the cloud moment page: the grid, the menu and
     /// the confirm all behave identically so the two detail pages feel like one.
     @State private var isSelecting = false
@@ -55,6 +56,11 @@ struct LocalMomentView: View {
                 } else {
                     Menu {
                         Button {
+                            isEditing = true
+                        } label: {
+                            Label("编辑瞬间", systemImage: "pencil")
+                        }
+                        Button {
                             showsImport = true
                         } label: {
                             Label("添加照片", systemImage: "plus")
@@ -79,6 +85,9 @@ struct LocalMomentView: View {
         }
         .sheet(isPresented: $showsImport) {
             ImportSheet(mode: .appendLocal(momentLocalId: record.localId))
+        }
+        .sheet(isPresented: $isEditing) {
+            EditLocalMomentSheet(record: record)
         }
         .fullScreenCover(isPresented: $showsViewer) {
             LocalPhotoViewer(refs: refs, startIndex: viewerIndex) { ref in
