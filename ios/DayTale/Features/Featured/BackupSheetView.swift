@@ -46,10 +46,10 @@ struct BackupSheetView: View {
     private var statusBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(engine.statusText)
-                .font(.title3.weight(.medium))
+                .font(.text(.title3).weight(.medium))
                 .foregroundStyle(Theme.ink)
             Text(statusDetail)
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -86,7 +86,7 @@ struct BackupSheetView: View {
                 Spacer()
                 Text("待传 \(summary.pendingPhotos) 张")
             }
-            .font(.caption)
+            .font(.text(.caption))
             .monospacedDigit()
             .foregroundStyle(Theme.muted)
         }
@@ -95,7 +95,7 @@ struct BackupSheetView: View {
     private var switches: some View {
         VStack(spacing: 0) {
             Toggle("自动备份", isOn: $autoBackup)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.ink)
                 .tint(Theme.accent)
                 .padding(16)
@@ -109,7 +109,7 @@ struct BackupSheetView: View {
             Divider().padding(.leading, 16)
 
             Toggle("仅 Wi-Fi 备份", isOn: $wifiOnly)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.ink)
                 .tint(Theme.accent)
                 .padding(16)
@@ -142,7 +142,7 @@ struct BackupSheetView: View {
                 }
                 Spacer()
             }
-            .font(.subheadline)
+            .font(.text(.subheadline))
             .foregroundStyle(Theme.ink)
             .padding(16)
             .frame(maxWidth: .infinity)
@@ -155,7 +155,7 @@ struct BackupSheetView: View {
 
     private var footnote: some View {
         Text("关闭自动备份后，新瞬间只保存在这台手机上。网页端和其他设备看不到没备份的瞬间，这是设计，不是故障。")
-            .font(.caption2)
+            .font(.text(.caption2))
             .foregroundStyle(Theme.muted)
     }
 }

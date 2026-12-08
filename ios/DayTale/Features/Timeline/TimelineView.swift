@@ -95,7 +95,7 @@ struct TimelineView: View {
                                 ProgressView().tint(Theme.muted)
                             } else {
                                 Text("加载更多")
-                                    .font(.footnote)
+                                    .font(.text(.footnote))
                                     .foregroundStyle(Theme.muted)
                             }
                         }
@@ -128,7 +128,7 @@ struct TimelineView: View {
             // glass circle by iOS 26 and truncates to a single character.
             ToolbarItem(placement: .principal) {
                 Text(shown.title)
-                    .font(.headline)
+                    .font(.text(.headline))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .opacity(verticalSizeClass == .compact ? 1 : titleCollapsed)
@@ -219,15 +219,15 @@ struct TimelineView: View {
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("有 \(found.count) 个瞬间已在其他设备删除")
-                        .font(.footnote.weight(.medium))
+                        .font(.text(.footnote).weight(.medium))
                         .foregroundStyle(Theme.ink)
                     Text("照片还在这台手机上，只是云端副本没了。")
-                        .font(.caption2)
+                        .font(.text(.caption2))
                         .foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 8)
                 Button("查看") { showsDrift = true }
-                    .font(.footnote)
+                    .font(.text(.footnote))
                     .foregroundStyle(Theme.ink)
             }
             .padding(12)
@@ -262,7 +262,7 @@ struct TimelineView: View {
                         .foregroundStyle(Theme.ink)
                     if shown.featured {
                         Image(systemName: "star.fill")
-                            .font(.caption)
+                            .font(.text(.caption))
                             .foregroundStyle(Theme.accent)
                     }
                 }
@@ -271,7 +271,7 @@ struct TimelineView: View {
             }
 
             Text("\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片")
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(Theme.muted)
 
             if let description = shown.description, !description.isEmpty {

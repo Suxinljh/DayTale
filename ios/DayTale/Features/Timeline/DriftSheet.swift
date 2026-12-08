@@ -27,7 +27,7 @@ struct DriftSheet: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("这些瞬间在网页或其他设备上被删除了。照片文件仍在这台手机上，云端已经没有副本。")
-                                .font(.footnote)
+                                .font(.text(.footnote))
                                 .foregroundStyle(Theme.muted)
                                 .padding(.horizontal, 2)
 
@@ -59,10 +59,10 @@ struct DriftSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(finding.record.title.isEmpty ? "未命名瞬间" : finding.record.title)
-                    .font(.footnote.weight(.medium))
+                    .font(.text(.footnote).weight(.medium))
                     .foregroundStyle(Theme.ink)
                 Text("\(finding.record.eventDate) · \(app.momentStore.refs(momentLocalId: finding.record.localId).count) 张照片")
-                    .font(.caption2)
+                    .font(.text(.caption2))
                     .monospacedDigit()
                     .foregroundStyle(Theme.muted)
             }
@@ -71,7 +71,7 @@ struct DriftSheet: View {
                 Button("保留在这里") {
                     app.driftAuditor.keepLocal(finding)
                 }
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -84,7 +84,7 @@ struct DriftSheet: View {
                         errorMessage = error.localizedDescription
                     }
                 }
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(.red)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)

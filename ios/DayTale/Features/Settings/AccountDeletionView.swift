@@ -27,7 +27,7 @@ struct AccountDeletionView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("注销后，以下内容会被永久删除")
-                        .font(.headline)
+                        .font(.text(.headline))
                         .foregroundStyle(Theme.ink)
 
                     VStack(alignment: .leading, spacing: 10) {
@@ -38,17 +38,17 @@ struct AccountDeletionView: View {
                     }
 
                     Text("删除不可恢复，没有冷静期。账号会立即无法登录，照片会在 7 个工作日内从服务器与对象存储中清理完毕。")
-                        .font(.footnote)
+                        .font(.text(.footnote))
                         .foregroundStyle(Theme.muted)
 
                     Text("如果只是想换设备或暂时离开，退出登录即可；注销请仅在确定不再使用时进行。")
-                        .font(.footnote)
+                        .font(.text(.footnote))
                         .foregroundStyle(Theme.muted)
 
                     Divider().overlay(Theme.line)
 
                     Text("确认注销")
-                        .font(.headline)
+                        .font(.text(.headline))
                         .foregroundStyle(Theme.ink)
 
                     TextField("输入「\(Self.phrase)」", text: $confirmation)
@@ -62,7 +62,7 @@ struct AccountDeletionView: View {
 
                     if let message {
                         Text(message)
-                            .font(.footnote)
+                            .font(.text(.footnote))
                             .foregroundStyle(Theme.danger)
                     }
 
@@ -70,7 +70,7 @@ struct AccountDeletionView: View {
                         Task { await submit() }
                     } label: {
                         Text(busy ? "正在注销…" : "永久注销账号")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.text(.subheadline).weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 15)
@@ -84,7 +84,7 @@ struct AccountDeletionView: View {
 
                     if !reachedBottom {
                         Text("读完后向下滚动即可继续。")
-                            .font(.caption2)
+                            .font(.text(.caption2))
                             .foregroundStyle(Theme.muted)
                     }
                 }
@@ -115,10 +115,10 @@ struct AccountDeletionView: View {
     private func scopeRow(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "xmark.circle.fill")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.danger)
             Text(text)
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.ink)
         }
     }

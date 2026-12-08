@@ -50,9 +50,9 @@ struct OfflineBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "wifi.slash")
-                .font(.caption)
+                .font(.text(.caption))
             Text("离线 · 显示 \(Format.timestamp(Int64(savedAt.timeIntervalSince1970 * 1000))) 的数据")
-                .font(.caption)
+                .font(.text(.caption))
         }
         .foregroundStyle(Theme.muted)
         .frame(maxWidth: .infinity, alignment: .leading)

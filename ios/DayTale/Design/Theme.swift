@@ -22,9 +22,26 @@ enum Theme {
 }
 
 extension Font {
-    /// Headings use the display serif; SF Serif stands in for Fraunces.
+    /// Montserrat is the Latin and numeric face on both clients; it carries no
+    /// Chinese glyphs, so CoreText falls back to PingFang and Chinese copy stays
+    /// on the system face. A display serif (`.serif`, i.e. Songti for Chinese)
+    /// was tried and dropped: Chinese set in Songti reads heavy at title sizes.
     static func display(_ style: Font.TextStyle) -> Font {
-        .system(style, design: .serif)
+        .montserrat("Montserrat-SemiBold", style)
+    }
+
+    /// Body copy and prose: same family, regular cut, scaled with Dynamic Type.
+    static func text(_ style: Font.TextStyle) -> Font {
+        .montserrat("Montserrat-Regular", style)
+    }
+
+    /// Figures that must line up (storage sizes, counts, dates).
+    static func figure(_ style: Font.TextStyle) -> Font {
+        .montserrat("Montserrat-SemiBold", style)
+    }
+
+    private static func montserrat(_ name: String, _ style: Font.TextStyle) -> Font {
+        .custom(name, size: UIFont.preferredFont(forTextStyle: style.ui).pointSize, relativeTo: style)
     }
 
     /// The wordmark is Montserrat Bold, the Web's `--font-sans` face. The Web
@@ -32,6 +49,26 @@ extension Font {
     /// renders identically offline (Info.plist `UIAppFonts`).
     static func brand(_ size: CGFloat = 34) -> Font {
         .custom("Montserrat-Bold", size: size)
+    }
+}
+
+private extension Font.TextStyle {
+    /// `Font.TextStyle` has no public size, so ask UIKit once per style.
+    var ui: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .subheadline: return .subheadline
+        case .body: return .body
+        case .callout: return .callout
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        @unknown default: return .body
+        }
     }
 }
 

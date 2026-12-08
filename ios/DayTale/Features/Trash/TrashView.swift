@@ -110,11 +110,11 @@ struct TrashView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title.isEmpty ? item.typeLabel : item.title)
-                    .font(.subheadline)
+                    .font(.text(.subheadline))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 Text(subtitle(item))
-                    .font(.caption2)
+                    .font(.text(.caption2))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
@@ -133,7 +133,7 @@ struct TrashView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.footnote.weight(.semibold))
+                        .font(.text(.footnote).weight(.semibold))
                         .foregroundStyle(Theme.muted)
                         .padding(8)
                 }

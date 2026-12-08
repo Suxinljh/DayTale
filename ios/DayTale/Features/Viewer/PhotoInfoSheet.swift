@@ -127,7 +127,7 @@ struct PhotoInfoSheet: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.footnote.weight(.semibold))
+                        .font(.text(.footnote).weight(.semibold))
                         .foregroundStyle(Theme.muted)
                         .padding(8)
                 }
@@ -158,7 +158,7 @@ struct PhotoInfoSheet: View {
                     ProgressView()
                         .tint(Theme.muted)
                     Text("正在读取照片信息…")
-                        .font(.caption)
+                        .font(.text(.caption))
                         .foregroundStyle(Theme.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,7 +166,7 @@ struct PhotoInfoSheet: View {
 
             if isLoading, info != nil {
                 Text("正在读取原始照片的信息…")
-                    .font(.caption)
+                    .font(.text(.caption))
                     .foregroundStyle(Theme.muted)
             }
 
@@ -180,11 +180,11 @@ struct PhotoInfoSheet: View {
     private func row(_ label: String, _ value: String, monospaced: Bool = true) -> some View {
         HStack(alignment: .top) {
             Text(label)
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
                 .frame(width: 64, alignment: .leading)
             Text(value)
-                .font(monospaced ? .footnote.monospacedDigit() : .footnote)
+                .font(monospaced ? .text(.footnote).monospacedDigit() : .text(.footnote))
                 .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             Spacer(minLength: 0)

@@ -294,7 +294,7 @@ struct MomentView: View {
                             if isCompact, let description = shown.description,
                                !description.isEmpty {
                                 Text(description)
-                                    .font(.subheadline)
+                                    .font(.text(.subheadline))
                                     .foregroundStyle(Theme.muted)
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity)
@@ -372,7 +372,7 @@ struct MomentView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(shown.title)
-                    .font(.headline)
+                    .font(.text(.headline))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .opacity(titleCollapsed)
@@ -510,7 +510,7 @@ struct MomentView: View {
                 .opacity(1 - titleCollapsed)
 
             Text("\(photoCount) 张照片")
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(Theme.muted)
 
             if let description = shown.description, !description.isEmpty,

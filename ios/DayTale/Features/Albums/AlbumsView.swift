@@ -20,7 +20,7 @@ struct AlbumsView: View {
 
                 if let totals {
                     Text("\(totals.albums) 个相册 · \(totals.moments) 个瞬间 · \(totals.photos) 张照片")
-                        .font(.caption)
+                        .font(.text(.caption))
                         .foregroundStyle(Theme.muted)
                 }
 
@@ -71,7 +71,7 @@ struct AlbumsView: View {
                                 ProgressView().tint(Theme.muted)
                             } else {
                                 Text("加载更多")
-                                    .font(.footnote)
+                                    .font(.text(.footnote))
                                     .foregroundStyle(Theme.muted)
                             }
                         }

@@ -63,15 +63,15 @@ struct PasswordSheet: View {
 
                     if required {
                         Text("设置密码后才能退出登录，也才能在需要时注销账号。")
-                            .font(.caption)
+                            .font(.text(.caption))
                             .foregroundStyle(Theme.muted)
                     } else if passwordSet {
                         Text("修改后其他设备上的登录会保留，可在需要时手动退出。")
-                            .font(.caption)
+                            .font(.text(.caption))
                             .foregroundStyle(Theme.muted)
                     } else {
                         Text("设置密码后，除验证码外也可以用密码登录。")
-                            .font(.caption)
+                            .font(.text(.caption))
                             .foregroundStyle(Theme.muted)
                     }
                 }
@@ -109,7 +109,7 @@ struct PasswordSheet: View {
 
     private func hint(_ text: String) -> some View {
         Text(text)
-            .font(.footnote)
+            .font(.text(.footnote))
             .foregroundStyle(Theme.danger)
     }
 

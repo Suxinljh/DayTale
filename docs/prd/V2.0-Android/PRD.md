@@ -883,9 +883,9 @@ Android 不新增端点 / 错误码 / Schema / CORS。发现契约缺口先记�
 
 1. **强制暗色**（对位 Info.plist `UIUserInterfaceStyle = Dark`），不跟随系统浅色。
 
-2. 圆角：卡片 18dp、按钮 / 输入框 12dp、胶片帧 12dp、瀑布流 3dp、选择器 2dp。
+2. 圆角：卡片 20dp、按钮 / 输入框 12dp、胶片帧 12dp、瀑布流 4dp、选择器 2dp。
 
-3. 标题衬线（Android 系统 Noto Serif + CJK 回退），正文系统无衬线；
+3. 标题与正文均用系统无衬线（不内置中文衬线字体，iOS 侧同步去掉 `.serif`）；
 
    字标 Montserrat-Bold 随包内置（与 iOS 同一字体文件）。
 

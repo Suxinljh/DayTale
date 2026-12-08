@@ -66,7 +66,7 @@ struct EditMomentSheet: View {
 
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.footnote)
+                            .font(.text(.footnote))
                             .foregroundStyle(Theme.danger)
                     }
                 }
@@ -100,7 +100,7 @@ struct EditMomentSheet: View {
     private var coverPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("封面")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -141,7 +141,7 @@ struct EditMomentSheet: View {
             coverAssetId = nil
         } label: {
             Text("自动")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(coverAssetId == nil ? Theme.paper : Theme.ink)
                 .frame(width: 76, height: 76)
                 .background(coverAssetId == nil ? Theme.ink : Theme.raised)
@@ -153,7 +153,7 @@ struct EditMomentSheet: View {
     private func field(title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
             content()
                 .foregroundStyle(Theme.ink)

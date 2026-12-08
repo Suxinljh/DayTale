@@ -10,7 +10,7 @@ struct EmptyStateView: View {
                 .font(.display(.title3))
                 .foregroundStyle(Theme.ink)
             Text(message)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
         }
@@ -27,7 +27,7 @@ struct ErrorStateView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text(message)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
             Button("重试", action: retry)
@@ -45,7 +45,7 @@ struct SectionHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.footnote)
+            .font(.text(.footnote))
             .tracking(1.2)
             .foregroundStyle(Theme.muted)
             .textCase(.uppercase)
@@ -58,7 +58,7 @@ struct FilledButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(.text(.subheadline).weight(.semibold))
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
@@ -71,7 +71,7 @@ struct FilledButtonStyle: ButtonStyle {
 struct FieldStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.body)
+            .font(.text(.body))
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
@@ -167,7 +167,7 @@ struct CollapsibleText: View {
                 Button(expanded ? "收起" : "展开") {
                     toggle()
                 }
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(Theme.accent)
                 .buttonStyle(.plain)
             }

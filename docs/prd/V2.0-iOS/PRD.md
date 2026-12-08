@@ -431,7 +431,7 @@ V1.0 为 Session Cookie；iOS 采用 `Authorization: Bearer <session token>`：
 ## 7.4 视觉规范（P0）
 
 1. 延续 UI-Spec 的设计语言：纸感底色与墨色文字对应 SwiftUI 颜色资产（`paper` / `ink` / `muted` / `line` / `accent` 同名令牌，色值以 `src/styles/index.css` `@theme` 为准，禁止散落硬编码色值）。
-2. 标题衬线 / 正文无衬线的字体气质映射为系统字体设计变体（`.serif` / `.default`），不内置第三方字体文件。
+2. 标题与正文都用系统无衬线（`.default`）：中文标题不使用衬线，避免宋体在大字号下的厚重感；字标仍为 Montserrat-Bold。
 3. 圆角、留白、封面比例等既有组件规范不重新设计；原生控件遵循系统默认。
 4. 深色模式 P2，需先在 UI-Spec 层面扩展令牌。
 

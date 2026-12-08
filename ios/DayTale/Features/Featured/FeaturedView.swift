@@ -290,7 +290,7 @@ struct FeaturedView: View {
 
                     if let displayedDetail {
                         Text(displayedDetail)
-                            .font(.caption2)
+                            .font(.text(.caption2))
                             .monospacedDigit()
                             .foregroundStyle(Theme.muted)
                     }
@@ -309,7 +309,7 @@ struct FeaturedView: View {
                     .font(.brand(34))
                     .foregroundStyle(Theme.ink)
                 Text("Every day has a story.")
-                    .font(.footnote)
+                    .font(.text(.footnote))
                     .foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
@@ -334,7 +334,7 @@ struct FeaturedView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(album.title)
-                                .font(.caption)
+                                .font(.text(.caption))
                                 .foregroundStyle(Theme.muted)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 9, weight: .semibold))
@@ -352,7 +352,7 @@ struct FeaturedView: View {
 
                     if let displayedDetail {
                         Text(displayedDetail)
-                            .font(.caption2)
+                            .font(.text(.caption2))
                             .monospacedDigit()
                             .foregroundStyle(Theme.muted)
                     }

@@ -85,7 +85,7 @@ struct LibraryPickerView: View {
             .overlay(alignment: .topTrailing) {
                 if let position {
                     Text("\(position + 1)")
-                        .font(.caption2.monospacedDigit().weight(.semibold))
+                        .font(.text(.caption2).monospacedDigit().weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 20, height: 20)
                         .background(Theme.accent, in: Circle())
@@ -106,13 +106,13 @@ struct LibraryPickerView: View {
                     Task { await PhotoLibrary.shared.presentLimitedPicker() }
                 } label: {
                     Label("选择更多照片", systemImage: "photo.badge.plus")
-                        .font(.footnote)
+                        .font(.text(.footnote))
                 }
                 .tint(Theme.ink)
             }
             Spacer()
             Text(selected.isEmpty ? "最多 \(min(limit, Self.maxSelection)) 张" : "已选 \(selected.count) 张")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 16)
@@ -128,7 +128,7 @@ struct LibraryPickerView: View {
             Text(PhotoLibrary.shared.access == .limited
                  ? "还没有可以访问的照片"
                  : "相册里还没有照片")
-                .font(.callout)
+                .font(.text(.callout))
                 .foregroundStyle(Theme.muted)
             if PhotoLibrary.shared.access == .limited {
                 Button("选择照片") {

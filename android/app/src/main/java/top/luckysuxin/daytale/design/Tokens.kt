@@ -4,6 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.R
@@ -35,14 +37,41 @@ object DayTaleDimens {
     val screenPadding = 20.dp
 }
 
+/**
+ * MiSans is the Chinese face on Android, the way PingFang is on iOS. One
+ * variable file carries the whole weight axis, so a single 4 MB resource covers
+ * GB2312 plus every glyph this app ships, instead of four 3 MB static cuts.
+ * Weights are pinned per role so Compose picks a real instance, not a fake bold.
+ */
+@OptIn(ExperimentalTextApi::class)
+val UiFontFamily = FontFamily(
+    Font(
+        R.font.mi_sans,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+    ),
+    Font(
+        R.font.mi_sans,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+    ),
+    Font(
+        R.font.mi_sans,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+    ),
+    Font(
+        R.font.mi_sans,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+    ),
+)
+
+/** Montserrat SemiBold, kept for figures so counts and sizes stay on-brand. */
+val FigureFontFamily = FontFamily(Font(R.font.montserrat_semibold, FontWeight.SemiBold))
+
 /** Brand wordmark, shipped as the same Montserrat-Bold file the iOS app bundles. */
 val BrandFontFamily = FontFamily(Font(R.font.montserrat_bold, FontWeight.Bold))
 
-/**
- * Headings carry the serif voice of `Font.display(...)` on iOS. The system
- * `serif` family ships Latin only, so Chinese headlines used to fall back to
- * the sans face — visibly different from the iOS Songti. The bundled cut is
- * Noto Serif SC (the same Source Han Serif design), subset to the GB2312 set
- * plus every glyph used by this app.
- */
-val DisplayFontFamily = FontFamily(Font(R.font.noto_serif_sc_regular, FontWeight.Normal))
+/** Headings use the same MiSans family as the rest of the interface. */
+val DisplayFontFamily = UiFontFamily

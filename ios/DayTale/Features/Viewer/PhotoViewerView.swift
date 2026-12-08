@@ -65,7 +65,7 @@ struct PhotoViewerView: View {
                     }
                     Spacer()
                     Text("\(index + 1) / \(assets.count)")
-                        .font(.footnote.monospacedDigit())
+                        .font(.text(.footnote).monospacedDigit())
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -83,7 +83,7 @@ struct PhotoViewerView: View {
 
                 if let message = actionMessage ?? deleteError {
                     Text(message)
-                        .font(.footnote)
+                        .font(.text(.footnote))
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12)

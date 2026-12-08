@@ -52,12 +52,12 @@ struct BackupSettingsView: View {
     private var status: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(app.autoBackup.statusText)
-                .font(.title3.weight(.medium))
+                .font(.text(.title3).weight(.medium))
                 .foregroundStyle(Theme.ink)
             let detail = statusDetail
             if !detail.isEmpty {
                 Text(detail)
-                    .font(.caption)
+                    .font(.text(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -100,7 +100,7 @@ struct BackupSettingsView: View {
     private var switches: some View {
         VStack(spacing: 0) {
             Toggle("自动备份", isOn: $autoBackup)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.ink)
                 .tint(Theme.accent)
                 .padding(16)
@@ -114,7 +114,7 @@ struct BackupSettingsView: View {
             Divider().padding(.leading, 16)
 
             Toggle("仅 Wi-Fi 备份", isOn: $wifiOnly)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.ink)
                 .tint(Theme.accent)
                 .padding(16)
@@ -151,7 +151,7 @@ struct BackupSettingsView: View {
                 }
                 Spacer()
             }
-            .font(.subheadline)
+            .font(.text(.subheadline))
             .foregroundStyle(app.autoBackup.pendingMoments > 0 ? Theme.ink : Theme.muted)
             .padding(16)
             .frame(maxWidth: .infinity)
@@ -167,7 +167,7 @@ struct BackupSettingsView: View {
     /// three lines read as a checklist to skim and skip.
     private var boundary: some View {
         Text("没备份的瞬间只在这台手机上，网页端和其他设备看不到。备份只传你创建的瞬间，不会上传整个相册，而且是单向的：在云端删除不会删掉系统相册里的照片。")
-            .font(.caption)
+            .font(.text(.caption))
             .foregroundStyle(Theme.muted)
             .lineSpacing(3)
             .padding(.horizontal, 4)
@@ -177,15 +177,15 @@ struct BackupSettingsView: View {
     private func statCard(_ label: String, _ value: String, note: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.caption2)
+                .font(.text(.caption2))
                 .foregroundStyle(Theme.muted)
             Text(value)
-                .font(.system(.title3, design: .default).weight(.semibold).monospacedDigit())
+                .font(.figure(.title3).monospacedDigit())
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(note ?? " ")
-                .font(.caption2)
+                .font(.text(.caption2))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
         }

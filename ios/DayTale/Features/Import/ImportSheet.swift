@@ -76,7 +76,7 @@ struct ImportSheet: View {
 
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.footnote)
+                            .font(.text(.footnote))
                             .foregroundStyle(Theme.danger)
                     }
                 }
@@ -124,7 +124,7 @@ struct ImportSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("\(doneCount) / \(app.importCoordinator.items.count) 已完成")
-                    .font(.subheadline)
+                    .font(.text(.subheadline))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 if app.importCoordinator.isBusy {
@@ -140,11 +140,11 @@ struct ImportSheet: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.filename)
-                            .font(.footnote)
+                            .font(.text(.footnote))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                         Text(statusText(item))
-                            .font(.caption2)
+                            .font(.text(.caption2))
                             .foregroundStyle(item.state == .failed ? Theme.danger : Theme.muted)
                             .lineLimit(2)
                         if item.state == .uploading || item.state == .completing {
@@ -159,11 +159,11 @@ struct ImportSheet: View {
                         Button("重试") {
                             Task { await app.importCoordinator.retry(clientId: item.id) }
                         }
-                        .font(.caption)
+                        .font(.text(.caption))
                         .foregroundStyle(Theme.accent)
                     } else if item.state == .done {
                         Image(systemName: "checkmark")
-                            .font(.caption.weight(.semibold))
+                            .font(.text(.caption).weight(.semibold))
                             .foregroundStyle(Theme.accent)
                     }
                 }
@@ -203,7 +203,7 @@ struct ImportSheet: View {
                         Text(photos.isEmpty ? "从相册选择" : "重新选择（已选 \(photos.count) 张）")
                         Spacer()
                     }
-                    .font(.subheadline)
+                    .font(.text(.subheadline))
                     .foregroundStyle(Theme.ink)
                     .padding(16)
                     .background(Theme.raised)
@@ -240,7 +240,7 @@ struct ImportSheet: View {
                 Text(photos.isEmpty ? "从相册选择" : "重新选择（已选 \(photos.count) 张）")
                 Spacer()
             }
-            .font(.subheadline)
+            .font(.text(.subheadline))
             .foregroundStyle(Theme.ink)
             .padding(16)
             .background(Theme.raised)
@@ -275,7 +275,7 @@ struct ImportSheet: View {
     private var dateField: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("发生日期")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
 
             Button {
@@ -283,11 +283,11 @@ struct ImportSheet: View {
             } label: {
                 HStack(spacing: 10) {
                     Text(Self.dateText(eventDate))
-                        .font(.body)
+                        .font(.text(.body))
                         .foregroundStyle(Theme.ink)
                     Spacer(minLength: 0)
                     Image(systemName: showsDatePicker ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.semibold))
+                        .font(.text(.caption).weight(.semibold))
                         .foregroundStyle(Theme.muted)
                 }
                 .contentShape(Rectangle())
@@ -315,7 +315,7 @@ struct ImportSheet: View {
     private func field(title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
             content()
                 .foregroundStyle(Theme.ink)

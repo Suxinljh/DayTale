@@ -36,7 +36,7 @@ struct SignInView: View {
 
                 if let message {
                     Text(message)
-                        .font(.footnote)
+                        .font(.text(.footnote))
                         .foregroundStyle(failed ? Color(red: 0.95, green: 0.45, blue: 0.45) : Theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -60,10 +60,10 @@ struct SignInView: View {
                 .font(.brand(34))
                 .foregroundStyle(Theme.ink)
             Text("Every day has a story.")
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.muted)
             Text("把日子，留成故事。")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
         }
     }
@@ -74,7 +74,7 @@ struct SignInView: View {
     /// through their AttributedString runs.
     private var legalFooter: some View {
         Text(legalLine)
-            .font(.caption)
+            .font(.text(.caption))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,7 +108,7 @@ struct SignInView: View {
                     message = nil
                 } label: {
                     Text(item.rawValue)
-                        .font(.footnote.weight(.medium))
+                        .font(.text(.footnote).weight(.medium))
                         .foregroundStyle(mode == item ? Theme.ink : Theme.muted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -143,7 +143,7 @@ struct SignInView: View {
                         code = ""
                         message = nil
                     }
-                    .font(.footnote)
+                    .font(.text(.footnote))
                     .foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

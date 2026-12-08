@@ -123,3 +123,17 @@ blank tile.
 `PLAY-COMPLIANCE.md` is the M6 checklist: permissions declaration, Data safety
 answers, account-deletion entry points and the pre-submit matrix. Fill in the
 public privacy-policy and account-deletion URLs before submitting.
+
+## Type
+
+Text runs in **MiSans** (`res/font/mi_sans.ttf`): Xiao Mi's free-for-commercial-use
+CJK face, which is what the iOS build gets for free from PingFang. The bundled
+file is a subset — GB2312 plus every glyph this app ships (7 781 glyphs) — and
+keeps the `wght` axis, so one 4 MB resource serves 400/500/600/700 with real
+instances instead of four 3 MB statics. Anything a user types outside that set
+falls back to the platform CJK font; widen the subset rather than bundling the
+20 MB variable font.
+
+Montserrat stays for the wordmark and for figures (`FigureFontFamily`). No serif
+anywhere: Chinese set in Songti read heavy at title sizes, so both clients use
+one sans voice at the iOS size ramp.

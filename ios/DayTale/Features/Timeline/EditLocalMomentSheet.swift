@@ -43,7 +43,7 @@ struct EditLocalMomentSheet: View {
 
                     if let message {
                         Text(message)
-                            .font(.footnote)
+                            .font(.text(.footnote))
                             .foregroundStyle(Theme.danger)
                     }
                 }

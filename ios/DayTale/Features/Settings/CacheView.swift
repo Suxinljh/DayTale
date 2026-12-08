@@ -12,7 +12,7 @@ struct CacheView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("共 \(Format.bytes(usage.total))")
-                    .font(.footnote.monospacedDigit())
+                    .font(.text(.footnote).monospacedDigit())
                     .foregroundStyle(Theme.muted)
                     .padding(.horizontal, 4)
 
@@ -20,13 +20,13 @@ struct CacheView: View {
                 cacheCard("原图", Format.bytes(usage.originals), note: "看原图时留下的副本")
 
                 Text("只删除这台设备上的副本，云端照片和相册不受影响。")
-                    .font(.caption)
+                    .font(.text(.caption))
                     .foregroundStyle(Theme.muted)
                     .padding(.horizontal, 4)
 
                 if let message {
                     Text(message)
-                        .font(.caption)
+                        .font(.text(.caption))
                         .foregroundStyle(Theme.muted)
                         .padding(.horizontal, 4)
                 }
@@ -57,13 +57,13 @@ struct CacheView: View {
     private func cacheCard(_ title: String, _ size: String, note: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.ink)
             Text(size)
-                .font(.system(.title3, design: .default).weight(.semibold).monospacedDigit())
+                .font(.figure(.title3).monospacedDigit())
                 .foregroundStyle(Theme.ink)
             Text(note)
-                .font(.caption2)
+                .font(.text(.caption2))
                 .foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

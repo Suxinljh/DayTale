@@ -21,7 +21,7 @@ struct SettingsView: View {
                 // featured header. The bar itself is hidden below.
                 if verticalSizeClass == .compact {
                     Text("设置")
-                        .font(.title3.weight(.semibold))
+                        .font(.text(.title3).weight(.semibold))
                         .foregroundStyle(Theme.ink)
                 }
                 profileCard
@@ -69,12 +69,12 @@ struct SettingsView: View {
     private var profileCard: some View {
         HStack(spacing: 12) {
             Text(displayName)
-                .font(.subheadline.weight(.medium))
+                .font(.text(.subheadline).weight(.medium))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
             Spacer(minLength: 8)
             Text(currentUser?.email ?? "—")
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -121,7 +121,7 @@ struct SettingsView: View {
             }
 
             Text("打开任意瞬间时的默认排列。在瞬间页面临时切换不会改这里。")
-                .font(.caption)
+                .font(.text(.caption))
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, 4)
         }
@@ -141,7 +141,7 @@ struct SettingsView: View {
     ) -> some View {
         HStack(spacing: 12) {
             Text(title)
-                .font(.subheadline)
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.ink)
             Spacer(minLength: 12)
             accessory()
@@ -156,7 +156,7 @@ struct SettingsView: View {
     private func pillValue(_ text: String) -> some View {
         HStack(spacing: 8) {
             Text(text)
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
             Image(systemName: "chevron.down")
@@ -190,7 +190,7 @@ struct SettingsView: View {
                 }
             } else {
                 Text(isLoading ? "读取中…" : "暂时无法读取存储信息。")
-                    .font(.footnote)
+                    .font(.text(.footnote))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -298,7 +298,7 @@ struct SettingsView: View {
             } label: {
                 VStack(spacing: 4) {
                     Text("退出登录")
-                        .font(.subheadline.weight(.medium))
+                        .font(.text(.subheadline).weight(.medium))
                         .foregroundStyle(
                             app.passwordSet == false
                                 ? Theme.muted
@@ -306,7 +306,7 @@ struct SettingsView: View {
                         )
                     if app.passwordSet == false {
                         Text("先设置密码，才能退出登录与注销账号")
-                            .font(.caption2)
+                            .font(.text(.caption2))
                             .foregroundStyle(Theme.muted)
                     }
                 }
@@ -320,7 +320,7 @@ struct SettingsView: View {
             .disabled(app.passwordSet == false)
 
             Text("DayTale \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                .font(.caption2)
+                .font(.text(.caption2))
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.top, 8)
@@ -351,15 +351,15 @@ struct SettingsView: View {
     private func statCard(_ label: String, _ value: String, note: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.caption2)
+                .font(.text(.caption2))
                 .foregroundStyle(Theme.muted)
             Text(value)
-                .font(.system(.title3, design: .default).weight(.semibold).monospacedDigit())
+                .font(.figure(.title3).monospacedDigit())
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(note ?? " ")
-                .font(.caption2)
+                .font(.text(.caption2))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
         }
@@ -374,22 +374,22 @@ struct SettingsView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.subheadline)
+                    .font(.text(.subheadline))
                     .foregroundStyle(Theme.ink)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.text(.caption))
                         .foregroundStyle(Theme.muted)
                 }
             }
             Spacer(minLength: 8)
             if let value {
                 Text(value)
-                    .font(.footnote.monospacedDigit())
+                    .font(.text(.footnote).monospacedDigit())
                     .foregroundStyle(Theme.muted)
             }
             Image(systemName: "chevron.right")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
         }
         .padding(16)
@@ -402,17 +402,17 @@ struct SettingsView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.subheadline)
+                    .font(.text(.subheadline))
                     .foregroundStyle(Theme.ink)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.text(.caption))
                         .foregroundStyle(Theme.muted)
                 }
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 16)

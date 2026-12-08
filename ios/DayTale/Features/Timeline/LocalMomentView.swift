@@ -154,7 +154,7 @@ struct LocalMomentView: View {
             }
             HStack(spacing: 8) {
                 Text("\(refs.count) 张照片")
-                    .font(.caption)
+                    .font(.text(.caption))
                     .foregroundStyle(Theme.muted)
                 Text(record.isBackedUp ? "已备份" : "仅本机")
                     .font(.system(size: 10, weight: .medium))
@@ -413,7 +413,7 @@ struct LocalPhotoViewer: View {
                     }
                     Spacer()
                     Text("\(index + 1) / \(refs.count)")
-                        .font(.footnote.monospacedDigit())
+                        .font(.text(.footnote).monospacedDigit())
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -429,7 +429,7 @@ struct LocalPhotoViewer: View {
 
                 if let message = actionMessage {
                     Text(message)
-                        .font(.footnote)
+                        .font(.text(.footnote))
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12)

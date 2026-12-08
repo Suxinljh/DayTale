@@ -19,10 +19,10 @@ struct PermissionGuideView: View {
         VStack(alignment: .leading, spacing: 26) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("用你自己的相册")
-                    .font(.system(.title2, design: .serif).weight(.semibold))
+                    .font(.system(.title2).weight(.semibold))
                     .foregroundStyle(Theme.ink)
                 Text("瞬间和相册是整理方式，照片本身留在你的相册里。")
-                    .font(.callout)
+                    .font(.text(.callout))
                     .foregroundStyle(Theme.muted)
             }
 
@@ -51,7 +51,7 @@ struct PermissionGuideView: View {
                     Task { await request() }
                 } label: {
                     Text(requesting ? "正在请求…" : "允许访问相册")
-                        .font(.callout.weight(.semibold))
+                        .font(.text(.callout).weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
                 }
@@ -63,7 +63,7 @@ struct PermissionGuideView: View {
                     dismiss()
                     onFinish(.denied)
                 }
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
             }
         }
@@ -80,10 +80,10 @@ struct PermissionGuideView: View {
                 .frame(width: 24, height: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.subheadline.weight(.medium))
+                    .font(.text(.subheadline).weight(.medium))
                     .foregroundStyle(Theme.ink)
                 Text(detail)
-                    .font(.footnote)
+                    .font(.text(.footnote))
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -110,10 +110,10 @@ struct PermissionDeniedView: View {
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(Theme.muted)
             Text("没有访问相册的权限")
-                .font(.system(.headline, design: .serif))
+                .font(.system(.headline))
                 .foregroundStyle(Theme.ink)
             Text("你仍然可以点「从文件选择」逐次挑照片，只是每次都要重新选。")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -126,7 +126,7 @@ struct PermissionDeniedView: View {
             .tint(Theme.accent)
 
             Button("知道了") { onClose() }
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.muted)
         }
         .padding(24)

@@ -435,8 +435,9 @@ object DayTaleColors {
   val Accent = Color(0xFFAD5DF4)
   val Danger = Color(0xFFFF453A)
 }
-// 圆角：卡片 18dp / 按钮输入框 12dp / 胶片帧 12dp / 瀑布流 3dp / 选择器 2dp
-// 标题 FontFamily.Serif；正文 SansSerif；字标 Montserrat-Bold（assets）
+// 圆角：卡片 20dp / 按钮输入框 12dp / 胶片帧 12dp / 瀑布流 4dp / 选择器 2dp
+// 标题与正文同为系统无衬线（FontFamily.Default，中文回落系统 CJK 无衬线）；字标 Montserrat-Bold（assets）
+// 卡片用 Card 填充 + 0.8dp 亮边（cardSurface），纸黑底上单靠填充读不出边界
 // 强制暗色；Material3 darkColorScheme 映射；dynamicColor = false
 ```
 
