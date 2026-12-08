@@ -109,6 +109,10 @@ Implemented and verified with `:app:assembleDebug`, `:app:testDebugUnitTest` and
 - Landscape: the bottom bar becomes the 76 dp right-edge rail and the album and
   timeline grids go from two to four columns.
 
-Still open (tracked in `docs/prd/V2.0-Android/PRD.md`): pull-to-refresh on the
-five list screens, drag-to-close in the viewer, the title hand-off between the
-in-page and top-bar titles, and the Play Store compliance material for M6.
+Pull-to-refresh is wired on featured, albums, timeline, cloud moment and trash
+through `PullToRefreshBox`; each view model exposes `refreshing` so the gesture
+spinner and the first-load spinner never fight.
+
+Still open (tracked in `docs/prd/V2.0-Android/PRD.md`): drag-to-close in the
+viewer, the title hand-off between the in-page and top-bar titles, and the Play
+Store compliance material for M6.
