@@ -126,9 +126,16 @@ struct PhotoViewerView: View {
             }
         }
         .sheet(isPresented: $showsInfo) {
-            if let info {
-                PhotoInfoSheet(info: info, isLoading: isLoadingInfo)
-            }
+            // Always a real view, never `if let info`: the sheet opens the moment
+            // the button is hit, and an empty content view would present as a
+            // blank full-height page until the metadata lands.
+            PhotoInfoSheet(info: info, isLoading: isLoadingInfo)
+                // A glance, not a page: half height, pullable to three quarters,
+                // never over the photo. Declared at the presentation so a sheet
+                // inside a full-screen cover reliably reads the detents.
+                .presentationDetents([.fraction(0.5), .fraction(0.75)])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.paper)
         }
     }
 
@@ -275,7 +282,10 @@ struct ZoomablePhoto: View {
 
     var body: some View {
         GeometryReader { proxy in
-            RemoteImage(source: source, contentMode: .fit, kind: kind)
+            // A fitted photo leaves bars around itself, and those bars are the
+            // page: black, so the photo sits in the void rather than in a raised
+            // grey card.
+            RemoteImage(source: source, contentMode: .fit, kind: kind, backdrop: .black)
                 .scaleEffect(scale)
                 .offset(offset)
                 .frame(width: proxy.size.width, height: proxy.size.height)

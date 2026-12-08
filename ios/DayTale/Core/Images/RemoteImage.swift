@@ -7,6 +7,11 @@ struct RemoteImage: View {
     let source: AssetSource?
     var contentMode: ContentMode = .fill
     var kind: AssetImageKind = .thumbnail
+    /// What shows through wherever the image does not cover its frame. Cards
+    /// want the raised grey so an unloaded tile still reads as a plate; a
+    /// full-screen viewer wants black, so a fitted photo letterboxes into the
+    /// void instead of into a grey band.
+    var backdrop: Color = Theme.raised
 
     @State private var image: UIImage?
     @State private var failed = false
@@ -14,11 +19,13 @@ struct RemoteImage: View {
     init(
         source: AssetSource?,
         contentMode: ContentMode = .fill,
-        kind: AssetImageKind = .thumbnail
+        kind: AssetImageKind = .thumbnail,
+        backdrop: Color = Theme.raised
     ) {
         self.source = source
         self.contentMode = contentMode
         self.kind = kind
+        self.backdrop = backdrop
     }
 
     /// Transitional URL entry point for screens that still hold a signed URL.
@@ -27,7 +34,8 @@ struct RemoteImage: View {
         url: URL?,
         contentMode: ContentMode = .fill,
         assetId: String? = nil,
-        variant: ImageVariant = .thumbnail
+        variant: ImageVariant = .thumbnail,
+        backdrop: Color = Theme.raised
     ) {
         if let assetId {
             self.source = .remote(assetId: assetId, url: url)
@@ -36,12 +44,13 @@ struct RemoteImage: View {
         }
         self.contentMode = contentMode
         self.kind = variant == .thumbnail ? .thumbnail : .original
+        self.backdrop = backdrop
     }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                Theme.raised
+                backdrop
                 if let image {
                     Image(uiImage: image)
                         .resizable()

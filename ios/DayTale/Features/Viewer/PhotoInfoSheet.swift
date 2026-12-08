@@ -72,8 +72,13 @@ struct PhotoInfo: Hashable {
 
 /// Bottom sheet with the metadata the photo carries; long text wraps instead of
 /// truncating because filenames are the only way to tell similar shots apart.
+///
+/// `info` is optional on purpose. The sheet is presented the instant the button
+/// is tapped, and a sheet whose content is an empty `if let` renders as a blank
+/// full-height page — the payload arrives a beat later. A frame that is always
+/// there, filling in when it can, is the only version that never shows a void.
 struct PhotoInfoSheet: View {
-    let info: PhotoInfo
+    let info: PhotoInfo?
     let isLoading: Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -96,24 +101,35 @@ struct PhotoInfoSheet: View {
                 .accessibilityLabel("关闭")
             }
 
-            VStack(spacing: 12) {
-                row("文件名", info.filename, monospaced: false)
-                row("格式", info.format)
-                row("大小", Format.bytes(info.byteSize))
-                if let dimensions = info.dimensions {
-                    row("尺寸", dimensions)
+            if let info {
+                VStack(spacing: 12) {
+                    row("文件名", info.filename, monospaced: false)
+                    row("格式", info.format)
+                    row("大小", Format.bytes(info.byteSize))
+                    if let dimensions = info.dimensions {
+                        row("尺寸", dimensions)
+                    }
+                    row("拍摄时间", info.capturedAt ?? "未记录")
+                    row("设备", info.device ?? "未记录")
+                    if let lens = info.lens {
+                        row("镜头", lens)
+                    }
+                    if let location = info.location {
+                        row("位置", location, monospaced: false)
+                    }
                 }
-                row("拍摄时间", info.capturedAt ?? "未记录")
-                row("设备", info.device ?? "未记录")
-                if let lens = info.lens {
-                    row("镜头", lens)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .tint(Theme.muted)
+                    Text("正在读取照片信息…")
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
                 }
-                if let location = info.location {
-                    row("位置", location, monospaced: false)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if isLoading {
+            if isLoading, info != nil {
                 Text("正在读取原始照片的信息…")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
@@ -124,7 +140,6 @@ struct PhotoInfoSheet: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.paper)
-        .presentationDetents([.medium, .large])
     }
 
     private func row(_ label: String, _ value: String, monospaced: Bool = true) -> some View {
