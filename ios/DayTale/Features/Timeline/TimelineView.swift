@@ -20,8 +20,6 @@ struct TimelineView: View {
     @State private var cachedAt: Date?
     /// How far the page has been pulled up, for the title hand-off to the bar.
     @State private var scrollOffset: CGFloat = 0
-    @State private var descriptionTruncated = false
-    @State private var showsFullDescription = false
     @State private var showsDrift = false
 
     var body: some View {
@@ -168,16 +166,6 @@ struct TimelineView: View {
                 }
             }
         }
-        .sheet(isPresented: $showsFullDescription) {
-            AlbumDescriptionSheet(
-                title: shown.title,
-                text: shown.description ?? "",
-                counts: "\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片"
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-            .presentationBackground(Theme.paper)
-        }
         .sheet(isPresented: $isImporting) {
             ImportSheet(mode: .newMoment(shown))
                 .environment(app)
@@ -282,46 +270,15 @@ struct TimelineView: View {
                 .opacity(1 - titleCollapsed)
             }
 
-            if let description = shown.description, !description.isEmpty {
-                Text(description)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .background {
-                        // The hidden copy measures the untruncated text against
-                        // the two-line height it was given.
-                        ViewThatFits(in: .vertical) {
-                            Text(description)
-                                .font(.subheadline)
-                                .preference(key: DescriptionOverflowKey.self, value: false)
-                            Color.clear
-                                .preference(key: DescriptionOverflowKey.self, value: true)
-                        }
-                        .hidden()
-                    }
-                    .onPreferenceChange(DescriptionOverflowKey.self) { overflow in
-                        descriptionTruncated = overflow
-                    }
-            }
+            Text("\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
 
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(shown.momentCount) 个瞬间 · \(shown.photoCount) 张照片")
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
-                Spacer(minLength: 12)
-                if descriptionTruncated {
-                    Text("展开")
-                        .font(.caption)
-                        .foregroundStyle(Theme.accent)
-                }
+            if let description = shown.description, !description.isEmpty {
+                CollapsibleText(text: description)
             }
         }
         .padding(.top, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if descriptionTruncated { showsFullDescription = true }
-        }
     }
 
     /// Server page merged with whatever lives on this phone. Reading `revision`
@@ -522,41 +479,4 @@ private struct TimelineSnapshot: Codable {
     let album: AlbumSummary?
     let moments: [MomentSummary]
     let nextCursor: String?
-}
-
-/// The album blurb at full length, opened by tapping the two-line preview.
-private struct AlbumDescriptionSheet: View {
-    let title: String
-    let text: String
-    let counts: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.display(.title2))
-                .foregroundStyle(Theme.ink)
-            Text(counts)
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
-            ScrollView {
-                Text(text)
-                    .font(.body)
-                    .foregroundStyle(Theme.ink.opacity(0.86))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
-            }
-        }
-        .padding(.horizontal, 22)
-        .padding(.top, 22)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.paper)
-    }
-}
-
-private struct DescriptionOverflowKey: PreferenceKey {
-    static var defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) {
-        value = value || nextValue()
-    }
 }

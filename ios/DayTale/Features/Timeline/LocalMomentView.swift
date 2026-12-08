@@ -141,14 +141,16 @@ struct LocalMomentView: View {
                 .font(.system(size: 10))
                 .tracking(1.4)
                 .foregroundStyle(Theme.muted)
-            HStack(alignment: .center, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
                 Text(record.title)
                     .font(.display(.largeTitle))
                     .foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+                // Trailing, not tucked behind the last word: a title that wraps
+                // would otherwise push the action into the middle of the line.
                 if needsBackup {
                     backupButton
                 }
-                Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
                 Text("\(refs.count) 张照片")
@@ -162,9 +164,7 @@ struct LocalMomentView: View {
                     .background(Theme.raised, in: Capsule())
             }
             if let details = record.details, !details.isEmpty {
-                Text(details)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
+                CollapsibleText(text: details)
                     .padding(.top, 2)
             }
         }

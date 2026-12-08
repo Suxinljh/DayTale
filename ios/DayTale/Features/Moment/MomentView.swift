@@ -493,37 +493,33 @@ struct MomentView: View {
         min(max(scrollOffset / 36, 0), 1)
     }
 
+    /// Same arrangement as the local moment page: date, title, counts, blurb —
+    /// all flush left. Two readings of a moment should not move the text around.
     private var header: some View {
-        // Centred like the featured page's heading: title first, then the
-        // date · count line under it.
-        VStack(alignment: .center, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Format.eventDate(shown.eventDate))
+                .font(.system(size: 10))
+                .tracking(1.4)
+                .foregroundStyle(Theme.muted)
+
             Text(shown.title)
-                .font(.display(.title))
+                .font(.display(.largeTitle))
                 .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(.leading)
                 // Crossfades into the bar's copy instead of repeating it.
                 .opacity(1 - titleCollapsed)
-            HStack(spacing: 6) {
-                Text(Format.eventDate(shown.eventDate))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.muted)
-                Text("·")
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
-                Text("\(photoCount) 张照片")
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
-            }
+
+            Text("\(photoCount) 张照片")
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+
             if let description = shown.description, !description.isEmpty,
                !(isCompact && layout == "timeline") {
-                Text(description)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
+                CollapsibleText(text: description)
+                    .padding(.top, 2)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18)
         .padding(.top, 10)
     }

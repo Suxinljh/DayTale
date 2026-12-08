@@ -120,3 +120,70 @@ struct PhotoSelectionMark: View {
         }
     }
 }
+
+
+/// Two-line description that opens in place. The hidden copy behind the visible
+/// text measures whether anything is actually hidden, so a short blurb gets no
+/// toggle and no extra row.
+struct CollapsibleText: View {
+    let text: String
+    var lineLimit = 2
+    var font: Font = .subheadline
+    var color: Color = Theme.muted
+
+    @State private var expanded = false
+    @State private var truncated = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(text)
+                .font(font)
+                .foregroundStyle(color)
+                .multilineTextAlignment(.leading)
+                .lineLimit(expanded ? nil : lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    ViewThatFits(in: .vertical) {
+                        Text(text)
+                            .font(font)
+                            .preference(key: DescriptionOverflowKey.self, value: false)
+                        Color.clear
+                            .preference(key: DescriptionOverflowKey.self, value: true)
+                    }
+                    .hidden()
+                }
+                .onPreferenceChange(DescriptionOverflowKey.self) { overflow in
+                    // While expanded the frame fits everything, so the measurement
+                    // says "no overflow". Keeping the collapsed answer is what
+                    // leaves a 收起 control on screen.
+                    if !expanded { truncated = overflow }
+                }
+                .onTapGesture {
+                    if truncated { toggle() }
+                }
+
+            if truncated {
+                Button(expanded ? "收起" : "展开") {
+                    toggle()
+                }
+                .font(.caption)
+                .foregroundStyle(Theme.accent)
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func toggle() {
+        withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+    }
+}
+
+private struct DescriptionOverflowKey: PreferenceKey {
+    static var defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
