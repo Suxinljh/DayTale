@@ -29,6 +29,12 @@ fun DayTaleApp(container: AppContainer) {
 
     LaunchedEffect(Unit) { session.bootstrap() }
 
+    // The pump is per-account: bind on sign-in, unbind on sign-out. Without this
+    // the backup engine never starts and "自动备份" silently does nothing.
+    LaunchedEffect(phase) {
+        container.bindAccount((phase as? SessionManager.Phase.SignedIn)?.user?.id)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()

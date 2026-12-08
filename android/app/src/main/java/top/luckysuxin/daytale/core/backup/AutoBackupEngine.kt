@@ -40,6 +40,7 @@ class AutoBackupEngine(
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     private val mutex = Mutex()
+    private var listening = false
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val retryAfter = mutableMapOf<String, Long>()
 
@@ -49,12 +50,22 @@ class AutoBackupEngine(
         }
     }
 
+    /**
+     * Idempotent: the root composable re-binds the account whenever the session
+     * phase changes, and a second callback registration would double every pump.
+     */
+    @Synchronized
     fun start() {
+        if (listening) return
+        listening = true
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         pump()
     }
 
+    @Synchronized
     fun stop() {
+        if (!listening) return
+        listening = false
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
     }
 

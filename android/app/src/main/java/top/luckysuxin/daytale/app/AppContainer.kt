@@ -88,7 +88,13 @@ class AppContainer(context: Context) {
      * one user, and a signed URL is a bearer token for one object.
      */
     fun bindAccount(userId: String?) {
-        if (userId != null) autoBackup.pump()
+        // Signed in: listen for the network and drain whatever is pending. Signed
+        // out: stop, so a deleted account never re-uploads on a stray callback.
+        if (userId != null) {
+            autoBackup.start()
+        } else {
+            autoBackup.stop()
+        }
         images.setAccount(userId)
         accessUrls.reset(userId)
         if (userId == null) {

@@ -279,7 +279,12 @@ private fun SettingsTab(
                 subtitle = "照片上传后才会离开这台手机。",
                 checked = autoBackup,
                 onChange = { enabled ->
-                    scope.launch { container.backupSettings.setAutoBackupEnabled(enabled) }
+                    scope.launch {
+                        container.backupSettings.setAutoBackupEnabled(enabled)
+                        // Turning the switch on is the user asking for it now, not
+                        // at the next launch: pump as soon as the value lands.
+                        if (enabled) container.autoBackup.pump()
+                    }
                 },
             )
             BackupSwitchRow(
@@ -287,7 +292,10 @@ private fun SettingsTab(
                 subtitle = if (wifiOnly) "移动数据下暂停上传。" else "也会使用移动数据。",
                 checked = wifiOnly,
                 onChange = { value ->
-                    scope.launch { container.backupSettings.setWifiOnly(value) }
+                    scope.launch {
+                        container.backupSettings.setWifiOnly(value)
+                        container.autoBackup.pump()
+                    }
                 },
             )
             LinkRow(

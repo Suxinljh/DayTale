@@ -150,6 +150,15 @@ class BackupCoordinator(
             }
         }
 
+        // Nothing landed and there was nothing there before: publishing now would
+        // hand the user an empty moment in the cloud (server answers 409 to that,
+        // but on the web it is invisible). Keep the draft and the reason instead.
+        if (failed > 0 && dao.doneCount(localId) == 0) {
+            _lastError.value = _lastError.value ?: "照片没有上传成功，稍后重试"
+            _progress.value = null
+            return failed
+        }
+
         _progress.value = Progress(localId, pending.size, pending.size, Progress.Phase.PUBLISHING)
         runCatching { service.publish(remoteId) }
             .onFailure { _lastError.value = it.message ?: "发布失败" }
