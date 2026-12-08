@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto backup keeps only the downgraded-mode library copies: they are the one
+     set of photo bytes the app owns. Naming an include makes every other file
+     path implicitly excluded, which also keeps the Keystore-wrapped session
+     token (files/auth/) off a new device — its Keystore key never travels. -->
+<full-backup-content>
+    <include domain="file" path="DayTaleLibrary/" />
+</full-backup-content>

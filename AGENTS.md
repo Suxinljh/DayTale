@@ -136,3 +136,28 @@ chore: move production domains into wrangler vars, keep localhost as dev overrid
 ## 11. Completion Report
 
 Report factually and briefly: what changed, the key files touched, any non-obvious decision, the validation commands actually executed with their results, and anything left unverified. Inspect the final diff before reporting completion.
+
+## 12. Android Client
+
+`android/` is a separate Gradle project (Kotlin + Jetpack Compose, package
+`top.luckysuxin.daytale`). It is **not** part of the `pnpm` pipeline — the
+commands in §4 do not compile it, and Gradle does not compile the Worker.
+
+```bash
+cd android
+./gradlew :app:assembleDebug          # debug APK
+./gradlew :app:testDebugUnitTest      # JVM unit tests
+./gradlew :app:lintDebug              # lint; errors fail the build
+```
+
+- Product behaviour is spec'd in `docs/prd/V2.0-Android/` (`PRD.md`,
+  `Technical-Spec.md`), reconciled against the iOS sources. When the two
+  disagree, `ios/DayTale/` wins — the iOS PRD is known to lag the code.
+- Requires JDK 17+ (21 used), Android SDK platform 35 / build-tools 35.0.0, and
+  a git-ignored `android/local.properties` with `sdk.dir` and
+  `daytale.apiBaseUrl` (`BuildConfig.API_BASE_URL`; debug defaults to
+  `http://10.0.2.2:5173`). See `android/README.md`.
+- It talks to the same Worker API as iOS: bearer token, `{ data, meta? }`
+  envelope, and `Origin: daytale://app` on every `/api/auth/*` call. No worker
+  or D1 change is needed to ship a client feature that iOS already has.
+- Styling comes only from `design/Tokens.kt`; dark theme only, no Material You.

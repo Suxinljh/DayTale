@@ -39,3 +39,15 @@ ios/DerivedData/
 xcuserdata/
 *.xcuserstate
 *.xcresult
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/.kotlin/
+android/app/release/
+android/keystore.properties
+android/captures/

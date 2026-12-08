@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A single 35 mm frame: white strip, punched perforations, accent image area.
+     Sized inside the 72dp adaptive-icon safe zone (26..82 of the 108 viewport). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,24 h40 a8,8 0 0 1 8,8 v44 a8,8 0 0 1 -8,8 h-40 a8,8 0 0 1 -8,-8 v-44 a8,8 0 0 1 8,-8 z" />
+    <!-- Perforations are the (black) background showing through the strip. -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M32,34 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M32,54 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M32,74 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M76,34 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M76,54 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M76,74 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 z" />
+    <path
+        android:fillColor="#AD5DF4"
+        android:pathData="M43,36 h22 a4,4 0 0 1 4,4 v28 a4,4 0 0 1 -4,4 h-22 a4,4 0 0 1 -4,-4 v-28 a4,4 0 0 1 4,-4 z" />
+</vector>

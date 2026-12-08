@@ -1,0 +1,257 @@
+package top.luckysuxin.daytale.design
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * The shared surfaces from `Components.swift`: one field style, one filled
+ * button, one empty state, one error state. Screens compose these instead of
+ * restyling Material components per page.
+ */
+@Composable
+fun DayTaleField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    singleLine: Boolean = true,
+    enabled: Boolean = true,
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = singleLine,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = DayTaleColors.Ink),
+        cursorBrush = SolidColor(DayTaleColors.Accent),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+        decorationBox = { inner ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(DayTaleShapes.control)
+                    .background(DayTaleColors.Raised)
+                    .border(1.dp, DayTaleColors.Line, DayTaleShapes.control)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = DayTaleColors.Muted,
+                    )
+                }
+                inner()
+            }
+        },
+    )
+}
+
+@Composable
+fun FilledButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .clip(DayTaleShapes.control)
+            .background(
+                if (enabled && !busy) DayTaleColors.Accent
+                else DayTaleColors.Muted.copy(alpha = 0.35f),
+            )
+            .clickable(enabled = enabled && !busy, onClick = onClick)
+            .padding(vertical = 15.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = DayTaleColors.Ink,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = DayTaleColors.Ink,
+            )
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title.uppercase(),
+        modifier = modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+        color = DayTaleColors.Muted,
+    )
+}
+
+@Composable
+fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, color = DayTaleColors.Ink)
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = DayTaleColors.Muted,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = DayTaleColors.Muted,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "重试",
+            style = MaterialTheme.typography.labelLarge,
+            color = DayTaleColors.Accent,
+            modifier = Modifier
+                .clip(DayTaleShapes.control)
+                .border(1.dp, DayTaleColors.Line, DayTaleShapes.control)
+                .clickable(onClick = onRetry)
+                .padding(horizontal = 18.dp, vertical = 9.dp),
+        )
+    }
+}
+
+/**
+ * The circular chrome the iOS app wraps around icon buttons. Android has no
+ * system glass effect, so this is the documented fallback: a raised disc with a
+ * hairline, never a third-party blur.
+ */
+@Composable
+fun GlassDisc(
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(DayTaleColors.Raised)
+            .border(1.dp, DayTaleColors.Line, CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+/** A row inside a shared card: no background of its own, just the chevron. */
+@Composable
+fun LinkRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailing: String? = null,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) DayTaleColors.Ink else DayTaleColors.Muted,
+            )
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Muted)
+            }
+        }
+        if (trailing != null) {
+            Text(trailing, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Muted)
+        }
+        Text("›", style = MaterialTheme.typography.bodyMedium, color = DayTaleColors.Muted)
+    }
+}
+
+@Composable
+fun MessageLine(text: String, isError: Boolean, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (isError) DayTaleColors.Danger else DayTaleColors.Muted,
+    )
+}
+
+@Composable
+fun TextLink(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        text = text,
+        modifier = modifier.clickable(onClick = onClick),
+        style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+        color = DayTaleColors.Ink,
+    )
+}
