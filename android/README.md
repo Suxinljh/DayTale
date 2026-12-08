@@ -116,6 +116,10 @@ spinner and the first-load spinner never fight.
 The viewer also drags down to close while the photo is at fit scale; a zoomed
 photo keeps that gesture for panning.
 
-Still open (tracked in `docs/prd/V2.0-Android/PRD.md`): the title hand-off
-between the in-page and top-bar titles, and the Play Store compliance material
-for M6.
+The album timeline now hands its title from the scrolling hero to the top bar
+over 36 dp, and an unreadable local photo says 「不可访问」 instead of showing a
+blank tile.
+
+`PLAY-COMPLIANCE.md` is the M6 checklist: permissions declaration, Data safety
+answers, account-deletion entry points and the pre-submit matrix. Fill in the
+public privacy-policy and account-deletion URLs before submitting.
