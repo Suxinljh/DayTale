@@ -71,11 +71,7 @@ struct TrashView: View {
         }
         .refreshable { await load(reset: true) }
         .task { if items.isEmpty { await load(reset: true) } }
-        .confirmationDialog(
-            "清空回收站？",
-            isPresented: $isConfirmingEmpty,
-            titleVisibility: .visible
-        ) {
+        .alert("清空回收站？", isPresented: $isConfirmingEmpty) {
             Button("永久删除全部", role: .destructive) {
                 Task { await emptyTrash() }
             }
@@ -83,13 +79,12 @@ struct TrashView: View {
         } message: {
             Text("清空后无法恢复，云端文件会被删除。")
         }
-        .confirmationDialog(
+        .alert(
             "永久删除这一项？",
             isPresented: Binding(
                 get: { isConfirmingPurge != nil },
                 set: { if !$0 { isConfirmingPurge = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("永久删除", role: .destructive) {
                 if let item = isConfirmingPurge {

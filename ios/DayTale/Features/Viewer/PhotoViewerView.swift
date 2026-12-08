@@ -21,6 +21,10 @@ struct PhotoViewerView: View {
     @State private var isBusy = false
     @State private var successPulse = 0
     @State private var errorPulse = 0
+    /// The chrome (close, count, the four actions) on show. One tap on the
+    /// photo takes it away, the next brings it back — the photo is the subject,
+    /// the controls are furniture.
+    @State private var chromeShown = true
 
     @Environment(\.dismiss) private var dismiss
 
@@ -40,7 +44,7 @@ struct PhotoViewerView: View {
 
             TabView(selection: $index) {
                 ForEach(Array(assets.enumerated()), id: \.element.id) { position, asset in
-                    ZoomablePhoto(url: originalURL(for: asset))
+                    ZoomablePhoto(url: originalURL(for: asset), onTap: toggleChrome)
                         .tag(position)
                 }
             }
@@ -70,6 +74,10 @@ struct PhotoViewerView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
+                // The top strip leaves with the bottom one, and leaves hit
+                // testing with it so a tap there reaches the photo again.
+                .opacity(chromeShown ? 1 : 0)
+                .allowsHitTesting(chromeShown)
 
                 Spacer()
 
@@ -101,10 +109,16 @@ struct PhotoViewerView: View {
                     .disabled(isDeleting || isBusy)
                 }
                 .padding(.bottom, 24)
+                .opacity(chromeShown ? 1 : 0)
+                .allowsHitTesting(chromeShown)
             }
         }
         .statusBarHidden()
-        .confirmationDialog("删除这张照片？", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+        // An alert, not a confirmation dialog: the dialog anchors itself to the
+        // button it came from (a tooltip with an arrow on iOS 26), which reads
+        // as a hint rather than a decision. A destructive choice belongs in the
+        // middle of the page, where it stops the eye.
+        .alert("删除这张照片？", isPresented: $isConfirmingDelete) {
             Button("删除", role: .destructive) {
                 Task { await deleteCurrent() }
             }
@@ -136,6 +150,13 @@ struct PhotoViewerView: View {
                 .presentationDetents([.fraction(0.5), .fraction(0.75)])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Theme.paper)
+        }
+    }
+
+    /// One tap on the photo: the chrome steps aside, or comes back.
+    private func toggleChrome() {
+        withAnimation(.easeInOut(duration: 0.22)) {
+            chromeShown.toggle()
         }
     }
 
@@ -264,20 +285,29 @@ struct PhotoViewerView: View {
 struct ZoomablePhoto: View {
     let source: AssetSource?
     var kind: AssetImageKind = .original
+    /// A single tap on the photo itself. The viewer uses it to hide its chrome;
+    /// screens with nothing to hide leave it out.
+    var onTap: (() -> Void)?
 
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
 
-    init(url: URL?) {
+    init(url: URL?, onTap: (() -> Void)? = nil) {
         self.source = AssetSource.remoteURL(url)
         self.kind = .original
+        self.onTap = onTap
     }
 
-    init(source: AssetSource?, kind: AssetImageKind = .original) {
+    init(
+        source: AssetSource?,
+        kind: AssetImageKind = .original,
+        onTap: (() -> Void)? = nil
+    ) {
         self.source = source
         self.kind = kind
+        self.onTap = onTap
     }
 
     var body: some View {
@@ -305,6 +335,10 @@ struct ZoomablePhoto: View {
                         }
                     }
                 }
+                // Declared after the double tap on purpose: SwiftUI holds a
+                // single tap until the second one fails to arrive, so zooming
+                // never doubles as a chrome toggle.
+                .onTapGesture { onTap?() }
         }
     }
 

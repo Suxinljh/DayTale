@@ -51,11 +51,7 @@ struct LocalMomentView: View {
         .fullScreenCover(isPresented: $showsViewer) {
             LocalPhotoViewer(refs: refs, startIndex: viewerIndex)
         }
-        .confirmationDialog(
-            "删除这个瞬间？",
-            isPresented: $isConfirmingDelete,
-            titleVisibility: .visible
-        ) {
+        .alert("删除这个瞬间？", isPresented: $isConfirmingDelete) {
             Button("删除", role: .destructive) { delete() }
             Button("取消", role: .cancel) {}
         } message: {
@@ -141,13 +137,12 @@ struct LocalMomentView: View {
                     }
             }
         }
-        .confirmationDialog(
+        .alert(
             "从瞬间移除这张照片？",
             isPresented: Binding(
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("移除", role: .destructive) {
                 if let ref = pendingRemoval { remove(ref) }
@@ -253,6 +248,9 @@ struct MissingPhotoTile: View {
 struct LocalPhotoViewer: View {
     let refs: [PhotoRef]
     @State private var index: Int
+    /// Same rule as the cloud viewer: one tap hides the close button, the next
+    /// brings it back.
+    @State private var chromeShown = true
 
     @Environment(\.dismiss) private var dismiss
 
@@ -266,8 +264,10 @@ struct LocalPhotoViewer: View {
             Color.black.ignoresSafeArea()
             TabView(selection: $index) {
                 ForEach(Array(refs.enumerated()), id: \.element.refId) { position, ref in
-                    ZoomablePhoto(source: ref.source, kind: .original)
-                        .tag(position)
+                    ZoomablePhoto(source: ref.source, kind: .original) {
+                        withAnimation(.easeInOut(duration: 0.22)) { chromeShown.toggle() }
+                    }
+                    .tag(position)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -285,6 +285,8 @@ struct LocalPhotoViewer: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
+            .opacity(chromeShown ? 1 : 0)
+            .allowsHitTesting(chromeShown)
         }
         .statusBarHidden()
     }

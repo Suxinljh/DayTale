@@ -46,11 +46,7 @@ struct CacheView: View {
                     .disabled(usage.total == 0)
             }
         }
-        .confirmationDialog(
-            "清理本地缓存？",
-            isPresented: $isConfirmingClear,
-            titleVisibility: .visible
-        ) {
+        .alert("清理本地缓存？", isPresented: $isConfirmingClear) {
             Button("清理", role: .destructive) { clearCache() }
             Button("取消", role: .cancel) {}
         } message: {

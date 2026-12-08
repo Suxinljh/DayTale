@@ -53,7 +53,7 @@ struct SettingsView: View {
             AccountDeletionView()
                 .environment(app)
         }
-        .confirmationDialog("退出登录？", isPresented: $showSignOut, titleVisibility: .visible) {
+        .alert("退出登录？", isPresented: $showSignOut) {
             Button("退出登录", role: .destructive) {
                 app.signOut()
             }

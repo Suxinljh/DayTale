@@ -178,7 +178,7 @@ struct TimelineView: View {
                 Task { await load(reset: true) }
             }
         }
-        .confirmationDialog("删除相册？", isPresented: $showDelete, titleVisibility: .visible) {
+        .alert("删除相册？", isPresented: $showDelete) {
             Button("删除相册", role: .destructive) {
                 Task { await deleteAlbum() }
             }

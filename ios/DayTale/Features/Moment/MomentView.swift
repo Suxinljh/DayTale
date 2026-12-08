@@ -416,11 +416,10 @@ struct MomentView: View {
         .sheet(isPresented: $isImporting) {
             ImportSheet(mode: .append(moment))
         }
-        .confirmationDialog(
-            "删除这个瞬间？",
-            isPresented: $isConfirmingDelete,
-            titleVisibility: .visible
-        ) {
+        // Centred, not anchored: iOS 26 renders a confirmation dialog as a
+        // tooltip hanging off the button, which reads as a hint rather than a
+        // decision. Destructive choices belong in the middle of the page.
+        .alert("删除这个瞬间？", isPresented: $isConfirmingDelete) {
             Button("删除", role: .destructive) {
                 Task { await deleteMoment() }
             }
