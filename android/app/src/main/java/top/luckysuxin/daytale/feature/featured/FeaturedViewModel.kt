@@ -147,10 +147,13 @@ class FeaturedViewModel(
                 .onSuccess { featuredId.value = it.featuredAlbumId }
                 .onFailure { if (failure == null) failure = it }
 
-            val switched = syncActive()
+            // A switch only restores the cached first page; the network copy is
+            // still pending, so the fetch runs on both paths. Skipping it here
+            // left `loading` (and the spinner) true forever on first open.
+            syncActive()
             val id = activeId.value
             if (id != null) {
-                if (!switched) fetch(id)
+                fetch(id)
             } else {
                 meta.update {
                     it.copy(

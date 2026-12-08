@@ -324,7 +324,7 @@ private fun FeaturedScreen(
                         text = "DayTale",
                         fontFamily = BrandFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
+                        fontSize = 32.sp,
                         color = DayTaleColors.Ink,
                     )
                     Text(
@@ -356,7 +356,7 @@ private fun FeaturedScreen(
                     )
                     Text(
                         text = state.activeAlbum?.title ?: "还没有相册",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
                         color = DayTaleColors.Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -417,7 +417,7 @@ private fun FeaturedScreen(
                         )
                         Text(
                             text = displayedAnchored?.title().orEmpty(),
-                            style = MaterialTheme.typography.displayMedium,
+                            style = MaterialTheme.typography.headlineMedium,
                             color = DayTaleColors.Ink,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -457,6 +457,13 @@ private fun FeaturedScreen(
                             }
                         },
                         height = 226.dp,
+                        onOpen = { strip ->
+                            when (val entry = state.entries.firstOrNull { it.id == strip.id }) {
+                                is TimelineEntry.Local -> onOpenLocal(entry.record.localId)
+                                is TimelineEntry.Cloud -> onOpenCloud(entry.moment)
+                                null -> Unit
+                            }
+                        },
                         insertAfterId = insertAnchorId,
                         slotContentVisible = slotContentVisible,
                         scrollEnabled = insertAnchorId == null,

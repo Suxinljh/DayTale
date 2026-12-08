@@ -82,6 +82,7 @@ fun FilmStrip(
     onFocusChange: (String) -> Unit,
     height: Dp,
     modifier: Modifier = Modifier,
+    onOpen: (StripMoment) -> Unit = {},
     insertAfterId: String? = null,
     slotContentVisible: Boolean = false,
     scrollEnabled: Boolean = true,
@@ -212,7 +213,10 @@ fun FilmStrip(
                             alpha = 0.42f + 0.58f * depth
                         }
                         .clip(RoundedCornerShape(16.dp))
-                        .background(DayTaleColors.Raised),
+                        .background(DayTaleColors.Raised)
+                        // The frame itself is the way into the moment, as on iOS;
+                        // the 查看 button was the only route before.
+                        .clickable { onOpen(moment) },
                 ) {
                     when (val cover = moment.cover) {
                         is CoverImage.Local -> LocalPhoto(
