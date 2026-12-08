@@ -9,7 +9,7 @@ const SUPPORT_EMAIL = "support@luckysuxin.top";
 const STEPS = [
   {
     title: "在应用内删除",
-    body: "打开 DayTale 客户端（Android 或 iOS），进入「设置 → 注销账号」，按提示输入当前密码并确认。这是最快的方式，提交后立即生效。",
+    body: "打开 DayTale 客户端（Android 或 iOS），进入「设置 → 注销账号」，按提示输入当前密码并确认。这是最快的方式，提交后账号会退出登录，数据按下方时限清理。",
   },
   {
     title: "通过邮件申请",
@@ -76,7 +76,7 @@ export function AccountDeletionPage() {
             <li>上传记录、容量统计与登录会话。</li>
           </ul>
           <p className="text-[13px] leading-[1.9] text-neutral-450">
-            账号删除后，服务器会在核验身份后 7 个工作日内完成删除或匿名化；
+            提交后，服务器会在核验身份后的 7 个工作日内完成删除或匿名化；
             设备本地的照片副本不在账号内，卸载应用或清理缓存即可移除。 处理规则见
             <Link
               to="/privacy"
