@@ -112,18 +112,21 @@ fun BackupSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatCard(
+                    edge = false,
                     label = "已在云端",
                     value = "${summary.backedUpMoments}",
                     note = "个瞬间",
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
+                    edge = false,
                     label = "待备份",
                     value = "${summary.pendingMoments}",
                     note = "个瞬间",
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
+                    edge = false,
                     label = "待传照片",
                     value = "${summary.pendingPhotos}",
                     note = "张",
@@ -135,7 +138,7 @@ fun BackupSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .cardSurface(),
+                    .cardSurface(edge = false),
             ) {
                 BackupSwitchRow(
                     title = "自动备份",

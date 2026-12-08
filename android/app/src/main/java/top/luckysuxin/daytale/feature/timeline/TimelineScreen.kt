@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +53,9 @@ import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.CoverStack
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
+import top.luckysuxin.daytale.design.DayTaleMenu
+import top.luckysuxin.daytale.design.DayTaleMenuDivider
+import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.GlassDisc
@@ -419,61 +420,23 @@ private fun AlbumMenu(
                 modifier = Modifier.size(18.dp),
             )
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            containerColor = DayTaleColors.Raised,
-        ) {
-            DropdownMenuItem(
-                text = { Text("编辑相册", color = DayTaleColors.Ink) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = PhosphorIcons.PencilSimple,
-                        contentDescription = null,
-                        tint = DayTaleColors.Ink,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    open = false
-                    onEdit()
-                },
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = if (featured) "取消精选" else "设为精选",
-                        color = DayTaleColors.Ink,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (featured) PhosphorIcons.StarFill else PhosphorIcons.Star,
-                        contentDescription = null,
-                        tint = DayTaleColors.Ink,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    open = false
-                    onToggleFeatured()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("删除相册", color = DayTaleColors.Danger) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = PhosphorIcons.Trash,
-                        contentDescription = null,
-                        tint = DayTaleColors.Danger,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    open = false
-                    confirmingDelete = true
-                },
-            )
+        DayTaleMenu(expanded = open, onDismissRequest = { open = false }) {
+            DayTaleMenuItem(text = "编辑相册", icon = PhosphorIcons.PencilSimple) {
+                open = false
+                onEdit()
+            }
+            DayTaleMenuItem(
+                text = if (featured) "取消精选" else "设为精选",
+                icon = if (featured) PhosphorIcons.StarFill else PhosphorIcons.Star,
+            ) {
+                open = false
+                onToggleFeatured()
+            }
+            DayTaleMenuDivider()
+            DayTaleMenuItem(text = "删除相册", icon = PhosphorIcons.Trash, danger = true) {
+                open = false
+                confirmingDelete = true
+            }
         }
     }
 

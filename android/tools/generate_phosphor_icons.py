@@ -46,6 +46,9 @@ ICONS = [
     "star-four",  # 精选 tab
     "image",  # 相册 tab
     "gear-six",  # 设置 tab
+    "fill:star-four",  # 精选 tab 选中
+    "fill:image",  # 相册 tab 选中
+    "fill:gear-six",  # 设置 tab 选中
     "pencil-simple",  # 编辑
     "trash",  # 删除
     "plus",  # 添加

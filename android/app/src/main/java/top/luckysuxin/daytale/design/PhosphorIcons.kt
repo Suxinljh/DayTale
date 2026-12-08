@@ -370,6 +370,131 @@ object PhosphorIcons {
         }.build()
     }
 
+    val StarFourFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorStarFourFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(240f, 128f)
+                arcToRelative(15.79f, 15.79f, 0f, false, true, -10.5f, 15f)
+                lineToRelative(-63.44f, 23.07f)
+                lineTo(143f, 229.5f)
+                arcToRelative(16f, 16f, 0f, false, true, -30f, 0f)
+                lineTo(89.94f, 166.06f)
+                lineTo(26.5f, 143f)
+                arcToRelative(16f, 16f, 0f, false, true, 0f, -30f)
+                lineTo(89.94f, 89.94f)
+                lineTo(113f, 26.5f)
+                arcToRelative(16f, 16f, 0f, false, true, 30f, 0f)
+                lineToRelative(23.07f, 63.44f)
+                lineTo(229.5f, 113f)
+                arcTo(15.79f, 15.79f, 0f, false, true, 240f, 128f)
+                close()
+            }
+        }.build()
+    }
+
+    val ImageFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorImageFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(216f, 40f)
+                horizontalLineTo(40f)
+                arcTo(16f, 16f, 0f, false, false, 24f, 56f)
+                verticalLineTo(200f)
+                arcToRelative(16f, 16f, 0f, false, false, 16f, 16f)
+                horizontalLineTo(216f)
+                arcToRelative(16f, 16f, 0f, false, false, 16f, -16f)
+                verticalLineTo(56f)
+                arcTo(16f, 16f, 0f, false, false, 216f, 40f)
+                close()
+                moveTo(156f, 88f)
+                arcToRelative(12f, 12f, 0f, true, true, -12f, 12f)
+                arcTo(12f, 12f, 0f, false, true, 156f, 88f)
+                close()
+                moveToRelative(60f, 112f)
+                horizontalLineTo(40f)
+                verticalLineTo(160.69f)
+                lineToRelative(46.34f, -46.35f)
+                arcToRelative(8f, 8f, 0f, false, true, 11.32f, 0f)
+                horizontalLineToRelative(0f)
+                lineTo(165f, 181.66f)
+                arcToRelative(8f, 8f, 0f, false, false, 11.32f, -11.32f)
+                lineToRelative(-17.66f, -17.65f)
+                lineTo(173f, 138.34f)
+                arcToRelative(8f, 8f, 0f, false, true, 11.31f, 0f)
+                lineTo(216f, 170.07f)
+                verticalLineTo(200f)
+                close()
+            }
+        }.build()
+    }
+
+    val GearSixFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorGearSixFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(237.94f, 107.21f)
+                arcToRelative(8f, 8f, 0f, false, false, -3.89f, -5.4f)
+                lineToRelative(-29.83f, -17f)
+                lineToRelative(-0.12f, -33.62f)
+                arcToRelative(8f, 8f, 0f, false, false, -2.83f, -6.08f)
+                arcToRelative(111.91f, 111.91f, 0f, false, false, -36.72f, -20.67f)
+                arcToRelative(8f, 8f, 0f, false, false, -6.46f, 0.59f)
+                lineTo(128f, 41.85f)
+                lineTo(97.88f, 25f)
+                arcToRelative(8f, 8f, 0f, false, false, -6.47f, -0.6f)
+                arcTo(111.92f, 111.92f, 0f, false, false, 54.73f, 45.15f)
+                arcToRelative(8f, 8f, 0f, false, false, -2.83f, 6.07f)
+                lineToRelative(-0.15f, 33.65f)
+                lineToRelative(-29.83f, 17f)
+                arcToRelative(8f, 8f, 0f, false, false, -3.89f, 5.4f)
+                arcToRelative(106.47f, 106.47f, 0f, false, false, 0f, 41.56f)
+                arcToRelative(8f, 8f, 0f, false, false, 3.89f, 5.4f)
+                lineToRelative(29.83f, 17f)
+                lineToRelative(0.12f, 33.63f)
+                arcToRelative(8f, 8f, 0f, false, false, 2.83f, 6.08f)
+                arcToRelative(111.91f, 111.91f, 0f, false, false, 36.72f, 20.67f)
+                arcToRelative(8f, 8f, 0f, false, false, 6.46f, -0.59f)
+                lineTo(128f, 214.15f)
+                lineTo(158.12f, 231f)
+                arcToRelative(7.91f, 7.91f, 0f, false, false, 3.9f, 1f)
+                arcToRelative(8.09f, 8.09f, 0f, false, false, 2.57f, -0.42f)
+                arcToRelative(112.1f, 112.1f, 0f, false, false, 36.68f, -20.73f)
+                arcToRelative(8f, 8f, 0f, false, false, 2.83f, -6.07f)
+                lineToRelative(0.15f, -33.65f)
+                lineToRelative(29.83f, -17f)
+                arcToRelative(8f, 8f, 0f, false, false, 3.89f, -5.4f)
+                arcTo(106.47f, 106.47f, 0f, false, false, 237.94f, 107.21f)
+                close()
+                moveTo(128f, 168f)
+                arcToRelative(40f, 40f, 0f, true, true, 40f, -40f)
+                arcTo(40f, 40f, 0f, false, true, 128f, 168f)
+                close()
+            }
+        }.build()
+    }
+
     val PencilSimple: ImageVector by lazy {
         ImageVector.Builder(
             name = "PhosphorPencilSimple",

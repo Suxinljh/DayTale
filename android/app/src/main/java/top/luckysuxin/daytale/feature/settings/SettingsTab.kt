@@ -218,7 +218,7 @@ private fun SettingsHome(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .cardSurface()
+                .cardSurface(edge = false)
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -258,7 +258,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .cardSurface(),
+                .cardSurface(edge = false),
         ) {
             LinkRow(
                 title = "精选相册",
@@ -286,18 +286,21 @@ private fun SettingsHome(
         if (storage != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatCard(
+                    edge = false,
                     label = "已使用",
                     value = Format.bytes(storage.bytesUsed),
                     note = "共 ${Format.bytes(storage.bytesLimit)}",
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
+                    edge = false,
                     label = "照片",
                     value = "${storage.photoCount} 张",
                     note = "已上传",
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
+                    edge = false,
                     label = "上传中",
                     value = "${storage.pendingPhotoCount} 张",
                     note = if (storage.pendingPhotoCount > 0) {
@@ -320,7 +323,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .cardSurface(),
+                .cardSurface(edge = false),
         ) {
             LinkRow(
                 title = "备份设置",
@@ -338,7 +341,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .cardSurface(),
+                .cardSurface(edge = false),
         ) {
             LinkRow(
                 title = "已删除的内容",
@@ -352,7 +355,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .cardSurface(),
+                .cardSurface(edge = false),
         ) {
             LinkRow(
                 title = "图片缓存",
@@ -365,7 +368,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .cardSurface(),
+                .cardSurface(edge = false),
         ) {
             LinkRow(
                 title = if (passwordSet == false) "设置密码" else "修改密码",

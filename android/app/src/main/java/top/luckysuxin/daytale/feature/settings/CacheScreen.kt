@@ -77,18 +77,21 @@ fun CacheScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatCard(
+                    edge = false,
                     label = "缩略图",
                     value = Format.bytes(usage.thumbnails),
                     note = "上限 200 MB",
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
+                    edge = false,
                     label = "原图",
                     value = Format.bytes(usage.originals),
                     note = "上限 300 MB",
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
+                    edge = false,
                     label = "合计",
                     value = Format.bytes(usage.total),
                     note = "上限 500 MB",
@@ -100,7 +103,7 @@ fun CacheScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .cardSurface()
+                    .cardSurface(edge = false)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

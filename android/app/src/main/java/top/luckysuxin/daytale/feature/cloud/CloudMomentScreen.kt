@@ -56,6 +56,8 @@ import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.GlassGroup
+import top.luckysuxin.daytale.design.GlassGroupAction
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.RemotePhoto
 import top.luckysuxin.daytale.feature.common.appContainer
@@ -92,6 +94,7 @@ fun CloudMomentScreen(
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
@@ -342,16 +345,49 @@ fun CloudMomentScreen(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            LayoutGlyph(layout = layout) {
-                switchLayout(
-                    if (layout == CloudLayout.GRID) CloudLayout.FILM else CloudLayout.GRID,
+            // Layout switch and the menu are peers, so they share one capsule:
+            // two separate discs read as two unrelated toolbars.
+            Box {
+                GlassGroup {
+                    GlassGroupAction(
+                        onClick = {
+                            switchLayout(
+                                if (layout == CloudLayout.GRID) {
+                                    CloudLayout.FILM
+                                } else {
+                                    CloudLayout.GRID
+                                },
+                            )
+                        },
+                    ) {
+                        Icon(
+                            imageVector = if (layout == CloudLayout.FILM) {
+                                PhosphorIcons.SquaresFour
+                            } else {
+                                PhosphorIcons.Slideshow
+                            },
+                            contentDescription = "切换排列",
+                            tint = DayTaleColors.Ink,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    GlassGroupAction(onClick = { menuOpen = true }) {
+                        Icon(
+                            imageVector = PhosphorIcons.DotsThree,
+                            contentDescription = "更多",
+                            tint = DayTaleColors.Ink,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                MomentMenu(
+                    expanded = menuOpen,
+                    onDismiss = { menuOpen = false },
+                    onEdit = { editing = true },
+                    onDelete = { confirmingDelete = true },
+                    onAddPhotos = { addingPhotos = true },
                 )
             }
-            MomentMenu(
-                onEdit = { editing = true },
-                onDelete = { confirmingDelete = true },
-                onAddPhotos = { addingPhotos = true },
-            )
         }
     }
 

@@ -258,7 +258,7 @@ private fun TrashRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .cardSurface()
+            .cardSurface(edge = false)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

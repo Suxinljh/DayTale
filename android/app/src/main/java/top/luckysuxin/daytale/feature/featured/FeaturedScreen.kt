@@ -9,21 +9,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ModalBottomSheet
@@ -50,6 +54,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -74,6 +79,7 @@ import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.FilledButton
 import top.luckysuxin.daytale.design.OfflineBanner
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.cloud.CloudMomentScreen
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.common.containerViewModel
@@ -291,6 +297,10 @@ private fun FeaturedScreen(
         null
     }
 
+    // The slot has its own back: a tap elsewhere closes it, but a phone user
+    // reaching for the system back expects the same thing.
+    BackHandler(enabled = insertAnchorId != null) { cancelInsert() }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -314,224 +324,195 @@ private fun FeaturedScreen(
             onRefresh = vm::refresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = DayTaleDimens.screenPadding)
-                .padding(top = 8.dp, bottom = 120.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            // Three bands, top to bottom: the titles, the reel, the pair of
+            // actions. Everything but the masthead centres, so the page reads as
+            // one column instead of a left stack over an empty bottom third.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = DayTaleDimens.screenPadding)
+                    .padding(top = 8.dp, bottom = 10.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "DayTale",
-                        fontFamily = BrandFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 32.sp,
-                        color = DayTaleColors.Ink,
-                    )
-                    Text(
-                        text = "一个瞬间，一段时光。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DayTaleColors.Muted,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "DayTale",
+                            fontFamily = BrandFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 32.sp,
+                            color = DayTaleColors.Ink,
+                        )
+                        Text(
+                            text = "一个瞬间，一段时光。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DayTaleColors.Muted,
+                        )
+                    }
+                    BackupBadge(mode = badgeMode, onClick = { showBackupSheet = true })
                 }
-                BackupBadge(mode = badgeMode, onClick = { showBackupSheet = true })
-            }
 
-            Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(
+                AlbumHeading(
+                    title = state.activeAlbum?.title ?: "还没有相册",
+                    canSwitch = state.albums.isNotEmpty(),
+                    onSwitch = { showAlbumSheet = true },
+                )
+
+                if (state.stale && state.staleAt > 0) {
+                    Spacer(Modifier.height(12.dp))
+                    OfflineBanner(savedAt = state.staleAt)
+                }
+
+                // The middle band owns the leftover height: the reel sits in its
+                // centre, and it only scrolls when a short screen cannot hold it.
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(enabled = state.albums.isNotEmpty()) { showAlbumSheet = true },
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "精选相册",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DayTaleColors.Muted,
-                    )
-                    Text(
-                        text = state.activeAlbum?.title ?: "还没有相册",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = DayTaleColors.Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (state.albums.isNotEmpty()) {
-                    Text(
-                        text = "更换",
-                        modifier = Modifier
-                            .clip(DayTaleShapes.control)
-                            .border(1.dp, DayTaleColors.Line, DayTaleShapes.control)
-                            .clickable { showAlbumSheet = true }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DayTaleColors.Ink,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            if (state.stale && state.staleAt > 0) {
-                OfflineBanner(savedAt = state.staleAt)
-                Spacer(Modifier.height(12.dp))
-            }
-
-            when {
-                state.loading && state.entries.isEmpty() -> Box(
-                    modifier = Modifier
                         .fillMaxWidth()
-                        .height(240.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(top = 6.dp),
                 ) {
-                    CircularProgressIndicator(
-                        color = DayTaleColors.Muted,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                state.error != null && state.entries.isEmpty() -> ErrorState(
-                    message = state.error.orEmpty(),
-                    onRetry = vm::refresh,
-                )
-                state.entries.isEmpty() -> EmptyState(
-                    title = "这里还很安静",
-                    message = if (state.activeAlbum == null) {
-                        "先在「相册」里创建一个相册，把照片留成故事。"
-                    } else {
-                        "这个相册还没有瞬间。点「添加」，把今天放进来。"
-                    },
-                )
-                else -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = displayedDate(displayedAnchored),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DayTaleColors.Muted,
-                        )
-                        Text(
-                            text = displayedAnchored?.title().orEmpty(),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = DayTaleColors.Ink,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        displayedAnchored?.detail()?.takeIf { it.isNotBlank() }?.let { detail ->
-                            Text(
-                                text = detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DayTaleColors.Muted,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                    val bandHeight = maxHeight
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = maxHeight),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        when {
+                            state.loading && state.entries.isEmpty() -> Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(240.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    color = DayTaleColors.Muted,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            state.error != null && state.entries.isEmpty() -> ErrorState(
+                                message = state.error.orEmpty(),
+                                onRetry = vm::refresh,
                             )
-                        }
-                        Text(
-                            text = "${displayedAnchored?.photoCount() ?: 0} 张照片" +
-                                if (displayedAnchored is TimelineEntry.Local &&
-                                    displayedAnchored.record.remoteMomentId == null
-                                ) {
-                                    " · 尚未备份"
+                            state.entries.isEmpty() -> EmptyState(
+                                title = "这里还很安静",
+                                message = if (state.activeAlbum == null) {
+                                    "先在「相册」里创建一个相册，把照片留成故事。"
                                 } else {
-                                    ""
+                                    "这个相册还没有瞬间。点「添加」，把今天放进来。"
                                 },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DayTaleColors.Muted,
-                        )
-                    }
+                            )
+                            else -> {
+                                MomentCaption(entry = displayedAnchored)
+                                Spacer(Modifier.height(14.dp))
+                                FilmStrip(
+                                    moments = stripMoments,
+                                    focusedId = focusedId,
+                                    onFocusChange = { id ->
+                                        if (focusedId != id) {
+                                            focusedId = id
+                                            haptic.performHapticFeedback(
+                                                HapticFeedbackType.TextHandleMove,
+                                            )
+                                        }
+                                    },
+                                    // Never taller than the band it lives in, so a
+                                    // short screen shrinks the reel instead of
+                                    // scrolling a poster-size strip.
+                                    height = (bandHeight - 96.dp)
+                                        .coerceAtMost(stripHeight)
+                                        .coerceAtLeast(140.dp),
+                                    onOpen = { strip ->
+                                        val entry = state.entries.firstOrNull {
+                                            it.id == strip.id
+                                        }
+                                        when (entry) {
+                                            is TimelineEntry.Local ->
+                                                onOpenLocal(entry.record.localId)
+                                            is TimelineEntry.Cloud ->
+                                                onOpenCloud(entry.moment)
+                                            null -> Unit
+                                        }
+                                    },
+                                    insertAfterId = insertAnchorId,
+                                    slotContentVisible = slotContentVisible,
+                                    scrollEnabled = insertAnchorId == null,
+                                    onSlotBounds = { slotRect = it },
+                                    onSlotTap = {
+                                        val album = state.activeAlbum
+                                        if (album != null) onImport(album.id)
+                                    },
+                                    onReachEnd = vm::loadMore,
+                                )
 
-                    Spacer(Modifier.height(14.dp))
+                                actionError?.let {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DayTaleColors.Danger,
+                                    )
+                                }
 
-                    FilmStrip(
-                        moments = stripMoments,
-                        focusedId = focusedId,
-                        onFocusChange = { id ->
-                            if (focusedId != id) {
-                                focusedId = id
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (state.activeAlbum == null) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = "先在「相册」里创建一个相册，才能添加瞬间。",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DayTaleColors.Muted,
+                                    )
+                                }
                             }
-                        },
-                        height = stripHeight,
-                        onOpen = { strip ->
-                            when (val entry = state.entries.firstOrNull { it.id == strip.id }) {
-                                is TimelineEntry.Local -> onOpenLocal(entry.record.localId)
-                                is TimelineEntry.Cloud -> onOpenCloud(entry.moment)
-                                null -> Unit
-                            }
-                        },
-                        insertAfterId = insertAnchorId,
-                        slotContentVisible = slotContentVisible,
-                        scrollEnabled = insertAnchorId == null,
-                        onSlotBounds = { slotRect = it },
-                        onSlotTap = {
-                            val album = state.activeAlbum
-                            if (album != null) onImport(album.id)
-                        },
-                        onReachEnd = vm::loadMore,
-                    )
-
-                    actionError?.let {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DayTaleColors.Danger,
-                        )
-                    }
-
-                    if (state.activeAlbum == null) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "先在「相册」里创建一个相册，才能添加瞬间。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DayTaleColors.Muted,
-                        )
+                        }
                     }
                 }
-            }
-        }
 
-        }
-
-        // The pair sits above the dock rather than trailing the content: with the
-        // strip centred, a trailing row left the bottom third of a tall phone empty.
-        if (state.entries.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = DayTaleDimens.screenPadding, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SquareAction(
-                    label = "查看",
-                    enabled = displayed != null && insertAnchorId == null,
-                    onClick = {
-                        when (val entry = displayed) {
-                            is TimelineEntry.Local -> onOpenLocal(entry.record.localId)
-                            is TimelineEntry.Cloud -> onOpenCloud(entry.moment)
-                            null -> Unit
+                if (state.entries.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // While the slot is open the pair is meaningless — one of
+                        // them is already flying — so it becomes the way back.
+                        if (insertAnchorId != null) {
+                            CancelAddButton(onClick = ::cancelInsert)
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SquareAction(
+                                    label = "查看",
+                                    enabled = displayed != null,
+                                    onClick = {
+                                        when (val entry = displayed) {
+                                            is TimelineEntry.Local ->
+                                                onOpenLocal(entry.record.localId)
+                                            is TimelineEntry.Cloud ->
+                                                onOpenCloud(entry.moment)
+                                            null -> Unit
+                                        }
+                                    },
+                                ) { EyeGlyph() }
+                                SquareAction(
+                                    label = "添加",
+                                    enabled = state.activeAlbum != null,
+                                    onClick = ::beginInsert,
+                                    modifier = Modifier.onGloballyPositioned {
+                                        buttonRect = it.boundsInWindow()
+                                    },
+                                ) { AddGlyph() }
+                            }
                         }
-                    },
-                ) { EyeGlyph() }
-                SquareAction(
-                    label = "添加",
-                    enabled = state.activeAlbum != null && insertAnchorId == null,
-                    onClick = ::beginInsert,
-                    modifier = Modifier.onGloballyPositioned {
-                        buttonRect = it.boundsInWindow()
-                    },
-                ) { AddGlyph() }
+                    }
+                }
             }
         }
 
@@ -616,6 +597,110 @@ private fun FeaturedScreen(
                 scope.launch { container.nudge.dismissForever() }
                 showNudge = false
             },
+        )
+    }
+}
+
+/**
+ * The featured album, centred under the masthead. The switch moved from a right
+ * -hand pill to a chip under the title: a button parked at the edge broke the
+ * single centred column the page is built on.
+ */
+@Composable
+private fun AlbumHeading(title: String, canSwitch: Boolean, onSwitch: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = "精选相册",
+            style = MaterialTheme.typography.labelSmall,
+            color = DayTaleColors.Muted,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = DayTaleColors.Ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (canSwitch) {
+            Text(
+                text = "更换",
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clip(CircleShape)
+                    .border(0.8.dp, DayTaleColors.Line, CircleShape)
+                    .clickable(onClick = onSwitch)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = DayTaleColors.Muted,
+            )
+        }
+    }
+}
+
+/** Date, title, blurb and count of the moment in focus — centred as one block. */
+@Composable
+private fun MomentCaption(entry: TimelineEntry?) {
+    Text(
+        text = displayedDate(entry),
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+        color = DayTaleColors.Muted,
+    )
+    Text(
+        text = entry?.title().orEmpty(),
+        modifier = Modifier.padding(top = 6.dp),
+        style = MaterialTheme.typography.headlineMedium,
+        color = DayTaleColors.Ink,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    entry?.detail()?.takeIf { it.isNotBlank() }?.let { detail ->
+        Text(
+            text = detail,
+            modifier = Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = DayTaleColors.Muted,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val unbacked = entry is TimelineEntry.Local && entry.record.remoteMomentId == null
+    Text(
+        text = "${entry?.photoCount() ?: 0} 张照片" + if (unbacked) " · 尚未备份" else "",
+        modifier = Modifier.padding(top = 6.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = DayTaleColors.Muted,
+    )
+}
+
+/** The way out of the insert slot; the pair of actions stands down while it is open. */
+@Composable
+private fun CancelAddButton(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(DayTaleColors.Raised)
+            .border(0.8.dp, DayTaleColors.Line, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = PhosphorIcons.X,
+            contentDescription = null,
+            tint = DayTaleColors.Ink,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = "取消添加",
+            style = MaterialTheme.typography.labelLarge,
+            color = DayTaleColors.Ink,
         )
     }
 }

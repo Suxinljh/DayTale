@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -44,11 +47,14 @@ import androidx.compose.ui.unit.sp
  * one modifier, so a card cannot be built three slightly different ways. The rim
  * is what makes it read on paper-black — a #1B1B1E fill on its own has no edge.
  */
-fun Modifier.cardSurface(shape: RoundedCornerShape = DayTaleShapes.card): Modifier =
+fun Modifier.cardSurface(
+    shape: RoundedCornerShape = DayTaleShapes.card,
+    edge: Boolean = true,
+): Modifier =
     this
         .clip(shape)
         .background(DayTaleColors.Card)
-        .border(0.8.dp, DayTaleColors.CardEdge, shape)
+        .then(if (edge) Modifier.border(0.8.dp, DayTaleColors.CardEdge, shape) else Modifier)
 
 /**
  * The shared surfaces from `Components.swift`: one field style, one filled
@@ -253,6 +259,56 @@ fun GlassDisc(
 
 /** A row inside a shared card: no background of its own, just the chevron. */
 /**
+ * Two glass discs joined into one capsule, so a pair of peer controls reads as
+ * one object instead of two floating buttons (`MomentView`'s layout switch and
+ * the moment menu). Children are [GlassGroupAction]s.
+ */
+@Composable
+fun GlassGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.05f),
+                    ),
+                ),
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.06f),
+                    ),
+                ),
+                shape = CircleShape,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** One tap target inside a [GlassGroup]; square so the pair stays a capsule. */
+@Composable
+fun RowScope.GlassGroupAction(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(44.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+/**
  * A labelled switch inside a raised card. Backup has two of these and the
  * settings page is the only place they live, but the shape is shared.
  */
@@ -370,10 +426,11 @@ fun StatCard(
     value: String,
     note: String? = null,
     modifier: Modifier = Modifier,
+    edge: Boolean = true,
 ) {
     Column(
         modifier = modifier
-            .cardSurface()
+            .cardSurface(edge = edge)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

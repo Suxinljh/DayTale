@@ -153,6 +153,8 @@ fun PhotoPager(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // Close on the left, the count on the right: the page
+                        // number is a status, not a label for the close button.
                         GlassDisc(onClick = onClose) {
                             Icon(
                                 imageVector = PhosphorIcons.X,
@@ -161,13 +163,12 @@ fun PhotoPager(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        Box(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${pagerState.currentPage + 1} / $count",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DayTaleColors.Muted,
-                            )
-                        }
+                        Box(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "${pagerState.currentPage + 1} / $count",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DayTaleColors.Muted,
+                        )
                         trailing?.invoke()
                     }
                 }
@@ -184,7 +185,9 @@ fun PhotoPager(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(bottom = 24.dp, start = 20.dp, end = 20.dp),
+                            // 24dp left the discs' labels brushing the gesture bar;
+                            // the rail now sits clear of it with room to read.
+                            .padding(bottom = 40.dp, start = 20.dp, end = 20.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         bottom(pagerState.currentPage)

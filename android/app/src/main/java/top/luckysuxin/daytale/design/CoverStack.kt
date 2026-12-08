@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 
 /**
  * One tile of a cover stack. A moment can mix the two: photos taken now live in
@@ -29,53 +28,49 @@ sealed interface CoverImage {
 }
 
 /**
- * Three photos fanned like snapshots on a tray (`CoverStack.swift`, which in
- * turn follows the Web). Every size is a fraction of the frame's short side, so
- * the same numbers work for the album wall, the timeline card and the picker
- * thumbnails; the tiles are clipped by the tray instead of bleeding past it.
+ * Three photos fanned like snapshots on a tray, matching the Web's
+ * `CoverStack` (`src/components/ui/cover-stack.tsx`): the front photo is 46 % of
+ * the frame, the two behind are 36 % and sit 9 % in from each edge, centred
+ * slightly below the middle and turned 7° away.
+ *
+ * The tray is a quiet fill with no rim — on the Web the photos float on a 3.5 %
+ * white wash, and the ring around each photo is what separates them. Sizes are
+ * fractions of the frame's width, so the album wall, the timeline card and the
+ * picker thumbnails all get the same silhouette.
  */
 @Composable
 fun CoverStack(
     sources: List<CoverImage?>,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 16.dp,
 ) {
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(DayTaleColors.Card)
-            .border(0.8.dp, DayTaleColors.CardEdge, RoundedCornerShape(cornerRadius)),
+            .background(Color.White.copy(alpha = 0.035f)),
         contentAlignment = Alignment.Center,
     ) {
-        val side = min(maxWidth, maxHeight)
-        // The covers carry the card: at 46 % of the frame the album grid read as
-        // an empty grey square. They now fill most of it, so the photo is the
-        // tile and the tray is only the mat around it.
-        val behind = side * 0.62f
-        val front = side * 0.82f
-        // Centre of each back card sits 23 % of the frame off-centre and a touch
-        // below the middle, as on iOS.
-        val spread = side * 0.15f
-        val drop = side * 0.05f
-        val tileRadius = side * 0.035f
+        val width = maxWidth
+        val side = width * 0.36f
+        val front = width * 0.46f
+        // Centre of a back tile sits 27 % of the frame from the left edge, i.e.
+        // 23 % left of centre; both start a touch below the middle.
+        val spread = width * 0.23f
+        val drop = maxHeight * 0.06f
 
         Tile(
             source = sources.getOrNull(1),
-            size = behind,
-            radius = tileRadius,
-            modifier = Modifier
-                .offset(x = -spread, y = drop)
-                .rotate(-7f),
+            size = side,
+            radius = 9.dp,
+            modifier = Modifier.offset(x = -spread, y = drop).rotate(-7f),
         )
         Tile(
             source = sources.getOrNull(2),
-            size = behind,
-            radius = tileRadius,
-            modifier = Modifier
-                .offset(x = spread, y = drop)
-                .rotate(7f),
+            size = side,
+            radius = 9.dp,
+            modifier = Modifier.offset(x = spread, y = drop).rotate(7f),
         )
-        Tile(source = sources.getOrNull(0), size = front, radius = tileRadius)
+        Tile(source = sources.getOrNull(0), size = front, radius = 9.dp)
     }
 }
 
@@ -98,7 +93,7 @@ private fun Tile(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(DayTaleColors.Raised)
-                    .border(2.dp, DayTaleColors.Line, shape),
+                    .border(1.dp, DayTaleColors.Line, shape),
             )
         } else {
             when (source) {
@@ -116,11 +111,12 @@ private fun Tile(
                     contentScale = ContentScale.Crop,
                 )
             }
-            // The hairline is what separates a photo from the tray.
+            // The Web rings each photo in white at 20 %; on paper-black that edge
+            // is the only thing separating a dark photo from the tray.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(2.dp, Color.White.copy(alpha = 0.22f), shape),
+                    .border(1.5.dp, Color.White.copy(alpha = 0.20f), shape),
             )
         }
     }

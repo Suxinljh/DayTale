@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,81 +32,42 @@ import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.core.support.DayFormat
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleField
+import top.luckysuxin.daytale.design.DayTaleMenu
+import top.luckysuxin.daytale.design.DayTaleMenuDivider
+import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.EventDateRow
-import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.common.appContainer
 
-/** The cloud moment's toolbar menu: the two writes that do not touch assets. */
+/**
+ * The cloud moment's toolbar menu: the two writes that do not touch assets.
+ *
+ * The trigger is the caller's, because it now shares a glass capsule with the
+ * layout switch; this only draws the panel, anchored under that capsule.
+ */
 @Composable
 fun MomentMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onAddPhotos: (() -> Unit)? = null,
 ) {
-    var open by remember { mutableStateOf(false) }
-
-    Box {
-        GlassDisc(onClick = { open = true }) {
-            Icon(
-                imageVector = PhosphorIcons.DotsThree,
-                contentDescription = null,
-                tint = DayTaleColors.Ink,
-                modifier = Modifier.size(18.dp),
-            )
+    DayTaleMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DayTaleMenuItem(text = "编辑瞬间", icon = PhosphorIcons.PencilSimple) {
+            onDismiss()
+            onEdit()
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            containerColor = DayTaleColors.Raised,
-        ) {
-            DropdownMenuItem(
-                text = { Text("编辑瞬间", color = DayTaleColors.Ink) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = PhosphorIcons.PencilSimple,
-                        contentDescription = null,
-                        tint = DayTaleColors.Ink,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    open = false
-                    onEdit()
-                },
-            )
-            if (onAddPhotos != null) {
-                DropdownMenuItem(
-                    text = { Text("添加照片", color = DayTaleColors.Ink) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = PhosphorIcons.Plus,
-                            contentDescription = null,
-                            tint = DayTaleColors.Ink,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        open = false
-                        onAddPhotos()
-                    },
-                )
+        if (onAddPhotos != null) {
+            DayTaleMenuItem(text = "添加照片", icon = PhosphorIcons.Plus) {
+                onDismiss()
+                onAddPhotos()
             }
-            DropdownMenuItem(
-                text = { Text("删除瞬间", color = DayTaleColors.Danger) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = PhosphorIcons.Trash,
-                        contentDescription = null,
-                        tint = DayTaleColors.Danger,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = {
-                    open = false
-                    onDelete()
-                },
-            )
+        }
+        DayTaleMenuDivider()
+        DayTaleMenuItem(text = "删除瞬间", icon = PhosphorIcons.Trash, danger = true) {
+            onDismiss()
+            onDelete()
         }
     }
 }

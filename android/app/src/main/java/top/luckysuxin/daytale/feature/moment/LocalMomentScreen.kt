@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +51,9 @@ import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
+import top.luckysuxin.daytale.design.DayTaleMenu
+import top.luckysuxin.daytale.design.DayTaleMenuDivider
+import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LocalPhoto
 import top.luckysuxin.daytale.design.PhosphorIcons
@@ -236,46 +237,24 @@ fun LocalMomentScreen(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                DropdownMenu(
+                DayTaleMenu(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
-                    containerColor = DayTaleColors.Raised,
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("立即备份", color = DayTaleColors.Ink) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = PhosphorIcons.CloudArrowUp,
-                                contentDescription = null,
-                                tint = DayTaleColors.Ink,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            if (backingUp) return@DropdownMenuItem
-                            backingUp = true
-                            scope.launch {
-                                runCatching { container.backup.backup(localId) }
-                                backingUp = false
-                            }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("删除瞬间", color = DayTaleColors.Danger) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = PhosphorIcons.Trash,
-                                contentDescription = null,
-                                tint = DayTaleColors.Danger,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            confirmingDelete = true
-                        },
-                    )
+                    DayTaleMenuItem(text = "立即备份", icon = PhosphorIcons.CloudArrowUp) {
+                        menuOpen = false
+                        if (backingUp) return@DayTaleMenuItem
+                        backingUp = true
+                        scope.launch {
+                            runCatching { container.backup.backup(localId) }
+                            backingUp = false
+                        }
+                    }
+                    DayTaleMenuDivider()
+                    DayTaleMenuItem(text = "删除瞬间", icon = PhosphorIcons.Trash, danger = true) {
+                        menuOpen = false
+                        confirmingDelete = true
+                    }
                 }
             }
         }

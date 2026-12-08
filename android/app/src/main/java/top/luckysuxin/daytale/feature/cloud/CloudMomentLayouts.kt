@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,8 +35,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.core.model.PhotoAsset
 import top.luckysuxin.daytale.design.DayTaleColors
-import top.luckysuxin.daytale.design.GlassDisc
-import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.RemotePhoto
 
 /** The two silhouettes of a cloud moment: masonry grid and horizontal film. */
@@ -72,23 +69,6 @@ fun Modifier.layoutPinch(
         if (!twoFingers) return@awaitEachGesture
         if (layout == CloudLayout.GRID && zoom >= 1.15f) onLayout(CloudLayout.FILM)
         if (layout == CloudLayout.FILM && zoom <= 0.85f) onLayout(CloudLayout.GRID)
-    }
-}
-
-/** The header switch: a 2×2 grid when in film, a strip when in grid. */
-@Composable
-fun LayoutGlyph(layout: CloudLayout, onClick: () -> Unit) {
-    GlassDisc(onClick = onClick) {
-        Icon(
-            imageVector = if (layout == CloudLayout.FILM) {
-                PhosphorIcons.SquaresFour
-            } else {
-                PhosphorIcons.Slideshow
-            },
-            contentDescription = null,
-            tint = DayTaleColors.Ink,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 
