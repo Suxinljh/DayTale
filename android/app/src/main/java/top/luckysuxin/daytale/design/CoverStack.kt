@@ -51,8 +51,11 @@ fun CoverStack(
         contentAlignment = Alignment.Center,
     ) {
         val width = maxWidth
-        val side = width * 0.36f
-        val front = width * 0.46f
+        // A square is the frame both callers give, but sizing off the short edge
+        // keeps the fan inside a wide or tall tray instead of spilling out.
+        val unit = minOf(width, maxHeight)
+        val side = unit * 0.36f
+        val front = unit * 0.46f
         // Centre of a back tile sits 27 % of the frame from the left edge, i.e.
         // 23 % left of centre; both start a touch below the middle.
         val spread = width * 0.23f
