@@ -4,8 +4,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -62,6 +70,9 @@ fun PhotoPager(
         pageCount = { count },
     )
     var chromeShown by remember { mutableStateOf(true) }
+    // Zoom lives in the page content; the pager only needs to stop paging while
+    // it is zoomed, otherwise a pinch would also swipe.
+    var zoomed by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onClose,
@@ -75,20 +86,18 @@ fun PhotoPager(
                 .fillMaxSize()
                 .background(DayTaleColors.Paper),
         ) {
-            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { index ->
-                page(index)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = !zoomed,
+            ) { index ->
+                ZoomablePhoto(
+                    onTap = { chromeShown = !chromeShown },
+                    onZoomed = { if (it != zoomed) zoomed = it },
+                ) {
+                    page(index)
+                }
             }
-
-            // Tap layer: above the pager, below the chrome. It consumes taps and
-            // leaves drags to the pager, so paging survives the overlay.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { chromeShown = !chromeShown },
-            )
 
             AnimatedVisibility(
                 visible = chromeShown,
@@ -139,5 +148,78 @@ fun PhotoPager(
                 }
             }
         }
+    }
+}
+
+/**
+ * Pinch to inspect, double-tap to jump between fit and 2.5×, one tap to hide
+ * the chrome. Panning is only allowed while zoomed, and the pager stops
+ * scrolling as soon as [onZoomed] reports scale > 1 so a pinch cannot swipe.
+ */
+@Composable
+private fun ZoomablePhoto(
+    onTap: () -> Unit,
+    onZoomed: (Boolean) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+
+    fun clamp() {
+        val maxX = (box.width * (scale - 1f)) / 2f
+        val maxY = (box.height * (scale - 1f)) / 2f
+        offset = Offset(
+            offset.x.coerceIn(-maxX, maxX),
+            offset.y.coerceIn(-maxY, maxY),
+        )
+        if (scale <= 1.01f) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+        onZoomed(scale > 1.01f)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { box = it }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = {
+                        scale = if (scale > 1f) 1f else 2.5f
+                        if (scale == 1f) offset = Offset.Zero
+                        clamp()
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.count { it.pressed } >= 2) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (zoom != 1f || pan != Offset.Zero) {
+                                scale = (scale * zoom).coerceIn(1f, 5f)
+                                if (scale > 1f) offset += pan
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    clamp()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
