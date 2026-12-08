@@ -115,13 +115,28 @@ const originalPkg = readFileSync(pkgPath, "utf8");
 const pkg = JSON.parse(originalPkg);
 const version = bumpVersion(pkg.version);
 
+// The two client projects carry the same number as the SPA — one release is one
+// version everywhere (`scripts/version-sync.mjs`). Snapshotted here so a failed
+// deploy leaves nothing bumped behind it.
+const clientFiles = [
+  "ios/DayTale.xcodeproj/project.pbxproj",
+  "android/app/build.gradle.kts",
+].map((file) => ({ file, path: path.join(root, file), text: readFileSync(path.join(root, file), "utf8") }));
+
 console.log(`\n▸ 版本 ${pkg.version} → ${version}`);
 pkg.version = version;
 writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 
+console.log("\n▸ 同步客户端版本号");
+if (!run("node", ["scripts/version-sync.mjs"], { capture: true }).ok) {
+  restoreVersion();
+  fail("客户端版本号同步失败，未部署。");
+}
+
 function restoreVersion() {
   writeFileSync(pkgPath, originalPkg);
-  console.error(`   package.json 已还原为 ${JSON.parse(originalPkg).version}`);
+  for (const file of clientFiles) writeFileSync(file.path, file.text);
+  console.error(`   package.json 与两个客户端已还原为 ${JSON.parse(originalPkg).version}`);
 }
 
 console.log("\n▸ 构建");
@@ -170,4 +185,4 @@ console.log(
   `\n✔ 已发布 ${version}（${commits.length} 条提交${lastSha ? "" : "，首次发布取最近 20 条"}）`,
 );
 console.log(`   Worker Version ID：${workerVersionId ?? "未知"}`);
-console.log("   记得提交改动，尤其是 package.json 的新版本号。\n");
+console.log("   记得提交改动：package.json、iOS 工程与 Android 的版本号已经一起 bump。\n");
