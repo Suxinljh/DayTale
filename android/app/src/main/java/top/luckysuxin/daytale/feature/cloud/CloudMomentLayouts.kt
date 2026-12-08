@@ -5,8 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,11 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -30,7 +36,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.core.model.PhotoAsset
 import top.luckysuxin.daytale.design.DayTaleColors
@@ -137,33 +142,50 @@ fun CloudPhotoGrid(
     }
 }
 
-/** One horizontal row of whole frames; tapping any frame opens the viewer. */
+/**
+ * One horizontal row of whole frames, the middle one in focus (`MomentView.strip`):
+ * a frame is 70 % of the viewport wide at most, kept at its own ratio inside a
+ * fixed strip height, and a flick always lands a frame dead-centre instead of
+ * between two. The row is centred in whatever space the header leaves, which is
+ * what fixed the "one small row pinned to the top of a black page" look.
+ */
 @Composable
 fun CloudPhotoFilm(
     assets: List<PhotoAsset>,
     onOpen: (Int) -> Unit,
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(FilmHeight),
+        contentAlignment = Alignment.Center,
     ) {
+        val viewport = maxWidth
+        val maxFrameWidth = viewport * 0.7f
+        val edge = ((viewport - maxFrameWidth) / 2).coerceAtLeast(16.dp)
+        val state = rememberLazyListState()
+        val fling = rememberSnapFlingBehavior(
+            SnapLayoutInfoProvider(state, SnapPosition.Center),
+        )
         LazyRow(
+            state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(horizontal = edge),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            flingBehavior = fling,
         ) {
             itemsIndexed(assets, key = { _, asset -> asset.id }) { index, asset ->
-                val width = with(LocalDensity.current) {
-                    (FilmHeight * asset.aspect()).coerceIn(140.dp, 420.dp)
-                }
+                val ratio = asset.aspect()
+                val width = (FilmHeight * ratio).coerceAtMost(maxFrameWidth)
+                val height = (width / ratio).coerceAtMost(FilmHeight)
                 RemotePhoto(
                     url = asset.thumbnailUrl,
                     width = width,
                     modifier = Modifier
                         .width(width)
-                        .fillParentMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
+                        .height(height)
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onOpen(index) },
                     contentScale = ContentScale.Fit,
                     background = Color.Black,
@@ -174,7 +196,7 @@ fun CloudPhotoFilm(
 }
 
 /** Width over height, clamped so a panorama cannot take the whole row. */
-private fun PhotoAsset.aspect(): Float {
+internal fun PhotoAsset.aspect(): Float {
     val w = width ?: 0
     val h = height ?: 0
     if (w <= 0 || h <= 0) return 1f

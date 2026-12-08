@@ -3,6 +3,7 @@ package top.luckysuxin.daytale.feature.main
 import android.content.res.Configuration
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -99,24 +102,8 @@ fun MainScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = DayTaleColors.Paper,
         bottomBar = {
-            if (!chromeHidden && !landscape) NavigationBar(containerColor = DayTaleColors.Raised, tonalElevation = 0.dp) {
-                Tabs.forEachIndexed { index, tab ->
-                    NavigationBarItem(
-                        selected = selection == index,
-                        onClick = { selection = index },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = {
-                            Text(tab.label, fontSize = 11.sp)
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = DayTaleColors.Accent,
-                            selectedTextColor = DayTaleColors.Accent,
-                            unselectedIconColor = DayTaleColors.Muted,
-                            unselectedTextColor = DayTaleColors.Muted,
-                            indicatorColor = Color.Transparent,
-                        ),
-                    )
-                }
+            if (!chromeHidden && !landscape) {
+                GlassDock(selection = selection, onSelect = { selection = it })
             }
         },
     ) { padding ->
@@ -143,6 +130,71 @@ fun MainScreen(
                     onSelect = { selection = it },
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The bottom dock. iOS gets a system glass bar; on Android the same read comes
+ * from a floating capsule — translucent charcoal, bright top rim, content
+ * scrolling behind it — instead of Material's edge-to-edge grey slab.
+ */
+@Composable
+private fun GlassDock(selection: Int, onSelect: (Int) -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 28.dp)
+            .padding(bottom = 10.dp, top = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xF21C1C1E), Color(0xF2181818)),
+                    ),
+                )
+                .border(
+                    width = 0.8.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.03f)),
+                    ),
+                    shape = CircleShape,
+                )
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Tabs.forEachIndexed { index, tab ->
+                val selected = selection == index
+                val tint = if (selected) DayTaleColors.Accent else DayTaleColors.Muted
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.label,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = tab.label,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                        color = tint,
+                    )
+                }
             }
         }
     }

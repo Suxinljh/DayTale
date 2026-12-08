@@ -104,7 +104,7 @@ fun AlbumsScreen(
                     Text(
                         text = "我的相册",
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.displayMedium,
+                        style = MaterialTheme.typography.displayLarge,
                         color = DayTaleColors.Ink,
                     )
                     GlassDisc(onClick = onCreateAlbum) {

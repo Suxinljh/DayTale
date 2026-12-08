@@ -37,3 +37,12 @@ object DayTaleDimens {
 
 /** Brand wordmark, shipped as the same Montserrat-Bold file the iOS app bundles. */
 val BrandFontFamily = FontFamily(Font(R.font.montserrat_bold, FontWeight.Bold))
+
+/**
+ * Headings carry the serif voice of `Font.display(...)` on iOS. The system
+ * `serif` family ships Latin only, so Chinese headlines used to fall back to
+ * the sans face — visibly different from the iOS Songti. The bundled cut is
+ * Noto Serif SC (the same Source Han Serif design), subset to the GB2312 set
+ * plus every glyph used by this app.
+ */
+val DisplayFontFamily = FontFamily(Font(R.font.noto_serif_sc_regular, FontWeight.Normal))

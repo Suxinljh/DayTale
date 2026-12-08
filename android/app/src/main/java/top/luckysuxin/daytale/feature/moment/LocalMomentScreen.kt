@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -38,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -89,39 +93,139 @@ fun LocalMomentScreen(
     var removingRef by remember { mutableStateOf<PhotoRef?>(null) }
     val progress by container.backup.progress.collectAsStateWithLifecycle()
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.fillMaxSize(),
+            // 76dp clears the floating bar, then the hero scrolls under it.
+            contentPadding = PaddingValues(
+                start = DayTaleDimens.screenPadding,
+                end = DayTaleDimens.screenPadding,
+                top = 76.dp,
+                bottom = 32.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = record?.eventDate ?: "—",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                        color = DayTaleColors.Muted,
+                    )
+                    Text(
+                        text = record?.title.orEmpty(),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = DayTaleColors.Ink,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val busy = progress?.localId == localId || backingUp
+                        Text(
+                            text = when {
+                                progress?.localId == localId && progress != null ->
+                                    "备份中 ${progress?.done ?: 0}/${progress?.total ?: refs.size}"
+                                backingUp -> "备份中"
+                                else -> "${refs.size} 张照片"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DayTaleColors.Muted,
+                        )
+                        if (!busy) {
+                            val backedUp = record?.isBackedUp == true
+                            Text(
+                                text = if (backedUp) "已备份" else "仅本机",
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(DayTaleColors.Raised)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (backedUp) DayTaleColors.Muted else DayTaleColors.Ink,
+                            )
+                        }
+                    }
+                    record?.details?.takeIf { it.isNotBlank() }?.let { details ->
+                        Text(
+                            text = details,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DayTaleColors.Muted,
+                        )
+                    }
+                    val failed = refs.filter { it.backupState == BackupState.FAILED }
+                    if (failed.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "${failed.size} 张备份失败：${failed.first().failureReason ?: "上传失败"}",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DayTaleColors.Danger,
+                            )
+                            TextButton(onClick = {
+                                if (backingUp) return@TextButton
+                                backingUp = true
+                                scope.launch {
+                                    failed.forEach { container.moments.retry(it) }
+                                    runCatching { container.backup.backup(localId) }
+                                    backingUp = false
+                                }
+                            }) { Text("重试", color = DayTaleColors.Accent) }
+                        }
+                    }
+                }
+            }
+
+            if (refs.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                    EmptyState(
+                        title = "这个瞬间还没有照片",
+                        message = "在时间线里为它添加照片。",
+                    )
+                }
+            } else {
+                itemsIndexed(refs, key = { _, ref -> ref.refId }) { index, ref ->
+                    LocalPhoto(
+                        uri = ref.mediaUri,
+                        localFile = ref.localFile,
+                        width = 120.dp,
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { viewing = index },
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent),
+                    ),
+                )
                 .padding(horizontal = DayTaleDimens.screenPadding)
-                .padding(top = 10.dp, bottom = 12.dp),
+                .padding(top = 10.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GlassDisc(onClick = onBack) { Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink) }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = record?.eventDate ?: "—",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DayTaleColors.Muted,
-                )
-                Text(
-                    text = record?.title.orEmpty(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = DayTaleColors.Ink,
-                )
-                Text(
-                    text = when {
-                        progress?.localId == localId && progress != null ->
-                            "备份中 ${progress?.done ?: 0}/${progress?.total ?: refs.size}"
-                        backingUp -> "备份中"
-                        record?.isBackedUp == true -> "${refs.size} 张照片 · 已备份"
-                        else -> "${refs.size} 张照片 · 未备份"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DayTaleColors.Muted,
-                )
+            GlassDisc(onClick = onBack) {
+                Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink)
             }
+            Spacer(modifier = Modifier.weight(1f))
             Box {
                 GlassDisc(onClick = { menuOpen = true }) {
                     Text("⋯", fontSize = 18.sp, color = DayTaleColors.Ink)
@@ -149,75 +253,6 @@ fun LocalMomentScreen(
                             menuOpen = false
                             confirmingDelete = true
                         },
-                    )
-                }
-            }
-        }
-
-        val failed = refs.filter { it.backupState == BackupState.FAILED }
-        if (failed.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DayTaleDimens.screenPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "${failed.size} 张备份失败：${failed.first().failureReason ?: "上传失败"}",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DayTaleColors.Danger,
-                )
-                TextButton(onClick = {
-                    if (backingUp) return@TextButton
-                    backingUp = true
-                    scope.launch {
-                        failed.forEach { container.moments.retry(it) }
-                        runCatching { container.backup.backup(localId) }
-                        backingUp = false
-                    }
-                }) { Text("重试", color = DayTaleColors.Accent) }
-            }
-        }
-
-        record?.details?.takeIf { it.isNotBlank() }?.let { details ->
-            Text(
-                text = details,
-                modifier = Modifier.padding(horizontal = DayTaleDimens.screenPadding),
-                style = MaterialTheme.typography.bodyMedium,
-                color = DayTaleColors.Muted,
-            )
-        }
-
-        if (refs.isEmpty()) {
-            EmptyState(
-                title = "这个瞬间还没有照片",
-                message = "在时间线里为它添加照片。",
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 3.dp,
-                    end = 3.dp,
-                    top = 12.dp,
-                    bottom = 24.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                itemsIndexed(refs, key = { _, ref -> ref.refId }) { index, ref ->
-                    LocalPhoto(
-                        uri = ref.mediaUri,
-                        localFile = ref.localFile,
-                        width = 120.dp,
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(3.dp))
-                            .clickable { viewing = index },
-                        contentScale = ContentScale.Crop,
                     )
                 }
             }

@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +53,7 @@ import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.LinkRow
+import top.luckysuxin.daytale.design.RowDivider
 import top.luckysuxin.daytale.design.SectionHeader
 import top.luckysuxin.daytale.design.StatCard
 import top.luckysuxin.daytale.feature.common.appContainer
@@ -202,7 +205,13 @@ private fun SettingsHome(
     ) {
         Text(
             text = "设置",
-            style = MaterialTheme.typography.displayMedium,
+            // iOS keeps its native large title here — SF 34 bold, not the serif
+            // used by albums and moments.
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontFamily = FontFamily.Default,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+            ),
             color = DayTaleColors.Ink,
             modifier = Modifier.padding(bottom = 6.dp),
         )
@@ -261,13 +270,7 @@ private fun SettingsHome(
                 enabled = !state.saving && state.albums.isNotEmpty(),
                 onClick = { showFeaturedPicker = true },
             )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised),
-        ) {
+            RowDivider()
             LinkRow(
                 title = "照片布局",
                 trailing = if (state.settings?.photoLayout == "timeline") "时间线" else "宫格",
@@ -377,18 +380,22 @@ private fun SettingsHome(
                 enabled = passwordSet != null,
                 onClick = onOpenPassword,
             )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised),
-        ) {
+            RowDivider()
             LinkRow(
                 title = "注销账号",
                 subtitle = if (passwordSet == false) "先设置密码，才能注销账号" else null,
                 enabled = passwordSet == true,
                 onClick = onOpenDeletion,
+            )
+            val canSignOut = passwordSet == true
+            RowDivider()
+            LinkRow(
+                title = "退出登录",
+                subtitle = if (!canSignOut) "先设置密码，才能退出登录与注销账号" else null,
+                enabled = canSignOut,
+                chevron = false,
+                danger = true,
+                onClick = onSignOut,
             )
         }
 
@@ -398,24 +405,6 @@ private fun SettingsHome(
                 style = MaterialTheme.typography.labelSmall,
                 color = DayTaleColors.Danger,
                 modifier = Modifier.clickable { vm.clearError() },
-            )
-        }
-
-        val canSignOut = passwordSet == true
-        Text(
-            text = "退出登录",
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 2.dp)
-                .clickable(enabled = canSignOut, onClick = onSignOut),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (canSignOut) DayTaleColors.Danger.copy(alpha = 0.9f) else DayTaleColors.Muted,
-        )
-        if (!canSignOut) {
-            Text(
-                text = "先设置密码，才能退出登录与注销账号",
-                style = MaterialTheme.typography.labelSmall,
-                color = DayTaleColors.Muted,
             )
         }
 

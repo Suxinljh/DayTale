@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -125,10 +128,24 @@ fun FilledButton(
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
-        text = title.uppercase(),
-        modifier = modifier.fillMaxWidth(),
-        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+        text = title,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.3.sp),
         color = DayTaleColors.Muted,
+    )
+}
+
+/** The hairline between rows of one grouped card, inset past the text column. */
+@Composable
+fun RowDivider(modifier: Modifier = Modifier, inset: Dp = 16.dp) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = inset)
+            .height(0.6.dp)
+            .background(DayTaleColors.Line),
     )
 }
 
@@ -181,8 +198,9 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
 
 /**
  * The circular chrome the iOS app wraps around icon buttons. Android has no
- * system glass effect, so this is the documented fallback: a raised disc with a
- * hairline, never a third-party blur.
+ * system glass effect, so this is the documented fallback: a translucent
+ * vertical gradient with a brighter top rim, which reads as glass over photos
+ * the way the reference design's discs do. Never a third-party blur.
  */
 @Composable
 fun GlassDisc(
@@ -195,8 +213,24 @@ fun GlassDisc(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(DayTaleColors.Raised)
-            .border(1.dp, DayTaleColors.Line, CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.05f),
+                    ),
+                ),
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.06f),
+                    ),
+                ),
+                shape = CircleShape,
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -251,30 +285,39 @@ fun LinkRow(
     subtitle: String? = null,
     trailing: String? = null,
     enabled: Boolean = true,
+    chevron: Boolean = true,
+    danger: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-            .padding(16.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) DayTaleColors.Ink else DayTaleColors.Muted,
+                style = MaterialTheme.typography.titleMedium,
+                color = when {
+                    !enabled -> DayTaleColors.Muted
+                    danger -> DayTaleColors.Danger
+                    else -> DayTaleColors.Ink
+                },
             )
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Muted)
             }
         }
         if (trailing != null) {
-            Text(trailing, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Muted)
+            Text(trailing, style = MaterialTheme.typography.bodyMedium, color = DayTaleColors.Muted)
         }
-        Text("›", style = MaterialTheme.typography.bodyMedium, color = DayTaleColors.Muted)
+        if (chevron) {
+            Text("›", style = MaterialTheme.typography.bodyLarge, color = DayTaleColors.Muted)
+        }
     }
 }
 

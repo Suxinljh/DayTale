@@ -7,15 +7,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -221,37 +225,125 @@ fun CloudMomentScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    fun switchLayout(next: CloudLayout) {
+        if (next == layout) return
+        layout = next
+        haptics.performHapticFeedback(
+            androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+        )
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                reload++
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when {
+                result == null -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
+                }
+                result?.isFailure == true -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 72.dp),
+                ) {
+                    ErrorState(message = "照片加载失败，请检查网络。", onRetry = { reload++ })
+                }
+                assets.isEmpty() -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 72.dp),
+                ) {
+                    EmptyState(
+                        title = "这个瞬间没有照片",
+                        message = "云端记录还在，但照片可能已被清理。",
+                    )
+                }
+                layout == CloudLayout.GRID -> LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layoutPinch(layout) { next -> switchLayout(next) },
+                    // 76dp clears the floating bar; the hero scrolls under it,
+                    // exactly like the local page and the iOS header.
+                    contentPadding = PaddingValues(
+                        start = 2.dp,
+                        end = 2.dp,
+                        top = 76.dp,
+                        bottom = 32.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalItemSpacing = 2.dp,
+                ) {
+                    item(
+                        key = "hero",
+                        span = StaggeredGridItemSpan.FullLine,
+                    ) {
+                        MomentHero(
+                            moment = detail,
+                            count = assets.size,
+                            error = error,
+                            modifier = Modifier.padding(bottom = 14.dp),
+                        )
+                    }
+                    itemsIndexed(assets, key = { _, asset -> asset.id }) { index, asset ->
+                        RemotePhoto(
+                            url = asset.thumbnailUrl,
+                            width = 160.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(asset.aspect())
+                                .clip(RoundedCornerShape(3.dp))
+                                .clickable { viewing = index },
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+                else -> Column(modifier = Modifier.fillMaxSize()) {
+                    Spacer(Modifier.height(64.dp))
+                    MomentHero(moment = detail, count = assets.size, error = error)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .layoutPinch(layout) { next -> switchLayout(next) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CloudPhotoFilm(assets) { viewing = it }
+                    }
+                }
+            }
+        }
+
+        // The bar floats over the page: translucent discs on a soft scrim, so a
+        // photo can run underneath without the buttons losing their edge.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent),
+                    ),
+                )
                 .padding(horizontal = DayTaleDimens.screenPadding)
-                .padding(top = 10.dp, bottom = 12.dp),
+                .padding(top = 10.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GlassDisc(onClick = onBack) { Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink) }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = detail.eventDate,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DayTaleColors.Muted,
-                )
-                Text(
-                    text = detail.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = DayTaleColors.Ink,
-                )
-                Text(
-                    text = "${detail.photoCount} 张照片",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DayTaleColors.Muted,
-                )
+            GlassDisc(onClick = onBack) {
+                Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink)
             }
+            Spacer(modifier = Modifier.weight(1f))
             LayoutGlyph(layout = layout) {
-                layout = if (layout == CloudLayout.GRID) CloudLayout.FILM else CloudLayout.GRID
-                haptics.performHapticFeedback(
-                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+                switchLayout(
+                    if (layout == CloudLayout.GRID) CloudLayout.FILM else CloudLayout.GRID,
                 )
             }
             MomentMenu(
@@ -259,64 +351,6 @@ fun CloudMomentScreen(
                 onDelete = { confirmingDelete = true },
                 onAddPhotos = { addingPhotos = true },
             )
-        }
-
-        detail.description?.takeIf { it.isNotBlank() }?.let { description ->
-            Text(
-                text = description,
-                modifier = Modifier.padding(horizontal = DayTaleDimens.screenPadding),
-                style = MaterialTheme.typography.bodyMedium,
-                color = DayTaleColors.Muted,
-            )
-        }
-
-        error?.let { message ->
-            Text(
-                text = message,
-                modifier = Modifier.padding(horizontal = DayTaleDimens.screenPadding, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = DayTaleColors.Danger,
-            )
-        }
-
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                refreshing = true
-                reload++
-            },
-            modifier = Modifier.weight(1f),
-        ) {
-        when {
-            result == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
-            }
-            result?.isFailure == true -> ErrorState(
-                message = "照片加载失败，请检查网络。",
-                onRetry = {},
-            )
-            assets.isEmpty() -> EmptyState(
-                title = "这个瞬间没有照片",
-                message = "云端记录还在，但照片可能已被清理。",
-            )
-            else -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layoutPinch(layout) { next ->
-                        if (next != layout) {
-                            layout = next
-                            haptics.performHapticFeedback(
-                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
-                            )
-                        }
-                    },
-            ) {
-                when (layout) {
-                    CloudLayout.GRID -> CloudPhotoGrid(assets) { viewing = it }
-                    CloudLayout.FILM -> CloudPhotoFilm(assets) { viewing = it }
-                }
-            }
-        }
         }
     }
 
@@ -436,5 +470,56 @@ fun CloudMomentScreen(
                 }
             },
         )
+    }
+}
+
+/**
+ * Date, serif title, count and blurb, flush left (`MomentView.header` on iOS).
+ * It scrolls with the grid, so the page starts with the story rather than a
+ * toolbar that eats the top third of the screen.
+ */
+@Composable
+private fun MomentHero(
+    moment: MomentSummary,
+    count: Int,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = DayTaleDimens.screenPadding)
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = moment.eventDate,
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+            color = DayTaleColors.Muted,
+        )
+        Text(
+            text = moment.title,
+            style = MaterialTheme.typography.displayLarge,
+            color = DayTaleColors.Ink,
+        )
+        Text(
+            text = "$count 张照片",
+            style = MaterialTheme.typography.bodySmall,
+            color = DayTaleColors.Muted,
+        )
+        moment.description?.takeIf { it.isNotBlank() }?.let { description ->
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = DayTaleColors.Muted,
+            )
+        }
+        error?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = DayTaleColors.Danger,
+            )
+        }
     }
 }
