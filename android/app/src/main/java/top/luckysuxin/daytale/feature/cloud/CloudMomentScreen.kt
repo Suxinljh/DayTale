@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,6 +97,8 @@ fun CloudMomentScreen(
     var showingInfo by remember { mutableStateOf(false) }
     var deletingAsset by remember { mutableStateOf<PhotoAsset?>(null) }
     var addingPhotos by remember { mutableStateOf(false) }
+    var layout by rememberSaveable(moment.id) { mutableStateOf(CloudLayout.GRID) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     var twinId by remember { mutableStateOf<String?>(null) }
     val assets = result?.getOrNull()?.items.orEmpty()
 
@@ -239,6 +242,12 @@ fun CloudMomentScreen(
                     color = DayTaleColors.Muted,
                 )
             }
+            LayoutGlyph(layout = layout) {
+                layout = if (layout == CloudLayout.GRID) CloudLayout.FILM else CloudLayout.GRID
+                haptics.performHapticFeedback(
+                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+                )
+            }
             MomentMenu(
                 onEdit = { editing = true },
                 onDelete = { confirmingDelete = true },
@@ -276,22 +285,21 @@ fun CloudMomentScreen(
                 title = "这个瞬间没有照片",
                 message = "云端记录还在，但照片可能已被清理。",
             )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(start = 3.dp, end = 3.dp, top = 12.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+            else -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layoutPinch(layout) { next ->
+                        if (next != layout) {
+                            layout = next
+                            haptics.performHapticFeedback(
+                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+                            )
+                        }
+                    },
             ) {
-                itemsIndexed(assets, key = { _, asset -> asset.id }) { index, asset ->
-                    RemotePhoto(
-                        url = asset.thumbnailUrl,
-                        width = 120.dp,
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(3.dp))
-                            .clickable { viewing = index },
-                        contentScale = ContentScale.Crop,
-                    )
+                when (layout) {
+                    CloudLayout.GRID -> CloudPhotoGrid(assets) { viewing = it }
+                    CloudLayout.FILM -> CloudPhotoFilm(assets) { viewing = it }
                 }
             }
         }
