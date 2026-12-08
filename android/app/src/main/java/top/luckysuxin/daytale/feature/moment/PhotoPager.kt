@@ -122,6 +122,9 @@ fun PhotoPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = !zoomed,
+                    // One page either side, so the next photo is already signed
+                    // and decoded before the swipe lands (`preloadNeighbours`).
+                    beyondViewportPageCount = 1,
                 ) { index ->
                     ZoomablePhoto(
                         onTap = { chromeShown = !chromeShown },
