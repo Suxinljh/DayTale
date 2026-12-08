@@ -25,6 +25,29 @@ struct MomentView: View {
     @State private var scrollOffset: CGFloat = 0
     /// The strip's centred frame, same anchoring as the featured page.
     @State private var stripFocusId: String?
+    /// Where each tile sits in the scrolling content, so a pinch can name the
+    /// photo under the fingers and start the hero from its own box.
+    @State private var tileRects: [String: CGRect] = [:]
+    /// The header's height, measured: the film is centred in what the header
+    /// leaves over, and the hero has to land on exactly that centre.
+    @State private var headerHeight: CGFloat = 0
+    /// The blurred line's height, same reason (landscape only).
+    @State private var blurbHeight: CGFloat = 0
+    /// Where the film actually sat the last time it was on screen. Exact beats
+    /// arithmetic whenever the film has been seen, which is every hand-back.
+    @State private var stripRect: CGRect?
+    /// The photo the fingers grabbed, and how far it has travelled from its tile
+    /// to the film's frame: 0 in the grid, 1 once it is where the film puts it.
+    @State private var pinchAssetId: String?
+    @State private var pinchProgress: CGFloat = 0
+    @State private var pinchFromGrid = true
+    @State private var heroStart: CGRect = .zero
+    @State private var heroEnd: CGRect = .zero
+    /// Fades the hero out once the real layout has taken its place.
+    @State private var heroOpacity: Double = 1
+    /// True once the live pinch has leaned past this layout's threshold, so the
+    /// page can tick once under the fingers instead of only at release.
+    @State private var pinchArmed = false
 
     private var layout: String { layoutOverride ?? app.photoLayout }
 
@@ -34,81 +57,299 @@ struct MomentView: View {
         if stripFocusId == nil { stripFocusId = assets.first?.id }
     }
 
-    /// The two readings of a moment are one gesture apart: spreading the grid
-    /// opens the film, closing the film puts the grid back. Only the release
-    /// decides, and the thresholds sit well off 1.0 — two fingers that merely
-    /// steady themselves on the page must not flip it.
-    private var layoutPinch: some Gesture {
-        MagnificationGesture()
-            .onEnded { scale in
-                guard !assets.isEmpty,
-                      let next = MomentLayoutPinch.resolve(layout: layout, scale: scale)
-                else { return }
-                layoutOverride = next
-                // Entering the film with no focus would leave it parked at the
-                // leading edge; claim the first frame like the initial load does.
-                if next == "timeline" { ensureStripFocus() }
+    /// The two readings of a moment are one gesture apart, and the gesture acts
+    /// on the photo, not on the page: spreading the grid hands that one photo to
+    /// the film, closing the film hands the focused photo back to its tile.
+    ///
+    /// Only the release decides — the thresholds stay well off 1.0 so two
+    /// fingers that merely steady themselves cannot flip the page — but the
+    /// photo travels under the fingers the whole way, so the switch never comes
+    /// as a surprise and a change of mind springs home.
+    private func pinched(in viewport: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                if pinchAssetId == nil { beginPinch(at: value.startAnchor, viewport: viewport) }
+                pinchProgress = MomentPinchMorph.progress(layout: layout, scale: value.magnification)
+                let armed = MomentLayoutPinch.resolve(layout: layout, scale: value.magnification) != nil
+                if armed != pinchArmed { pinchArmed = armed }
             }
+            .onEnded { value in
+                endPinch(scale: value.magnification)
+            }
+    }
+
+    /// The film frame this asset will occupy: the measured strip when there is
+    /// one, otherwise the layout's own arithmetic.
+    private func filmFrameRect(for asset: PhotoAsset, in viewport: CGSize) -> CGRect {
+        let filmWidth = (viewport.width - 4) * (isCompact ? 1 : 0.7)
+        let size = filmFrameSize(
+            ratio: aspectRatio(of: asset),
+            height: stripHeight,
+            maxWidth: filmWidth.rounded()
+        )
+        if let strip = stripRect,
+           abs(strip.width - (viewport.width - 4)) < 1,
+           abs(strip.height - stripHeight) < 1 {
+            return CGRect(
+                x: strip.midX - size.width / 2,
+                y: strip.midY - size.height / 2,
+                width: size.width,
+                height: size.height
+            )
+        }
+        return MomentPinchMorph.filmRect(
+            viewport: viewport,
+            headerHeight: headerHeight,
+            blurbHeight: isCompact && !(shown.description ?? "").isEmpty ? blurbHeight : 0,
+            filmSize: size
+        )
+    }
+
+    /// Name the photo, and the two boxes its box travels between.
+    private func beginPinch(at anchor: UnitPoint, viewport: CGSize) {
+        guard let asset = pinchedAsset(at: anchor, viewport: viewport) else { return }
+        let film = filmFrameRect(for: asset, in: viewport)
+        let tile = tileRect(for: asset, viewport: viewport)
+        pinchFromGrid = layout == "grid"
+        pinchAssetId = asset.id
+        heroOpacity = 1
+        heroStart = pinchFromGrid ? tile : film
+        heroEnd = pinchFromGrid ? film : tile
+    }
+
+    /// The photo the fingers are on. In the grid that is whatever tile holds the
+    /// pinch's anchor (nearest tile when it lands in a gutter); in the film it
+    /// is the focused frame, whichever part of the strip was touched.
+    private func pinchedAsset(at anchor: UnitPoint, viewport: CGSize) -> PhotoAsset? {
+        if layout == "timeline" {
+            return assets.first { $0.id == stripFocusId } ?? assets.first
+        }
+        guard !assets.isEmpty else { return nil }
+        let point = CGPoint(x: anchor.x * viewport.width, y: anchor.y * viewport.height)
+        let visible = assets.compactMap { asset -> (PhotoAsset, CGRect)? in
+            guard let rect = tileRects[asset.id] else { return nil }
+            return (asset, rect.offsetBy(dx: 0, dy: -scrollOffset))
+        }
+        if let hit = visible.first(where: { $0.1.contains(point) }) { return hit.0 }
+        return visible.min {
+            hypot($0.1.midX - point.x, $0.1.midY - point.y)
+                < hypot($1.1.midX - point.x, $1.1.midY - point.y)
+        }?.0 ?? assets.first
+    }
+
+    /// A tile's box on screen. Returning to a grid that has never been drawn (a
+    /// page opened straight into the film) has no measurement to use, so the
+    /// first cell of the left column — where that photo would be — stands in.
+    private func tileRect(for asset: PhotoAsset, viewport: CGSize) -> CGRect {
+        if let rect = tileRects[asset.id] {
+            return rect.offsetBy(dx: 0, dy: -scrollOffset)
+        }
+        let width = (viewport.width - 4) / 2
+        return CGRect(
+            x: 2,
+            y: headerHeight + 14,
+            width: width,
+            height: width / max(aspectRatio(of: asset), 0.4)
+        )
+    }
+
+    private func endPinch(scale: CGFloat) {
+        let next = assets.isEmpty ? nil : MomentLayoutPinch.resolve(layout: layout, scale: scale)
+        pinchArmed = false
+        guard let next else {
+            withAnimation(pinchSettle) { pinchProgress = 0 }
+            clearPinch(after: 0.5)
+            return
+        }
+        // The photo is already where the film will put it, so the swap happens
+        // under the hero and nothing visibly moves: the layout is replaced, then
+        // the hero dissolves over its own landing spot.
+        withAnimation(pinchSettle) {
+            layoutOverride = next
+            if next == "timeline", let id = pinchAssetId { stripFocusId = id }
+        }
+        withAnimation(.easeOut(duration: 0.18)) { heroOpacity = 0 }
+        clearPinch(after: 0.22)
+    }
+
+    private func clearPinch(after delay: Double) {
+        Task {
+            try? await Task.sleep(for: .seconds(delay))
+            pinchAssetId = nil
+            pinchProgress = 0
+            heroOpacity = 1
+        }
+    }
+
+    /// The release's spring: enough overshoot to read as elastic, short enough
+    /// that the page never looks like it is wobbling on its own.
+    private var pinchSettle: Animation {
+        UIAccessibility.isReduceMotionEnabled
+            ? .linear(duration: 0)
+            : .spring(response: 0.36, dampingFraction: 0.62)
+    }
+
+    /// The swap between readings: the outgoing one fades while the incoming one
+    /// springs in from just under full size, so the pinch has somewhere to land
+    /// rather than the page cutting to a new layout.
+    private var layoutSwap: AnyTransition {
+        .opacity.combined(with: .scale(scale: 0.94, anchor: .center))
+    }
+
+    /// The coordinate space the tiles report their boxes in: the scrolling
+    /// content's own, so a tile's box stays right while the page scrolls.
+    private static let contentSpace = "moment-content"
+
+    /// The page's own space: origin at its top-left, unaffected by scrolling.
+    private static let pageSpace = "moment-page"
+
+    /// The source layout steps aside as the hero leaves it — quickly, since the
+    /// hero itself is a pixel copy of the tile it came from.
+    private var sourceOpacity: Double {
+        pinchAssetId == nil ? 1 : Double(max(0, 1 - pinchProgress * 2.4))
+    }
+
+    /// The photo in flight, drawn over the page so it can leave its own layout
+    /// without dragging a re-layout behind it.
+    @ViewBuilder
+    private func hero(in viewport: CGSize) -> some View {
+        if let id = pinchAssetId, let asset = assets.first(where: { $0.id == id }) {
+            let rect = MomentPinchMorph.rect(from: heroStart, to: heroEnd, progress: pinchProgress)
+            let progress = min(max(pinchProgress, 0), 1)
+            ZStack(alignment: .topLeading) {
+                // The rest of the page recedes behind the photo rather than
+                // zooming with it.
+                Color.black.opacity(0.55 * progress)
+                thumbnail(asset)
+                    .frame(width: rect.width, height: rect.height)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: 3 + 9 * progress,
+                            style: .continuous
+                        )
+                    )
+                    .position(x: rect.midX, y: rect.midY)
+            }
+            .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+            .opacity(heroOpacity)
+            .allowsHitTesting(false)
+        }
     }
 
     var body: some View {
         GeometryReader { viewport in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
+            ZStack(alignment: .topLeading) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        header
+                            .background {
+                                GeometryReader { proxy in
+                                    Color.clear
+                                        .onChange(of: proxy.size.height, initial: true) { _, height in
+                                            headerHeight = height
+                                        }
+                                }
+                            }
 
-                    if isLoading {
-                        ProgressView()
-                            .tint(Theme.muted)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 60)
-                    } else if let errorMessage, assets.isEmpty {
-                        ErrorStateView(message: errorMessage) {
-                            Task { await load(reset: true) }
-                        }
-                    } else if assets.isEmpty {
-                        EmptyStateView(title: "还没有照片", message: "这个瞬间里还没有照片。")
-                    } else if layout == "timeline" {
-                        // The film sits mid-page like the featured strip: the
-                        // spacers split whatever height the header leaves over.
-                        Spacer(minLength: 0)
-                        strip(width: viewport.size.width - 4)
-                        // Landscape reads title → film → description, so the
-                        // blurb moves below the strip instead of above it.
-                        if isCompact, let description = shown.description, !description.isEmpty {
-                            Text(description)
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.muted)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                                .padding(.horizontal, 18)
-                        }
-                        Spacer(minLength: 0)
-                    } else {
-                        masonry
-
-                        if isLoadingMore {
+                        if isLoading {
                             ProgressView()
                                 .tint(Theme.muted)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
+                                .padding(.vertical, 60)
+                        } else if let errorMessage, assets.isEmpty {
+                            ErrorStateView(message: errorMessage) {
+                                Task { await load(reset: true) }
+                            }
+                        } else if assets.isEmpty {
+                            EmptyStateView(title: "还没有照片", message: "这个瞬间里还没有照片。")
+                        } else if layout == "timeline" {
+                            // The film sits mid-page like the featured strip: the
+                            // spacers split whatever height the header leaves over.
+                            Spacer(minLength: 0)
+                            strip(width: viewport.size.width - 4)
+                                // Handing the photo back to the grid takes the
+                                // film away as the hero leaves it.
+                                .opacity(pinchFromGrid ? 1 : sourceOpacity)
+                                // Exact home for the hero: the formula is only
+                                // needed the first time the film is summoned.
+                                .background {
+                                    GeometryReader { proxy in
+                                        Color.clear
+                                            .onChange(
+                                                of: proxy.frame(in: .named(Self.pageSpace)),
+                                                initial: true
+                                            ) { _, rect in stripRect = rect }
+                                    }
+                                }
+                                .transition(layoutSwap)
+                            // Landscape reads title → film → description, so the
+                            // blurb moves below the strip instead of above it.
+                            if isCompact, let description = shown.description,
+                               !description.isEmpty {
+                                Text(description)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.muted)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, 18)
+                                    .background {
+                                        GeometryReader { proxy in
+                                            Color.clear
+                                                .onChange(of: proxy.size.height, initial: true) {
+                                                    _, height in blurbHeight = height
+                                                }
+                                        }
+                                    }
+                            }
+                            Spacer(minLength: 0)
+                        } else {
+                            masonry
+                                // The tile the hero flew out of is a copy: it
+                                // steps aside so the page never shows the photo
+                                // twice. Its neighbours stay as context, dimmed
+                                // by the hero's scrim.
+                                .transition(layoutSwap)
+
+                            if isLoadingMore {
+                                ProgressView()
+                                    .tint(Theme.muted)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                            }
                         }
                     }
+                    .padding(.horizontal, 2)
+                    .padding(.bottom, layout == "timeline" ? 0 : 32)
+                    // Timeline mode fills the viewport so the spacers can centre;
+                    // the grid keeps its natural, scrollable height.
+                    .frame(
+                        minHeight: layout == "timeline" ? viewport.size.height : nil,
+                        alignment: .top
+                    )
+                    // Tiles report where they sit so a pinch can name the photo
+                    // under the fingers; the space is the content's own, so the
+                    // boxes stay valid when the page is scrolled.
+                    .coordinateSpace(name: Self.contentSpace)
+                    .onPreferenceChange(TileRectKey.self) { rects in
+                        tileRects = rects
+                    }
                 }
-                .padding(.horizontal, 2)
-                .padding(.bottom, layout == "timeline" ? 0 : 32)
-                // Timeline mode fills the viewport so the spacers can centre;
-                // the grid keeps its natural, scrollable height.
-                .frame(
-                    minHeight: layout == "timeline" ? viewport.size.height : nil,
-                    alignment: .top
-                )
+                // Simultaneous so the page keeps scrolling under the fingers: a
+                // pinch is two touches, which the scroll view never claims.
+                .simultaneousGesture(pinched(in: viewport.size))
+
+                hero(in: viewport.size)
             }
-            // Simultaneous so the page keeps scrolling under the fingers: a
-            // pinch is two touches, which the scroll view never claims.
-            .simultaneousGesture(layoutPinch)
+            // The hero measures and lands in the page's own space, so the strip
+            // can hand it a box that means the same thing in both layouts.
+            .coordinateSpace(name: Self.pageSpace)
         }
         .sensoryFeedback(.selection, trigger: layout)
+        // One light tick as the lean passes the point of no return, so the
+        // fingers learn where the switch lives instead of finding out on lift.
+        .sensoryFeedback(trigger: pinchArmed) { _, armed in
+            armed ? .impact(weight: .light) : nil
+        }
         .background(Theme.paper)
         // The page owns its title; the bar's copy only appears once the page
         // one has scrolled up under it.
@@ -133,7 +374,12 @@ struct MomentView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 // One tap flips the layout; the icon names the one on screen.
                 Button {
-                    layoutOverride = layout == "grid" ? "timeline" : "grid"
+                    // Same spring as the pinch, so the two ways in feel like one
+                    // gesture rather than two.
+                    withAnimation(pinchSettle) {
+                        layoutOverride = layout == "grid" ? "timeline" : "grid"
+                    }
+                    if layout == "timeline" { ensureStripFocus() }
                 } label: {
                     Image(systemName: layout == "grid" ? "square.grid.2x2" : "calendar.day.timeline.left")
                         // The timeline glyph is horizontal by design; stood up on
@@ -302,6 +548,17 @@ struct MomentView: View {
                         }
                         .buttonStyle(.plain)
                         .onAppear { loadMoreIfNeeded(asset) }
+                        // The hero is a copy of this tile: it must not be
+                        // underneath it, or the photo would be in two places.
+                        .opacity(pinchAssetId == asset.id && pinchFromGrid ? 0 : 1)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(
+                                    key: TileRectKey.self,
+                                    value: [asset.id: proxy.frame(in: .named(Self.contentSpace))]
+                                )
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -432,6 +689,15 @@ struct MomentView: View {
 private struct DeletedRef: Decodable {
     let id: String
     let deleted: Bool
+}
+
+/// Where each visible tile sits in the page's content space.
+private struct TileRectKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] { [:] }
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
 }
 
 private struct ViewerSelection: Identifiable {
