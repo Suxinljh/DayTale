@@ -173,7 +173,7 @@ private fun FeaturedScreen(
 
     // A fixed 226dp strip left the middle of a tall phone empty; the reel now
     // takes about a third of the viewport, clamped for small screens.
-    val stripHeight = (LocalConfiguration.current.screenHeightDp * 0.34f)
+    val stripHeight = (LocalConfiguration.current.screenHeightDp * 0.40f)
         .coerceIn(220f, 340f).dp
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -346,7 +346,7 @@ private fun FeaturedScreen(
                             color = DayTaleColors.Ink,
                         )
                         Text(
-                            text = "一个瞬间，一段时光。",
+                            text = "Every day has a story.",
                             style = MaterialTheme.typography.labelSmall,
                             color = DayTaleColors.Muted,
                         )
@@ -355,12 +355,6 @@ private fun FeaturedScreen(
                 }
 
                 Spacer(Modifier.height(18.dp))
-
-                AlbumHeading(
-                    title = state.activeAlbum?.title ?: "还没有相册",
-                    canSwitch = state.albums.isNotEmpty(),
-                    onSwitch = { showAlbumSheet = true },
-                )
 
                 if (state.stale && state.staleAt > 0) {
                     Spacer(Modifier.height(12.dp))
@@ -410,7 +404,11 @@ private fun FeaturedScreen(
                                 },
                             )
                             else -> {
-                                MomentCaption(entry = displayedAnchored)
+                                MomentHeading(
+                                    album = state.activeAlbum?.title,
+                                    entry = displayedAnchored,
+                                    onAlbumClick = { showAlbumSheet = true },
+                                )
                                 Spacer(Modifier.height(14.dp))
                                 FilmStrip(
                                     moments = stripMoments,
@@ -426,7 +424,7 @@ private fun FeaturedScreen(
                                     // Never taller than the band it lives in, so a
                                     // short screen shrinks the reel instead of
                                     // scrolling a poster-size strip.
-                                    height = (bandHeight - 96.dp)
+                                    height = (bandHeight - 180.dp)
                                         .coerceAtMost(stripHeight)
                                         .coerceAtLeast(140.dp),
                                     onOpen = { strip ->
@@ -469,50 +467,49 @@ private fun FeaturedScreen(
                                         color = DayTaleColors.Muted,
                                     )
                                 }
+
+                                Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 24.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // While the slot is open the pair is meaningless — one of
+                                // them is already flying — so it becomes the way back.
+                                if (insertAnchorId != null) {
+                                    CancelAddButton(onClick = ::cancelInsert)
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        SquareAction(
+                                            label = "查看",
+                                            enabled = displayed != null,
+                                            onClick = {
+                                                when (val entry = displayed) {
+                                                    is TimelineEntry.Local ->
+                                                        onOpenLocal(entry.record.localId)
+                                                    is TimelineEntry.Cloud ->
+                                                        onOpenCloud(entry.moment)
+                                                    null -> Unit
+                                                }
+                                            },
+                                        ) { EyeGlyph() }
+                                        SquareAction(
+                                            label = "添加",
+                                            enabled = state.activeAlbum != null,
+                                            onClick = ::beginInsert,
+                                            modifier = Modifier.onGloballyPositioned {
+                                                buttonRect = it.boundsInWindow()
+                                            },
+                                        ) { AddGlyph() }
+                                    }
+                                }
+                            }
                             }
                         }
                     }
                 }
 
-                if (state.entries.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // While the slot is open the pair is meaningless — one of
-                        // them is already flying — so it becomes the way back.
-                        if (insertAnchorId != null) {
-                            CancelAddButton(onClick = ::cancelInsert)
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SquareAction(
-                                    label = "查看",
-                                    enabled = displayed != null,
-                                    onClick = {
-                                        when (val entry = displayed) {
-                                            is TimelineEntry.Local ->
-                                                onOpenLocal(entry.record.localId)
-                                            is TimelineEntry.Cloud ->
-                                                onOpenCloud(entry.moment)
-                                            null -> Unit
-                                        }
-                                    },
-                                ) { EyeGlyph() }
-                                SquareAction(
-                                    label = "添加",
-                                    enabled = state.activeAlbum != null,
-                                    onClick = ::beginInsert,
-                                    modifier = Modifier.onGloballyPositioned {
-                                        buttonRect = it.boundsInWindow()
-                                    },
-                                ) { AddGlyph() }
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -602,78 +599,56 @@ private fun FeaturedScreen(
 }
 
 /**
- * The featured album, centred under the masthead. The switch moved from a right
- * -hand pill to a chip under the title: a button parked at the edge broke the
- * single centred column the page is built on.
+ * The album, the moment and its date as one centred block, the way iOS reads it.
+ * The album name is the switch — the 「精选相册」 label and the 更换 chip that used
+ * to bracket it made the header three lines tall and pushed the title apart.
  */
 @Composable
-private fun AlbumHeading(title: String, canSwitch: Boolean, onSwitch: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+private fun MomentHeading(
+    album: String?,
+    entry: TimelineEntry?,
+    onAlbumClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(enabled = album != null, onClick = onAlbumClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = "精选相册",
-            style = MaterialTheme.typography.labelSmall,
-            color = DayTaleColors.Muted,
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
+            text = album ?: "还没有相册",
+            style = MaterialTheme.typography.bodyMedium,
             color = DayTaleColors.Ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (canSwitch) {
-            Text(
-                text = "更换",
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .clip(CircleShape)
-                    .border(0.8.dp, DayTaleColors.Line, CircleShape)
-                    .clickable(onClick = onSwitch)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = DayTaleColors.Muted,
+        if (album != null) {
+            Icon(
+                imageVector = PhosphorIcons.CaretRight,
+                contentDescription = null,
+                tint = DayTaleColors.Muted,
+                modifier = Modifier.size(13.dp),
             )
         }
     }
-}
-
-/** Date, title, blurb and count of the moment in focus — centred as one block. */
-@Composable
-private fun MomentCaption(entry: TimelineEntry?) {
-    Text(
-        text = displayedDate(entry),
-        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-        color = DayTaleColors.Muted,
-    )
     Text(
         text = entry?.title().orEmpty(),
-        modifier = Modifier.padding(top = 6.dp),
+        modifier = Modifier.padding(top = 4.dp),
         style = MaterialTheme.typography.headlineMedium,
         color = DayTaleColors.Ink,
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
-    entry?.detail()?.takeIf { it.isNotBlank() }?.let { detail ->
-        Text(
-            text = detail,
-            modifier = Modifier.padding(top = 6.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = DayTaleColors.Muted,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    val unbacked = entry is TimelineEntry.Local && entry.record.remoteMomentId == null
     Text(
-        text = "${entry?.photoCount() ?: 0} 张照片" + if (unbacked) " · 尚未备份" else "",
+        text = listOfNotNull(
+            entry?.eventDate?.replace("-", "."),
+            "${entry?.photoCount() ?: 0} 张照片",
+        ).joinToString(" · "),
         modifier = Modifier.padding(top = 6.dp),
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.bodySmall,
         color = DayTaleColors.Muted,
     )
 }
@@ -845,18 +820,6 @@ private fun TimelineEntry.detail(): String = when (this) {
 }
 
 private fun TimelineEntry.photoCount(): Int = photoCount
-
-private fun displayedDate(entry: TimelineEntry?): String {
-    val day = entry?.eventDate ?: return ""
-    val parts = day.split("-")
-    return if (parts.size == 3) {
-        val month = parts[1].toIntOrNull() ?: return day
-        val date = parts[2].toIntOrNull() ?: return day
-        "${parts[0]} 年 $month 月 $date 日"
-    } else {
-        day
-    }
-}
 
 /** Local records carry pixel sizes on their covers; cloud rows carry them flat. */
 private fun TimelineEntry.toStripMoment(): StripMoment = when (this) {

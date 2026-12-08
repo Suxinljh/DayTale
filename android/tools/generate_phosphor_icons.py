@@ -39,10 +39,11 @@ DEFAULT_SIZE_DP = 24
 
 # "<weight>:<name>"; a bare name means the regular weight.
 ICONS = [
-    "cloud-check",  # 云备份成功
-    "cloud-slash",  # 云备份关闭
-    "cloud-arrow-up",  # 云备份上传
-    "cloud-x",  # 云备份失败
+    "cloud-arrow-up",  # 云备份上传（列表行）
+    "fill:cloud-check",  # 云备份成功
+    "fill:cloud-slash",  # 云备份关闭
+    "fill:cloud-arrow-up",  # 云备份上传（角标）
+    "fill:cloud-x",  # 云备份失败
     "star-four",  # 精选 tab
     "image",  # 相册 tab
     "gear-six",  # 设置 tab
@@ -52,9 +53,11 @@ ICONS = [
     "pencil-simple",  # 编辑
     "trash",  # 删除
     "plus",  # 添加
+    "fill:plus",  # 添加（精选页按钮）
     "dots-three",  # 更多
     "caret-right",  # 箭头右
     "eye",  # 查看
+    "fill:eye",  # 查看（精选页按钮）
     "squares-four",  # 宫格
     "slideshow",  # 时间线
     "seal-check",  # 多选

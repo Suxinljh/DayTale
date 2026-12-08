@@ -15,88 +15,6 @@ import androidx.compose.ui.unit.dp
  */
 object PhosphorIcons {
 
-    val CloudCheck: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "PhosphorCloudCheck",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 256f,
-            viewportHeight = 256f,
-        ).apply {
-            path(
-                fill = SolidColor(Color.Black),
-            ) {
-                moveTo(160f, 40f)
-                arcTo(88.09f, 88.09f, 0f, false, false, 81.29f, 88.67f)
-                arcTo(64f, 64f, 0f, true, false, 72f, 216f)
-                horizontalLineToRelative(88f)
-                arcToRelative(88f, 88f, 0f, false, false, 0f, -176f)
-                close()
-                moveToRelative(0f, 160f)
-                horizontalLineTo(72f)
-                arcToRelative(48f, 48f, 0f, false, true, 0f, -96f)
-                curveToRelative(1.1f, 0f, 2.2f, 0f, 3.29f, 0.11f)
-                arcTo(88f, 88f, 0f, false, false, 72f, 128f)
-                arcToRelative(8f, 8f, 0f, false, false, 16f, 0f)
-                arcToRelative(72f, 72f, 0f, true, true, 72f, 72f)
-                close()
-                moveToRelative(37.66f, -93.66f)
-                arcToRelative(8f, 8f, 0f, false, true, 0f, 11.32f)
-                lineToRelative(-48f, 48f)
-                arcToRelative(8f, 8f, 0f, false, true, -11.32f, 0f)
-                lineToRelative(-24f, -24f)
-                arcToRelative(8f, 8f, 0f, false, true, 11.32f, -11.32f)
-                lineTo(144f, 148.69f)
-                lineToRelative(42.34f, -42.35f)
-                arcTo(8f, 8f, 0f, false, true, 197.66f, 106.34f)
-                close()
-            }
-        }.build()
-    }
-
-    val CloudSlash: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "PhosphorCloudSlash",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 256f,
-            viewportHeight = 256f,
-        ).apply {
-            path(
-                fill = SolidColor(Color.Black),
-            ) {
-                moveTo(53.92f, 34.62f)
-                arcTo(8f, 8f, 0f, true, false, 42.08f, 45.38f)
-                lineTo(81.32f, 88.55f)
-                lineToRelative(-0.06f, 0.12f)
-                arcTo(65f, 65f, 0f, false, false, 72f, 88f)
-                arcToRelative(64f, 64f, 0f, false, false, 0f, 128f)
-                horizontalLineToRelative(88f)
-                arcToRelative(87.34f, 87.34f, 0f, false, false, 31.8f, -5.93f)
-                lineToRelative(10.28f, 11.31f)
-                arcToRelative(8f, 8f, 0f, true, false, 11.84f, -10.76f)
-                close()
-                moveTo(160f, 200f)
-                horizontalLineTo(72f)
-                arcToRelative(48f, 48f, 0f, false, true, 0f, -96f)
-                curveToRelative(1.1f, 0f, 2.2f, 0f, 3.3f, 0.12f)
-                arcTo(88.4f, 88.4f, 0f, false, false, 72f, 128f)
-                arcToRelative(8f, 8f, 0f, false, false, 16f, 0f)
-                arcToRelative(72.25f, 72.25f, 0f, false, true, 5.06f, -26.54f)
-                lineToRelative(87f, 95.7f)
-                arcTo(71.66f, 71.66f, 0f, false, true, 160f, 200f)
-                close()
-                moveToRelative(88f, -72f)
-                arcToRelative(87.89f, 87.89f, 0f, false, true, -22.35f, 58.61f)
-                arcTo(8f, 8f, 0f, false, true, 213.71f, 176f)
-                arcTo(72f, 72f, 0f, false, false, 117.37f, 70f)
-                arcToRelative(8f, 8f, 0f, false, true, -9.48f, -12.89f)
-                arcTo(88f, 88f, 0f, false, true, 248f, 128f)
-                close()
-            }
-        }.build()
-    }
-
     val CloudArrowUp: ImageVector by lazy {
         ImageVector.Builder(
             name = "PhosphorCloudArrowUp",
@@ -139,9 +57,9 @@ object PhosphorIcons {
         }.build()
     }
 
-    val CloudX: ImageVector by lazy {
+    val CloudCheckFill: ImageVector by lazy {
         ImageVector.Builder(
-            name = "PhosphorCloudX",
+            name = "PhosphorCloudCheckFill",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 256f,
@@ -150,23 +68,136 @@ object PhosphorIcons {
             path(
                 fill = SolidColor(Color.Black),
             ) {
-                moveTo(160f, 40f)
-                arcTo(88.09f, 88.09f, 0f, false, false, 81.29f, 88.67f)
-                arcTo(64f, 64f, 0f, true, false, 72f, 216f)
-                horizontalLineToRelative(88f)
-                arcToRelative(88f, 88f, 0f, false, false, 0f, -176f)
+                moveTo(247.93f, 124.52f)
+                curveTo(246.11f, 77.54f, 207.07f, 40f, 160.06f, 40f)
+                arcTo(88.1f, 88.1f, 0f, false, false, 81.29f, 88.67f)
+                horizontalLineToRelative(0f)
+                arcTo(87.48f, 87.48f, 0f, false, false, 72f, 127.73f)
+                arcTo(8.18f, 8.18f, 0f, false, true, 64.57f, 136f)
+                arcTo(8f, 8f, 0f, false, true, 56f, 128f)
+                arcToRelative(103.66f, 103.66f, 0f, false, true, 5.34f, -32.92f)
+                arcToRelative(4f, 4f, 0f, false, false, -4.75f, -5.18f)
+                arcTo(64.09f, 64.09f, 0f, false, false, 8f, 152f)
+                curveToRelative(0f, 35.19f, 29.75f, 64f, 65f, 64f)
+                horizontalLineTo(160f)
+                arcTo(88.09f, 88.09f, 0f, false, false, 247.93f, 124.52f)
                 close()
-                moveToRelative(0f, 160f)
-                horizontalLineTo(72f)
-                arcToRelative(48f, 48f, 0f, false, true, 0f, -96f)
-                curveToRelative(1.1f, 0f, 2.2f, 0f, 3.29f, 0.11f)
-                arcTo(88f, 88f, 0f, false, false, 72f, 128f)
-                arcToRelative(8f, 8f, 0f, false, false, 16f, 0f)
-                arcToRelative(72f, 72f, 0f, true, true, 72f, 72f)
+                moveToRelative(-50.27f, -6.86f)
+                lineToRelative(-48f, 48f)
+                arcToRelative(8f, 8f, 0f, false, true, -11.32f, 0f)
+                lineToRelative(-24f, -24f)
+                arcToRelative(8f, 8f, 0f, false, true, 11.32f, -11.32f)
+                lineTo(144f, 148.69f)
+                lineToRelative(42.34f, -42.35f)
+                arcToRelative(8f, 8f, 0f, false, true, 11.32f, 11.32f)
                 close()
-                moveToRelative(29.66f, -82.34f)
-                lineTo(171.31f, 136f)
-                lineToRelative(18.35f, 18.34f)
+            }
+        }.build()
+    }
+
+    val CloudSlashFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorCloudSlashFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(248f, 128.72f)
+                arcTo(87.74f, 87.74f, 0f, false, true, 222.41f, 190f)
+                arcToRelative(4f, 4f, 0f, false, true, -5.77f, -0.16f)
+                lineTo(103.78f, 65.67f)
+                arcToRelative(4f, 4f, 0f, false, true, 0.39f, -5.76f)
+                arcTo(87.82f, 87.82f, 0f, false, true, 160.87f, 40f)
+                curveTo(209.15f, 40.47f, 248.38f, 80.43f, 248f, 128.72f)
+                close()
+                moveTo(53.92f, 34.62f)
+                arcTo(8f, 8f, 0f, true, false, 42.08f, 45.38f)
+                lineTo(81.33f, 88.56f)
+                lineToRelative(-0.06f, 0.11f)
+                arcTo(64f, 64f, 0f, false, false, 8f, 153f)
+                curveToRelative(0.53f, 35.12f, 29.84f, 63f, 65f, 63f)
+                horizontalLineToRelative(87f)
+                arcToRelative(87.65f, 87.65f, 0f, false, false, 31.78f, -5.95f)
+                lineToRelative(10.3f, 11.33f)
+                arcToRelative(8f, 8f, 0f, false, false, 11.33f, 0.52f)
+                arcToRelative(8.32f, 8.32f, 0f, false, false, 0.29f, -11.52f)
+                close()
+            }
+        }.build()
+    }
+
+    val CloudArrowUpFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorCloudArrowUpFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(247.93f, 124.52f)
+                curveTo(246.11f, 77.54f, 207.07f, 40f, 160.06f, 40f)
+                arcTo(88.1f, 88.1f, 0f, false, false, 81.29f, 88.67f)
+                horizontalLineToRelative(0f)
+                arcTo(87.48f, 87.48f, 0f, false, false, 72f, 127.73f)
+                arcTo(8.18f, 8.18f, 0f, false, true, 64.57f, 136f)
+                arcTo(8f, 8f, 0f, false, true, 56f, 128f)
+                arcToRelative(103.66f, 103.66f, 0f, false, true, 5.34f, -32.92f)
+                arcToRelative(4f, 4f, 0f, false, false, -4.75f, -5.18f)
+                arcTo(64.09f, 64.09f, 0f, false, false, 8f, 152f)
+                curveToRelative(0f, 35.19f, 29.75f, 64f, 65f, 64f)
+                horizontalLineTo(160f)
+                arcTo(88.09f, 88.09f, 0f, false, false, 247.93f, 124.52f)
+                close()
+                moveToRelative(-50.27f, 9.14f)
+                arcToRelative(8f, 8f, 0f, false, true, -11.32f, 0f)
+                lineTo(168f, 115.31f)
+                verticalLineTo(176f)
+                arcToRelative(8f, 8f, 0f, false, true, -16f, 0f)
+                verticalLineTo(115.31f)
+                lineToRelative(-18.34f, 18.35f)
+                arcToRelative(8f, 8f, 0f, false, true, -11.32f, -11.32f)
+                lineToRelative(32f, -32f)
+                arcToRelative(8f, 8f, 0f, false, true, 11.32f, 0f)
+                lineToRelative(32f, 32f)
+                arcTo(8f, 8f, 0f, false, true, 197.66f, 133.66f)
+                close()
+            }
+        }.build()
+    }
+
+    val CloudXFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorCloudXFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(247.93f, 124.52f)
+                curveTo(246.11f, 77.54f, 207.07f, 40f, 160.06f, 40f)
+                arcTo(88.1f, 88.1f, 0f, false, false, 81.29f, 88.67f)
+                horizontalLineToRelative(0f)
+                arcTo(87.48f, 87.48f, 0f, false, false, 72f, 127.73f)
+                arcTo(8.18f, 8.18f, 0f, false, true, 64.57f, 136f)
+                arcTo(8f, 8f, 0f, false, true, 56f, 128f)
+                arcToRelative(103.66f, 103.66f, 0f, false, true, 5.34f, -32.92f)
+                arcToRelative(4f, 4f, 0f, false, false, -4.75f, -5.18f)
+                arcTo(64.09f, 64.09f, 0f, false, false, 8f, 152f)
+                curveToRelative(0f, 35.19f, 29.75f, 64f, 65f, 64f)
+                horizontalLineTo(160f)
+                arcTo(88.09f, 88.09f, 0f, false, false, 247.93f, 124.52f)
+                close()
+                moveToRelative(-58.27f, 29.82f)
                 arcToRelative(8f, 8f, 0f, false, true, -11.32f, 11.32f)
                 lineTo(160f, 147.31f)
                 lineToRelative(-18.34f, 18.35f)
@@ -177,6 +208,7 @@ object PhosphorIcons {
                 lineTo(160f, 124.69f)
                 lineToRelative(18.34f, -18.35f)
                 arcToRelative(8f, 8f, 0f, false, true, 11.32f, 11.32f)
+                lineTo(171.31f, 136f)
                 close()
             }
         }.build()
@@ -620,6 +652,45 @@ object PhosphorIcons {
         }.build()
     }
 
+    val PlusFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorPlusFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(208f, 32f)
+                horizontalLineTo(48f)
+                arcTo(16f, 16f, 0f, false, false, 32f, 48f)
+                verticalLineTo(208f)
+                arcToRelative(16f, 16f, 0f, false, false, 16f, 16f)
+                horizontalLineTo(208f)
+                arcToRelative(16f, 16f, 0f, false, false, 16f, -16f)
+                verticalLineTo(48f)
+                arcTo(16f, 16f, 0f, false, false, 208f, 32f)
+                close()
+                moveTo(184f, 136f)
+                horizontalLineTo(136f)
+                verticalLineToRelative(48f)
+                arcToRelative(8f, 8f, 0f, false, true, -16f, 0f)
+                verticalLineTo(136f)
+                horizontalLineTo(72f)
+                arcToRelative(8f, 8f, 0f, false, true, 0f, -16f)
+                horizontalLineToRelative(48f)
+                verticalLineTo(72f)
+                arcToRelative(8f, 8f, 0f, false, true, 16f, 0f)
+                verticalLineToRelative(48f)
+                horizontalLineToRelative(48f)
+                arcToRelative(8f, 8f, 0f, false, true, 0f, 16f)
+                close()
+            }
+        }.build()
+    }
+
     val DotsThree: ImageVector by lazy {
         ImageVector.Builder(
             name = "PhosphorDotsThree",
@@ -710,6 +781,37 @@ object PhosphorIcons {
                 moveToRelative(0f, 80f)
                 arcToRelative(32f, 32f, 0f, true, true, 32f, -32f)
                 arcTo(32f, 32f, 0f, false, true, 128f, 160f)
+                close()
+            }
+        }.build()
+    }
+
+    val EyeFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorEyeFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(247.31f, 124.76f)
+                curveToRelative(-0.35f, -0.79f, -8.82f, -19.58f, -27.65f, -38.41f)
+                curveTo(194.57f, 61.26f, 162.88f, 48f, 128f, 48f)
+                reflectiveCurveTo(61.43f, 61.26f, 36.34f, 86.35f)
+                curveTo(17.51f, 105.18f, 9f, 124f, 8.69f, 124.76f)
+                arcToRelative(8f, 8f, 0f, false, false, 0f, 6.5f)
+                curveToRelative(0.35f, 0.79f, 8.82f, 19.57f, 27.65f, 38.4f)
+                curveTo(61.43f, 194.74f, 93.12f, 208f, 128f, 208f)
+                reflectiveCurveToRelative(66.57f, -13.26f, 91.66f, -38.34f)
+                curveToRelative(18.83f, -18.83f, 27.3f, -37.61f, 27.65f, -38.4f)
+                arcTo(8f, 8f, 0f, false, false, 247.31f, 124.76f)
+                close()
+                moveTo(128f, 168f)
+                arcToRelative(40f, 40f, 0f, true, true, 40f, -40f)
+                arcTo(40f, 40f, 0f, false, true, 128f, 168f)
                 close()
             }
         }.build()

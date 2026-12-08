@@ -79,10 +79,14 @@ fun BackupBadge(
     }
 }
 
-/** One Phosphor cloud per answer, so the badge reads at a glance. */
+/**
+ * One Phosphor cloud per answer, so the badge reads at a glance. Filled, not
+ * outlined: at 21dp the hairline weight of the regular set disappeared against
+ * the black page and the badge looked like a smudge.
+ */
 private fun BackupBadgeMode.icon(): ImageVector = when (this) {
-    BackupBadgeMode.Running, BackupBadgeMode.Waiting -> PhosphorIcons.CloudArrowUp
-    BackupBadgeMode.Success -> PhosphorIcons.CloudCheck
-    BackupBadgeMode.Failure -> PhosphorIcons.CloudX
-    BackupBadgeMode.Off -> PhosphorIcons.CloudSlash
+    BackupBadgeMode.Running, BackupBadgeMode.Waiting -> PhosphorIcons.CloudArrowUpFill
+    BackupBadgeMode.Success -> PhosphorIcons.CloudCheckFill
+    BackupBadgeMode.Failure -> PhosphorIcons.CloudXFill
+    BackupBadgeMode.Off -> PhosphorIcons.CloudSlashFill
 }

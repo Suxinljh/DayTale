@@ -47,7 +47,10 @@ fun CoverStack(
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color.White.copy(alpha = 0.035f)),
+            // A 3.5 % wash is what the Web paints, but here it disappears into
+            // paper-black and the photos looked pasted onto nothing; the card
+            // surface reads as the tray the reference shows.
+            .background(DayTaleColors.Card),
         contentAlignment = Alignment.Center,
     ) {
         val width = maxWidth

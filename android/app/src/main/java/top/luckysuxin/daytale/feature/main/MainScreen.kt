@@ -3,7 +3,9 @@ package top.luckysuxin.daytale.feature.main
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,8 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.luckysuxin.daytale.core.auth.SessionManager
@@ -109,48 +114,46 @@ fun MainScreen(
 }
 
 /**
- * The bottom dock. iOS gets a system glass bar; on Android the same read comes
- * from a floating capsule — one quiet fill, no rim, no gradient — because a
- * second plate plus a hairline read as a frame hanging behind the bar. Tabs are
- * icons only: the selected one switches to its fill weight and gets an inset
- * pill, which is the state the label used to carry.
+ * The bottom dock. Three circular targets and a little padding either side, so
+ * the bar is only as wide as its content. Glyphs are always the filled weight —
+ * selection is carried by colour and a light disc, nothing else: no ripple, no
+ * second pill behind the wipe, which used to read as two states at once.
  */
 @Composable
 private fun GlassDock(selection: Int, onSelect: (Int) -> Unit) {
+    // One physical pixel: dp stops being meaningful below this, and a fraction of
+    // a dp would snap here anyway. On this screen it is roughly 0.3dp.
+    val hairline = with(LocalDensity.current) { 1.toDp() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp)
-            .padding(bottom = 12.dp, top = 6.dp),
+            .padding(bottom = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
                 .clip(CircleShape)
-                .background(DayTaleColors.Card.copy(alpha = 0.9f))
-                // 8dp of inner padding is what keeps the selected pill clear of
-                // the bar's top and bottom edges.
-                .padding(horizontal = 6.dp, vertical = 8.dp),
+                // A translucent wash, not a solid grey plate: white at low alpha
+                // lets whatever the reel pushes under the bar show through, which
+                // is the glass the reference asks for.
+                .background(Color.White.copy(alpha = 0.07f))
+                .padding(horizontal = hairline, vertical = hairline),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(hairline),
         ) {
             Tabs.forEachIndexed { index, tab ->
                 TabTarget(
                     tab = tab,
                     selected = selection == index,
                     onClick = { onSelect(index) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
                 )
             }
         }
     }
 }
 
-/** One dock target: the pill (when selected) sits behind an icon, nothing else. */
+/** One dock target: a light disc under the glyph when selected, and nothing else. */
 @Composable
 private fun TabTarget(
     tab: Tab,
@@ -158,25 +161,31 @@ private fun TabTarget(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
+            .size(72.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
-                    .background(DayTaleColors.Accent.copy(alpha = 0.16f)),
+                    .background(DayTaleColors.Accent.copy(alpha = 0.18f)),
             )
         }
         Icon(
-            imageVector = if (selected) tab.selectedIcon else tab.icon,
+            imageVector = tab.selectedIcon,
             contentDescription = tab.label,
             tint = if (selected) DayTaleColors.Accent else DayTaleColors.Muted,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(32.dp),
         )
     }
 }

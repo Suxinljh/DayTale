@@ -93,7 +93,6 @@ fun FilmStrip(
         val viewport = constraints.maxWidth.toFloat()
         val density = LocalDensity.current
         val heightPx = with(density) { height.toPx() }
-        val edgeFade = 48.dp
         val state = rememberLazyListState()
         val fling = rememberSnapFlingBehavior(
             SnapLayoutInfoProvider(state, SnapPosition.Center),
@@ -134,16 +133,19 @@ fun FilmStrip(
                 (state.layoutInfo.viewportStartOffset + state.layoutInfo.viewportEndOffset) / 2f
             }
         }
-        // Distance-driven depth: the focused frame is full size, neighbours step
-        // back. Computed once per scroll frame for the visible window only.
-        val depths by remember {
+        // Distance from the middle, in pixels, for the visible window only: the
+        // reel reads scale, opacity and scrim off this one number, as the iOS
+        // film does, so a frame cannot be out of step with its own shadow.
+        val distances by remember {
             derivedStateOf {
                 val center = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
                 layoutInfo.visibleItemsInfo.associate { info ->
-                    info.key to depth(info.offset + info.size / 2f, center, heightPx)
+                    info.key to abs(info.offset + info.size / 2f - center)
                 }
             }
         }
+        val reachPx = with(density) { REACH.toPx() }
+        val scrimReachPx = with(density) { SCRIM_REACH.toPx() }
         val focusedKey by remember {
             derivedStateOf {
                 val nearest = layoutInfo.visibleItemsInfo.minByOrNull { info ->
@@ -209,6 +211,10 @@ fun FilmStrip(
             } else {
                 Arrangement.spacedBy(10.dp)
             },
+            // Frames carry their own height (a landscape cover is shorter than a
+            // portrait one), so the row centres them on a shared middle line
+            // instead of hanging them all from the top.
+            verticalAlignment = Alignment.CenterVertically,
             flingBehavior = fling,
             userScrollEnabled = scrollEnabled,
         ) {
@@ -219,22 +225,21 @@ fun FilmStrip(
             ) { index ->
                 val moment = moments[index]
                 val width = frameWidths.getOrElse(index) { heightPx * 0.75f }
-                val depth = depths[moment.id] ?: 0f
-                val frameHeight = if (moment.ratio() >= 1f) {
-                    width / moment.ratio()
-                } else {
-                    heightPx
-                }
+                val distance = distances[moment.id] ?: heightPx
+                // One height for every frame, as on iOS: the width carries the
+                // cover's shape, so a portrait and a landscape still share the
+                // film's centre line instead of one hanging lower than the other.
+                val frameHeight = heightPx
 
                 Box(
                     modifier = Modifier
                         .width(with(density) { width.toDp() })
                         .height(with(density) { frameHeight.toDp() })
                         .graphicsLayer {
-                            val scale = 0.58f + 0.42f * depth
+                            val scale = scaleAt(distance, reachPx)
                             scaleX = scale
                             scaleY = scale
-                            alpha = 0.42f + 0.58f * depth
+                            alpha = opacityAt(distance, reachPx)
                         }
                         .clip(RoundedCornerShape(16.dp))
                         .background(DayTaleColors.Raised)
@@ -257,10 +262,16 @@ fun FilmStrip(
                         )
                         null -> Unit
                     }
+                    // Off-focus frames darken hard, as on iOS: the reel reads as
+                    // one lit frame with the rest of the film behind it, not as
+                    // three equally bright photos. Capped so a neighbour is still
+                    // recognisable.
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.72f * (1f - depth))),
+                            .background(
+                                Color.Black.copy(alpha = scrimAt(distance, scrimReachPx)),
+                            ),
                     )
                 }
             }
@@ -273,11 +284,11 @@ fun FilmStrip(
                             .width(with(density) { slotWidth.toDp() })
                             .height(with(density) { (heightPx * 0.92f).toDp() })
                             .graphicsLayer {
-                                val depth = depths[slotKey] ?: 0f
-                                val scale = 0.58f + 0.42f * depth
+                                val distance = distances[slotKey] ?: heightPx
+                                val scale = scaleAt(distance, reachPx)
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 0.42f + 0.58f * depth
+                                alpha = opacityAt(distance, reachPx)
                             }
                             .clip(RoundedCornerShape(16.dp))
                             .background(DayTaleColors.Raised.copy(alpha = 0.55f))
@@ -321,29 +332,6 @@ fun FilmStrip(
             }
         }
 
-        // Edge fades: the reel runs off the page instead of stopping at a rule.
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(edgeFade)
-                .height(height)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(DayTaleColors.Paper, DayTaleColors.Paper.copy(alpha = 0f)),
-                    ),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(edgeFade)
-                .height(height)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(DayTaleColors.Paper.copy(alpha = 0f), DayTaleColors.Paper),
-                    ),
-                ),
-        )
     }
 }
 
@@ -357,11 +345,32 @@ private suspend fun centerItem(state: LazyListState, index: Int) {
     if (abs(delta) > 1f) state.animateScrollBy(delta)
 }
 
-/** Exponential falloff with an 18 % floor, the same curve the Web reel uses. */
-private fun depth(center: Float, viewportCenter: Float, heightPx: Float): Float {
-    val distance = abs(center - viewportCenter) / (heightPx * 1.9f)
-    return (exp(-distance) * 0.82f + 0.18f).coerceIn(0.18f, 1f)
-}
+/**
+ * The depth curve from `MomentStrip.swift`: distance decays exponentially with a
+ * 700pt reach, and size and opacity stop at 58 % / 42 %. A frame therefore keeps
+ * receding as it travels instead of parking one step behind the focus.
+ */
+private val REACH = 700.dp
+private val SCRIM_REACH = 60.dp
+private const val MIN_SCALE = 0.58f
+private const val MIN_OPACITY = 0.42f
+private const val SCRIM_MAX = 0.82f
+
+private fun near(distance: Float, reach: Float): Float = exp(-distance / reach)
+
+private fun scaleAt(distance: Float, reach: Float): Float =
+    MIN_SCALE + (1f - MIN_SCALE) * near(distance, reach)
+
+private fun opacityAt(distance: Float, reach: Float): Float =
+    MIN_OPACITY + (1f - MIN_OPACITY) * near(distance, reach)
+
+/**
+ * The spotlight's black scrim, on the same distance but a much shorter reach than
+ * the falloff, so the neighbour right beside the focus is already deep behind the
+ * light rather than merely one step back.
+ */
+private fun scrimAt(distance: Float, reach: Float): Float =
+    if (distance <= 0f) 0f else SCRIM_MAX * (1f - exp(-distance / reach))
 
 private fun StripMoment.ratio(): Float =
     if (coverWidth != null && coverHeight != null && coverHeight > 0) {
@@ -379,22 +388,22 @@ private fun frameWidth(moment: StripMoment, viewport: Float, heightPx: Float): F
     }.coerceAtLeast(heightPx * 0.42f)
 }
 
-/** The 添加 plus, as a Phosphor glyph so it matches the rest of the icon set. */
+/** The 添加 plus, filled like the rest of the icon set — no hairline outline. */
 @Composable
 fun AddGlyph(modifier: Modifier = Modifier, glyphSize: Dp = 18.dp, color: Color = DayTaleColors.Ink) {
     Icon(
-        imageVector = PhosphorIcons.Plus,
+        imageVector = PhosphorIcons.PlusFill,
         contentDescription = null,
         tint = color,
         modifier = modifier.size(glyphSize),
     )
 }
 
-/** The 查看 eye; Phosphor keeps it from reading as a gear or a play button. */
+/** The 查看 eye, filled: the outlined eye read as a drawn ring, not a glyph. */
 @Composable
 fun EyeGlyph(modifier: Modifier = Modifier, glyphSize: Dp = 20.dp, color: Color = DayTaleColors.Ink) {
     Icon(
-        imageVector = PhosphorIcons.Eye,
+        imageVector = PhosphorIcons.EyeFill,
         contentDescription = null,
         tint = color,
         modifier = modifier.size(glyphSize),
