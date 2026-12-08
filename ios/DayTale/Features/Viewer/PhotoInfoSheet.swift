@@ -1,6 +1,7 @@
 import ImageIO
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// What the viewer can tell about a photo: the asset row (size, dimensions,
 /// capture time) plus whatever EXIF still lives inside the original bytes.
@@ -25,11 +26,44 @@ struct PhotoInfo: Hashable {
             lens: nil,
             location: nil
         )
+        info.fill(fromExif: data)
+        return info
+    }
+
+    /// A local reference has no server row behind it: the name comes from the
+    /// library and the bytes are the only source of format and size.
+    static func read(_ ref: PhotoRef, filename: String?, data: Data?) -> PhotoInfo {
+        var info = PhotoInfo(
+            filename: filename ?? "本机照片",
+            format: filename?.split(separator: ".").last.map { $0.uppercased() } ?? "未知",
+            byteSize: Int64(data?.count ?? 0),
+            dimensions: ref.pixelWidth > 0 && ref.pixelHeight > 0
+                ? dimensions(width: ref.pixelWidth, height: ref.pixelHeight)
+                : nil,
+            capturedAt: ref.capturedAt.map {
+                Format.timestamp(Int64($0.timeIntervalSince1970 * 1000))
+            },
+            device: nil,
+            lens: nil,
+            location: nil
+        )
+        info.fill(fromExif: data)
+        return info
+    }
+
+    /// Whatever EXIF still lives inside the original bytes. The row already told
+    /// us the rest, so a missing dictionary is not a failure.
+    private mutating func fill(fromExif data: Data?) {
         guard
             let data,
             let source = CGImageSourceCreateWithData(data as CFData, nil),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else { return info }
+        else { return }
+
+        if let type = CGImageSourceGetType(source) as String?,
+           let extensionName = UTType(type)?.preferredFilenameExtension {
+            format = extensionName.uppercased()
+        }
 
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
@@ -37,15 +71,15 @@ struct PhotoInfo: Hashable {
         if let make = tiff?[kCGImagePropertyTIFFMake] as? String,
            let model = tiff?[kCGImagePropertyTIFFModel] as? String {
             // `Make` is often repeated at the head of `Model` ("Apple iPhone 17 Pro").
-            info.device = model.hasPrefix(make) ? model : "\(make) \(model)"
+            device = model.hasPrefix(make) ? model : "\(make) \(model)"
         } else if let model = tiff?[kCGImagePropertyTIFFModel] as? String {
-            info.device = model
+            device = model
         }
 
-        info.lens = exif?[kCGImagePropertyExifLensModel] as? String
+        lens = exif?[kCGImagePropertyExifLensModel] as? String
 
         if let original = exif?[kCGImagePropertyExifDateTimeOriginal] as? String {
-            info.capturedAt = Format.exifDate(original)
+            capturedAt = Format.exifDate(original)
         }
 
         if let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any],
@@ -53,7 +87,7 @@ struct PhotoInfo: Hashable {
            let longitude = gps[kCGImagePropertyGPSLongitude] as? Double {
             let latRef = gps[kCGImagePropertyGPSLatitudeRef] as? String ?? "N"
             let lonRef = gps[kCGImagePropertyGPSLongitudeRef] as? String ?? "E"
-            info.location = String(
+            location = String(
                 format: "%.5f°%@, %.5f°%@",
                 latitude,
                 latRef,
@@ -61,7 +95,6 @@ struct PhotoInfo: Hashable {
                 lonRef
             )
         }
-        return info
     }
 
     private static func dimensions(width: Int?, height: Int?) -> String? {
@@ -105,7 +138,9 @@ struct PhotoInfoSheet: View {
                 VStack(spacing: 12) {
                     row("文件名", info.filename, monospaced: false)
                     row("格式", info.format)
-                    row("大小", Format.bytes(info.byteSize))
+                    // Zero means the bytes were not read — a local reference
+                    // with nothing fetched yet, not an empty file.
+                    row("大小", info.byteSize > 0 ? Format.bytes(info.byteSize) : "—")
                     if let dimensions = info.dimensions {
                         row("尺寸", dimensions)
                     }

@@ -73,6 +73,22 @@ final class AssetImageProvider {
         }
     }
 
+    /// A name for the file the user is about to share or inspect: the library's
+    /// own name for a PhotoKit asset, the copied file's name in the sandbox.
+    func filename(for source: AssetSource) -> String? {
+        switch source {
+        case let .photoKit(localIdentifier):
+            guard let asset = PhotoLibrary.shared.asset(for: localIdentifier) else { return nil }
+            return PHAssetResource.assetResources(for: asset).first?.originalFilename
+        case let .sandbox(fileName):
+            return fileName
+        case let .direct(url):
+            return url.lastPathComponent
+        case let .remote(_, url):
+            return url?.lastPathComponent
+        }
+    }
+
     // MARK: - PhotoKit
 
     private func request(
@@ -80,9 +96,18 @@ final class AssetImageProvider {
         kind: AssetImageKind,
         allowNetwork: Bool
     ) async -> UIImage? {
+        // The original comes from the data API, not from `requestImage`. Asking
+        // for `PHImageManagerMaximumSize` lets PhotoKit answer with whatever
+        // representation is already cached — which is how a viewer ends up
+        // showing the grid's 400pt thumbnail blown up to the whole screen.
+        if kind == .original {
+            guard let data = await Self.imageData(for: asset) else { return nil }
+            return await Task.detached(priority: .userInitiated) { UIImage(data: data) }.value
+        }
+
         let options = PHImageRequestOptions()
         options.deliveryMode = .opportunistic
-        options.resizeMode = kind == .thumbnail ? .fast : .exact
+        options.resizeMode = .fast
         // iCloud-optimised libraries only have a thumbnail on disk; the rest has
         // to come down before it can be shown (PRD §8.2).
         options.isNetworkAccessAllowed = allowNetwork
@@ -147,7 +172,14 @@ final class AssetImageProvider {
 
     private static func sandboxImage(_ fileName: String, kind: AssetImageKind) async -> UIImage? {
         let url = sandboxURL(fileName)
-        let maxPixel: CGFloat = kind == .thumbnail ? 400 : 2048
+        // The viewer wants the whole file: a 2048pt cap was soft on a 3x screen
+        // and read as "the thumbnail again".
+        if kind == .original {
+            return await Task.detached(priority: .userInitiated) {
+                UIImage(contentsOfFile: url.path)
+            }.value
+        }
+        let maxPixel: CGFloat = 400
         return await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
             let options: [CFString: Any] = [

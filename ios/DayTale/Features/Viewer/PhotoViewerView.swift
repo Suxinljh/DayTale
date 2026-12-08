@@ -94,19 +94,22 @@ struct PhotoViewerView: View {
                 }
 
                 HStack(spacing: 18) {
-                    circleButton("square.and.arrow.up", label: "分享") {
+                    ViewerCircleButton(systemName: "square.and.arrow.up", label: "分享") {
                         Task { await shareCurrent() }
                     }
-                    circleButton("square.and.arrow.down", label: "保存到相册") {
+                    ViewerCircleButton(systemName: "square.and.arrow.down", label: "保存到相册") {
                         Task { await saveCurrent() }
                     }
-                    circleButton("info.circle", label: "信息") {
+                    ViewerCircleButton(systemName: "info.circle", label: "信息") {
                         Task { await showInfo() }
                     }
-                    circleButton("trash", label: "删除") {
+                    ViewerCircleButton(
+                        systemName: "trash",
+                        label: "删除",
+                        isEnabled: !(isDeleting || isBusy)
+                    ) {
                         isConfirmingDelete = true
                     }
-                    .disabled(isDeleting || isBusy)
                 }
                 .padding(.bottom, 24)
                 .opacity(chromeShown ? 1 : 0)
@@ -177,22 +180,6 @@ struct PhotoViewerView: View {
 
     private var current: PhotoAsset? {
         assets.indices.contains(index) ? assets[index] : nil
-    }
-
-    private func circleButton(
-        _ systemName: String,
-        label: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 46, height: 46)
-                .background(.black.opacity(0.45))
-                .clipShape(Circle())
-        }
-        .accessibilityLabel(label)
     }
 
     /// Shares the original file, falling back to the cached thumbnail only when
@@ -378,5 +365,27 @@ struct ZoomablePhoto: View {
                 guard scale > 1 else { return }
                 lastOffset = offset
             }
+    }
+}
+
+/// Round translucent control shared by the cloud viewer and the local one, so
+/// the two stay the same size and sit on the same scrim.
+struct ViewerCircleButton: View {
+    let systemName: String
+    let label: String
+    var isEnabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 46, height: 46)
+                .background(.black.opacity(0.45))
+                .clipShape(Circle())
+        }
+        .disabled(!isEnabled)
+        .accessibilityLabel(label)
     }
 }

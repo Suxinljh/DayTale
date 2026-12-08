@@ -49,7 +49,9 @@ struct LocalMomentView: View {
             }
         }
         .fullScreenCover(isPresented: $showsViewer) {
-            LocalPhotoViewer(refs: refs, startIndex: viewerIndex)
+            LocalPhotoViewer(refs: refs, startIndex: viewerIndex) { ref in
+                try app.momentStore.removeRef(ref)
+            }
         }
         .alert("删除这个瞬间？", isPresented: $isConfirmingDelete) {
             Button("删除", role: .destructive) { delete() }
@@ -242,52 +244,196 @@ struct MissingPhotoTile: View {
     }
 }
 
-/// Full-screen pager over local references. No delete or share chrome yet: the
-/// point is to look at your own photos, and everything else already lives in the
-/// system library.
+/// Full-screen pager over local references.
+///
+/// The same shell as the cloud viewer, minus the two affordances that make no
+/// sense here: there is no "save to library" because the photo already is in the
+/// library, and the trash becomes "remove" — the reference goes, the system
+/// photo stays (PRD §4.3-3).
 struct LocalPhotoViewer: View {
     let refs: [PhotoRef]
+    /// Drops the reference from the moment. Throws so a store failure is
+    /// reported in place instead of closing on a photo that is still there.
+    let onRemove: (PhotoRef) throws -> Void
+
     @State private var index: Int
-    /// Same rule as the cloud viewer: one tap hides the close button, the next
-    /// brings it back.
+    /// Same rule as the cloud viewer: one tap hides the chrome, the next brings
+    /// it back.
     @State private var chromeShown = true
+    @State private var isConfirmingRemoval = false
+    @State private var isSharing = false
+    @State private var shareURL: URL?
+    @State private var showsInfo = false
+    @State private var info: PhotoInfo?
+    @State private var isLoadingInfo = false
+    @State private var actionMessage: String?
+    @State private var isBusy = false
+    @State private var errorPulse = 0
 
     @Environment(\.dismiss) private var dismiss
 
-    init(refs: [PhotoRef], startIndex: Int) {
+    init(
+        refs: [PhotoRef],
+        startIndex: Int,
+        onRemove: @escaping (PhotoRef) throws -> Void
+    ) {
         self.refs = refs
+        self.onRemove = onRemove
         _index = State(initialValue: min(max(startIndex, 0), max(refs.count - 1, 0)))
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack {
             Color.black.ignoresSafeArea()
+
             TabView(selection: $index) {
                 ForEach(Array(refs.enumerated()), id: \.element.refId) { position, ref in
-                    ZoomablePhoto(source: ref.source, kind: .original) {
-                        withAnimation(.easeInOut(duration: 0.22)) { chromeShown.toggle() }
-                    }
-                    .tag(position)
+                    ZoomablePhoto(source: ref.source, kind: .original, onTap: toggleChrome)
+                        .tag(position)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
 
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .padding(12)
-                    .background(.black.opacity(0.45))
-                    .clipShape(Circle())
+            VStack {
+                HStack {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .padding(12)
+                            .background(.black.opacity(0.45))
+                            .clipShape(Circle())
+                    }
+                    Spacer()
+                    Text("\(index + 1) / \(refs.count)")
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(.black.opacity(0.45))
+                        .clipShape(Capsule())
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .opacity(chromeShown ? 1 : 0)
+                .allowsHitTesting(chromeShown)
+
+                Spacer()
+
+                if let message = actionMessage {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.6))
+                        .clipShape(Capsule())
+                        .padding(.bottom, 8)
+                }
+
+                HStack(spacing: 18) {
+                    ViewerCircleButton(systemName: "square.and.arrow.up", label: "分享") {
+                        Task { await shareCurrent() }
+                    }
+                    ViewerCircleButton(systemName: "info.circle", label: "信息") {
+                        Task { await showInfo() }
+                    }
+                    ViewerCircleButton(
+                        systemName: "minus.circle",
+                        label: "从瞬间移除",
+                        isEnabled: !isBusy
+                    ) {
+                        isConfirmingRemoval = true
+                    }
+                }
+                .padding(.bottom, 24)
+                .opacity(chromeShown ? 1 : 0)
+                .allowsHitTesting(chromeShown)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .opacity(chromeShown ? 1 : 0)
-            .allowsHitTesting(chromeShown)
         }
         .statusBarHidden()
+        .alert("从瞬间移除这张照片？", isPresented: $isConfirmingRemoval) {
+            Button("移除", role: .destructive) { removeCurrent() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("系统相册里的照片会保留。")
+        }
+        .sensoryFeedback(.error, trigger: errorPulse)
+        .onChange(of: index) { _, _ in
+            actionMessage = nil
+        }
+        .sheet(isPresented: $isSharing) {
+            if let shareURL {
+                ShareSheet(items: [shareURL])
+                    .ignoresSafeArea()
+            }
+        }
+        .sheet(isPresented: $showsInfo) {
+            PhotoInfoSheet(info: info, isLoading: isLoadingInfo)
+                .presentationDetents([.fraction(0.5), .fraction(0.75)])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.paper)
+        }
+    }
+
+    private var currentRef: PhotoRef? {
+        refs.indices.contains(index) ? refs[index] : nil
+    }
+
+    private func toggleChrome() {
+        withAnimation(.easeInOut(duration: 0.22)) {
+            chromeShown.toggle()
+        }
+    }
+
+    private func shareCurrent() async {
+        guard let ref = currentRef, let source = ref.source else { return }
+        isBusy = true
+        actionMessage = nil
+        defer { isBusy = false }
+
+        guard
+            let data = await AssetImageProvider.shared.data(for: source),
+            let file = try? PhotoExport.temporaryFile(
+                data,
+                filename: AssetImageProvider.shared.filename(for: source)
+                    ?? "DayTale-\(index + 1).jpg"
+            )
+        else {
+            actionMessage = PhotoExportError.noData.errorDescription
+            errorPulse += 1
+            return
+        }
+        shareURL = file
+        isSharing = true
+    }
+
+    /// Opens the sheet with what the row knows, then fills in EXIF once the
+    /// bytes arrive — the library has to hand over the original for that.
+    private func showInfo() async {
+        guard let ref = currentRef, let source = ref.source else { return }
+        let filename = AssetImageProvider.shared.filename(for: source)
+        info = PhotoInfo.read(ref, filename: filename, data: nil)
+        isLoadingInfo = true
+        showsInfo = true
+        defer { isLoadingInfo = false }
+
+        let data = await AssetImageProvider.shared.data(for: source)
+        info = PhotoInfo.read(ref, filename: filename, data: data)
+    }
+
+    private func removeCurrent() {
+        guard let ref = currentRef else { return }
+        do {
+            try onRemove(ref)
+            dismiss()
+        } catch {
+            actionMessage = error.localizedDescription
+            errorPulse += 1
+        }
     }
 }
