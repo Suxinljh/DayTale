@@ -8,6 +8,7 @@ import { NewAlbumPage } from "@/features/albums/NewAlbumPage";
 import { AuthPage } from "@/features/auth/AuthPage";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { FeaturedPage } from "@/features/featured/FeaturedPage";
+import { AccountDeletionPage } from "@/features/legal/AccountDeletionPage";
 import { LegalPage } from "@/features/legal/LegalPage";
 import { MomentPage } from "@/features/moments/MomentPage";
 import { NewMomentPage } from "@/features/moments/NewMomentPage";
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/terms", element: <LegalPage kind="terms" /> },
   { path: "/privacy", element: <LegalPage kind="privacy" /> },
+  { path: "/account-deletion", element: <AccountDeletionPage /> },
   {
     path: "/",
     element: <AppShell />,
