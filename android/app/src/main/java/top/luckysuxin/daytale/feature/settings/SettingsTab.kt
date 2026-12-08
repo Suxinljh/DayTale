@@ -49,7 +49,6 @@ import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.core.support.Format
-import top.luckysuxin.daytale.design.UiFontFamily
 import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
@@ -210,8 +209,6 @@ private fun SettingsHome(
             // The hub keeps a bare large title: same sans as every other heading
             // now, one step below Bold so it does not shout over the cards.
             style = MaterialTheme.typography.displayLarge.copy(
-                fontFamily = UiFontFamily,
-                fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.5).sp,
             ),
             color = DayTaleColors.Ink,

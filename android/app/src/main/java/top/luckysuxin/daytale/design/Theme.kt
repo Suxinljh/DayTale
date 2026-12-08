@@ -6,7 +6,10 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,77 +33,77 @@ private val Scheme = darkColorScheme(
 )
 
 /**
- * One family for the whole ramp: MiSans on Android, PingFang on iOS, and no
- * Songti anywhere. Sizes and tracking still come from the iOS ramp; headings sit
- * at SemiBold because a large sans title set in regular weight reads weak next
- * to a photo.
+ * One family for the whole ramp: Montserrat for Latin and digits over MiSans
+ * for Chinese, mirroring Montserrat over PingFang on iOS. Sizes and tracking
+ * still come from the iOS ramp; headings sit at SemiBold because a large sans
+ * title set in regular weight reads weak next to a photo.
  */
-private val Typography = Typography(
+private fun typography(family: FontFamily) = Typography(
     displayLarge = TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 34.sp,
         lineHeight = 42.sp,
         letterSpacing = (-0.4).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 30.sp,
         lineHeight = 38.sp,
         letterSpacing = (-0.3).sp,
     ),
     displaySmall = TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.3).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 26.sp,
         lineHeight = 34.sp,
         letterSpacing = (-0.2).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 30.sp,
         letterSpacing = (-0.2).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.1).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = UiFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
         lineHeight = 23.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = UiFontFamily,
+        fontFamily = family,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 22.sp,
     ),
-    bodyLarge = TextStyle(fontFamily = UiFontFamily, fontSize = 17.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontFamily = UiFontFamily, fontSize = 15.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontFamily = UiFontFamily, fontSize = 13.sp, lineHeight = 18.sp),
+    bodyLarge = TextStyle(fontFamily = family, fontSize = 17.sp, lineHeight = 23.sp),
+    bodyMedium = TextStyle(fontFamily = family, fontSize = 15.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontFamily = family, fontSize = 13.sp, lineHeight = 18.sp),
     labelLarge = TextStyle(
-        fontFamily = UiFontFamily,
+        fontFamily = family,
         fontSize = 15.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.Medium,
     ),
-    labelMedium = TextStyle(fontFamily = UiFontFamily, fontSize = 13.sp, lineHeight = 18.sp),
-    labelSmall = TextStyle(fontFamily = UiFontFamily, fontSize = 11.sp, lineHeight = 15.sp),
+    labelMedium = TextStyle(fontFamily = family, fontSize = 13.sp, lineHeight = 18.sp),
+    labelSmall = TextStyle(fontFamily = family, fontSize = 11.sp, lineHeight = 15.sp),
 )
 
 private val Shapes = Shapes(
@@ -113,11 +116,14 @@ private val Shapes = Shapes(
 
 @Composable
 fun DayTaleTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val family = remember { uiFontFamily(context) }
+    val type = remember(family) { typography(family) }
     // Forced dark, like `UIUserInterfaceStyle = Dark`: the brand colour would be
     // lost under Material You dynamic colour, so it stays off.
     MaterialTheme(
         colorScheme = Scheme,
-        typography = Typography,
+        typography = type,
         shapes = Shapes,
         content = content,
     )

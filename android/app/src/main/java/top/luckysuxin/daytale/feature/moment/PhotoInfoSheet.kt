@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.core.support.Format
-import top.luckysuxin.daytale.design.UiFontFamily
 import top.luckysuxin.daytale.design.DayTaleColors
 
 /**
@@ -119,7 +118,11 @@ private fun InfoRow(label: String, value: String, monospaced: Boolean = true) {
         Text(
             value,
             style = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = if (monospaced) FontFamily.Monospace else UiFontFamily,
+                fontFamily = if (monospaced) {
+                    FontFamily.Monospace
+                } else {
+                    MaterialTheme.typography.bodySmall.fontFamily
+                },
             ),
             color = DayTaleColors.Ink,
         )

@@ -1,10 +1,17 @@
 package top.luckysuxin.daytale.design
 
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.fonts.Font as PlatformFont
+import android.graphics.fonts.FontFamily as PlatformFontFamily
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontLoadingStrategy
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,40 +49,64 @@ object DayTaleDimens {
 }
 
 /**
- * MiSans is the Chinese face on Android, the way PingFang is on iOS. One
- * variable file carries the whole weight axis, so a single 4 MB resource covers
- * GB2312 plus every glyph this app ships, instead of four 3 MB static cuts.
- * Weights are pinned per role so Compose picks a real instance, not a fake bold.
+ * The UI family: Montserrat owns Latin and digits, MiSans owns Chinese — the
+ * same split iOS gets from Montserrat over PingFang. Compose's `FontFamily`
+ * entries are weight alternatives, not a per-glyph fallback chain, so each
+ * weight is one platform `CustomFallbackBuilder` typeface (Montserrat cut →
+ * MiSans pinned to that `wght` → system sans for anything outside the subset).
+ * Built once per process; the four typefaces are cheap after the first inflate.
  */
-@OptIn(ExperimentalTextApi::class)
-val UiFontFamily = FontFamily(
-    Font(
-        R.font.mi_sans,
-        weight = FontWeight.Normal,
-        variationSettings = FontVariation.Settings(FontVariation.weight(400)),
-    ),
-    Font(
-        R.font.mi_sans,
-        weight = FontWeight.Medium,
-        variationSettings = FontVariation.Settings(FontVariation.weight(500)),
-    ),
-    Font(
-        R.font.mi_sans,
-        weight = FontWeight.SemiBold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(600)),
-    ),
-    Font(
-        R.font.mi_sans,
-        weight = FontWeight.Bold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(700)),
-    ),
+fun uiFontFamily(context: Context): FontFamily = FontFamily(
+    chainFont(context, R.font.montserrat_regular, 400, FontWeight.Normal),
+    chainFont(context, R.font.montserrat_medium, 500, FontWeight.Medium),
+    chainFont(context, R.font.montserrat_semibold, 600, FontWeight.SemiBold),
+    chainFont(context, R.font.montserrat_bold, 700, FontWeight.Bold),
 )
+
+private fun chainFont(
+    context: Context,
+    latinRes: Int,
+    wght: Int,
+    weight: FontWeight,
+): Font {
+    val latin = PlatformFontFamily.Builder(
+        PlatformFont.Builder(context.resources, latinRes).build(),
+    ).build()
+    val cjk = PlatformFontFamily.Builder(
+        PlatformFont.Builder(context.resources, R.font.mi_sans)
+            .setWeight(wght)
+            .setFontVariationSettings("'wght' $wght")
+            .build(),
+    ).build()
+    val typeface = Typeface.CustomFallbackBuilder(latin)
+        .addCustomFallback(cjk)
+        .build()
+    return ChainFont(typeface, weight)
+}
+
+/** A preloaded platform typeface handed to Compose as one weight of a family. */
+@OptIn(ExperimentalTextApi::class)
+private class ChainFont(
+    private val platformTypeface: Typeface,
+    override val weight: FontWeight,
+) : AndroidFont(
+    typefaceLoader = Loader,
+    loadingStrategy = FontLoadingStrategy.Blocking,
+    variationSettings = FontVariation.Settings(weight, FontStyle.Normal),
+) {
+    override val style: FontStyle = FontStyle.Normal
+
+    object Loader : AndroidFont.TypefaceLoader {
+        override fun loadBlocking(context: Context, font: AndroidFont): Typeface =
+            (font as ChainFont).platformTypeface
+
+        override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface =
+            loadBlocking(context, font)
+    }
+}
 
 /** Montserrat SemiBold, kept for figures so counts and sizes stay on-brand. */
 val FigureFontFamily = FontFamily(Font(R.font.montserrat_semibold, FontWeight.SemiBold))
 
 /** Brand wordmark, shipped as the same Montserrat-Bold file the iOS app bundles. */
 val BrandFontFamily = FontFamily(Font(R.font.montserrat_bold, FontWeight.Bold))
-
-/** Headings use the same MiSans family as the rest of the interface. */
-val DisplayFontFamily = UiFontFamily
