@@ -65,6 +65,22 @@ Rules worth keeping: colours only via `design/Tokens.kt` (ported from
 only, and every `/api/auth/*` call sends `Origin: daytale://app` because Better
 Auth's CSRF check requires a trusted origin and OkHttp sends none.
 
+## Icons
+
+Icons are Phosphor Icons (https://phosphoricons.com, MIT), Android only — web and
+iOS keep their own sets. `design/PhosphorIcons.kt` is **generated**: only the
+icons the app actually uses are emitted, so the whole set costs a few KB instead
+of megabytes. To add one, append `"<weight>:<name>"` to `ICONS` in
+`tools/generate_phosphor_icons.py` (weights: thin, light, regular, bold, fill,
+duotone) and re-run:
+
+```bash
+python3 tools/generate_phosphor_icons.py
+```
+
+Never hand-edit `PhosphorIcons.kt`; the script is the source of truth and pins
+the Phosphor version it downloads.
+
 ## Backup
 
 Photos leave the phone only through the server's own protocol, in this order:

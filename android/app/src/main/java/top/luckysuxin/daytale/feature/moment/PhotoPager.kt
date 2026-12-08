@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
@@ -48,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.PhosphorIcons
 
 /**
  * Full-screen pager shared by local and cloud moments. The caller supplies the
@@ -151,7 +154,12 @@ fun PhotoPager(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         GlassDisc(onClick = onClose) {
-                            Text("×", fontSize = 18.sp, color = DayTaleColors.Ink)
+                            Icon(
+                                imageVector = PhosphorIcons.X,
+                                contentDescription = null,
+                                tint = DayTaleColors.Ink,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                         Box(modifier = Modifier.weight(1f)) {
                             Text(

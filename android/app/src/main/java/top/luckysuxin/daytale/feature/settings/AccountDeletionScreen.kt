@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleField
 import top.luckysuxin.daytale.design.DayTaleShapes
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.common.appContainer
 
 /**
@@ -198,7 +201,12 @@ fun AccountDeletionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun ScopeRow(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("✕", style = MaterialTheme.typography.labelSmall, color = DayTaleColors.Danger)
+        Icon(
+            imageVector = PhosphorIcons.X,
+            contentDescription = null,
+            tint = DayTaleColors.Danger,
+            modifier = Modifier.size(14.dp),
+        )
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,

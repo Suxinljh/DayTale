@@ -7,11 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.PhosphorIcons
 
 /**
  * The four viewer actions, shared by cloud and local photos
@@ -60,10 +56,10 @@ fun PhotoViewerRail(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            ViewerAction("分享", Icons.Filled.Share, enabled, onShare)
-            ViewerAction("保存", Icons.Filled.KeyboardArrowDown, enabled, onSave)
-            ViewerAction("信息", Icons.Filled.Info, enabled, onInfo)
-            ViewerAction(deleteLabel, Icons.Filled.Delete, enabled, onDelete, danger = true)
+            ViewerAction("分享", PhosphorIcons.Export, enabled, onShare)
+            ViewerAction("保存", PhosphorIcons.DownloadSimple, enabled, onSave)
+            ViewerAction("信息", PhosphorIcons.Info, enabled, onInfo)
+            ViewerAction(deleteLabel, PhosphorIcons.Trash, enabled, onDelete, danger = true)
         }
     }
 }

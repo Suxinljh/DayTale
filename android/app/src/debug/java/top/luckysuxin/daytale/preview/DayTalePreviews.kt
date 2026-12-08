@@ -9,9 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleTheme
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LinkRow
 import top.luckysuxin.daytale.design.RowDivider
@@ -74,8 +74,15 @@ private fun DesignLanguagePreview() {
 
             Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDisc { Icon(Icons.Filled.Settings, contentDescription = null, tint = DayTaleColors.Ink) }
-                GlassDisc { Text("×", style = MaterialTheme.typography.titleLarge) }
+                GlassDisc { Icon(PhosphorIcons.GearSix, contentDescription = null, tint = DayTaleColors.Ink) }
+                GlassDisc {
+                    Icon(
+                        imageVector = PhosphorIcons.X,
+                        contentDescription = null,
+                        tint = DayTaleColors.Ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -92,8 +99,22 @@ private fun GlassDiscPreview() {
             horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassDisc { Text("‹", style = MaterialTheme.typography.titleLarge) }
-            GlassDisc { Text("+", style = MaterialTheme.typography.titleLarge) }
+            GlassDisc {
+                Icon(
+                    imageVector = PhosphorIcons.CaretLeft,
+                    contentDescription = null,
+                    tint = DayTaleColors.Ink,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            GlassDisc {
+                Icon(
+                    imageVector = PhosphorIcons.Plus,
+                    contentDescription = null,
+                    tint = DayTaleColors.Ink,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

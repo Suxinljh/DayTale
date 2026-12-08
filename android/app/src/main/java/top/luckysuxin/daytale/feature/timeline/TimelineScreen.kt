@@ -24,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
@@ -57,6 +58,7 @@ import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.common.containerViewModel
 
@@ -133,7 +135,14 @@ fun TimelineScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GlassDisc(onClick = onBack) { Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink) }
+            GlassDisc(onClick = onBack) {
+                Icon(
+                    imageVector = PhosphorIcons.CaretLeft,
+                    contentDescription = null,
+                    tint = DayTaleColors.Ink,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Text(
                 text = detail.title,
                 modifier = Modifier
@@ -144,7 +153,14 @@ fun TimelineScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            GlassDisc(onClick = onCreate) { Text("+", fontSize = 22.sp, color = DayTaleColors.Ink) }
+            GlassDisc(onClick = onCreate) {
+                Icon(
+                    imageVector = PhosphorIcons.Plus,
+                    contentDescription = null,
+                    tint = DayTaleColors.Ink,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             AlbumMenu(
                 featured = detail.featured,
                 onEdit = onEditAlbum,
@@ -396,7 +412,12 @@ private fun AlbumMenu(
 
     Box {
         GlassDisc(onClick = { open = true }) {
-            Text("⋯", fontSize = 18.sp, color = DayTaleColors.Ink)
+            Icon(
+                imageVector = PhosphorIcons.DotsThree,
+                contentDescription = null,
+                tint = DayTaleColors.Ink,
+                modifier = Modifier.size(18.dp),
+            )
         }
         DropdownMenu(
             expanded = open,
@@ -405,6 +426,14 @@ private fun AlbumMenu(
         ) {
             DropdownMenuItem(
                 text = { Text("编辑相册", color = DayTaleColors.Ink) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = PhosphorIcons.PencilSimple,
+                        contentDescription = null,
+                        tint = DayTaleColors.Ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
                     open = false
                     onEdit()
@@ -417,6 +446,14 @@ private fun AlbumMenu(
                         color = DayTaleColors.Ink,
                     )
                 },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (featured) PhosphorIcons.StarFill else PhosphorIcons.Star,
+                        contentDescription = null,
+                        tint = DayTaleColors.Ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
                     open = false
                     onToggleFeatured()
@@ -424,6 +461,14 @@ private fun AlbumMenu(
             )
             DropdownMenuItem(
                 text = { Text("删除相册", color = DayTaleColors.Danger) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = PhosphorIcons.Trash,
+                        contentDescription = null,
+                        tint = DayTaleColors.Danger,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
                     open = false
                     confirmingDelete = true

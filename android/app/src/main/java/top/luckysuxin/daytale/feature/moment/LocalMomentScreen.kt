@@ -19,11 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -60,6 +55,7 @@ import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LocalPhoto
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.common.appContainer
 
 /**
@@ -223,12 +219,22 @@ fun LocalMomentScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             GlassDisc(onClick = onBack) {
-                Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink)
+                Icon(
+                    imageVector = PhosphorIcons.CaretLeft,
+                    contentDescription = null,
+                    tint = DayTaleColors.Ink,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Spacer(modifier = Modifier.weight(1f))
             Box {
                 GlassDisc(onClick = { menuOpen = true }) {
-                    Text("⋯", fontSize = 18.sp, color = DayTaleColors.Ink)
+                    Icon(
+                        imageVector = PhosphorIcons.DotsThree,
+                        contentDescription = null,
+                        tint = DayTaleColors.Ink,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
                 DropdownMenu(
                     expanded = menuOpen,
@@ -237,6 +243,14 @@ fun LocalMomentScreen(
                 ) {
                     DropdownMenuItem(
                         text = { Text("立即备份", color = DayTaleColors.Ink) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = PhosphorIcons.CloudArrowUp,
+                                contentDescription = null,
+                                tint = DayTaleColors.Ink,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         onClick = {
                             menuOpen = false
                             if (backingUp) return@DropdownMenuItem
@@ -249,6 +263,14 @@ fun LocalMomentScreen(
                     )
                     DropdownMenuItem(
                         text = { Text("删除瞬间", color = DayTaleColors.Danger) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = PhosphorIcons.Trash,
+                                contentDescription = null,
+                                tint = DayTaleColors.Danger,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         onClick = {
                             menuOpen = false
                             confirmingDelete = true

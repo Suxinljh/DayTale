@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -328,7 +329,12 @@ fun LinkRow(
             Text(trailing, style = MaterialTheme.typography.bodyMedium, color = DayTaleColors.Muted)
         }
         if (chevron) {
-            Text("›", style = MaterialTheme.typography.bodyLarge, color = DayTaleColors.Muted)
+            Icon(
+                imageVector = PhosphorIcons.CaretRight,
+                contentDescription = null,
+                tint = DayTaleColors.Muted,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +69,7 @@ import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.FilledButton
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LocalPhoto
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.TextLink
 import top.luckysuxin.daytale.feature.common.appContainer
 
@@ -281,7 +283,12 @@ fun ImportScreen(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("×", fontSize = 13.sp, color = DayTaleColors.Ink)
+                                Icon(
+                                    imageVector = PhosphorIcons.X,
+                                    contentDescription = null,
+                                    tint = DayTaleColors.Ink,
+                                    modifier = Modifier.size(13.dp),
+                                )
                             }
                         }
                     }
@@ -384,7 +391,14 @@ fun LibraryPickerScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GlassDisc(onClick = onDismiss) { Text("×", fontSize = 18.sp, color = DayTaleColors.Ink) }
+            GlassDisc(onClick = onDismiss) {
+                Icon(
+                    imageVector = PhosphorIcons.X,
+                    contentDescription = null,
+                    tint = DayTaleColors.Ink,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Text(
                 text = if (selected.isEmpty()) "选择照片" else "已选 ${selected.size} 张",
                 modifier = Modifier.weight(1f),

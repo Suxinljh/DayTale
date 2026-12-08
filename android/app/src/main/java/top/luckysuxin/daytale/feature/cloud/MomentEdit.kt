@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +37,7 @@ import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleField
 import top.luckysuxin.daytale.design.EventDateRow
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.common.appContainer
 
 /** The cloud moment's toolbar menu: the two writes that do not touch assets. */
@@ -48,7 +51,12 @@ fun MomentMenu(
 
     Box {
         GlassDisc(onClick = { open = true }) {
-            Text("⋯", fontSize = 18.sp, color = DayTaleColors.Ink)
+            Icon(
+                imageVector = PhosphorIcons.DotsThree,
+                contentDescription = null,
+                tint = DayTaleColors.Ink,
+                modifier = Modifier.size(18.dp),
+            )
         }
         DropdownMenu(
             expanded = open,
@@ -57,6 +65,14 @@ fun MomentMenu(
         ) {
             DropdownMenuItem(
                 text = { Text("编辑瞬间", color = DayTaleColors.Ink) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = PhosphorIcons.PencilSimple,
+                        contentDescription = null,
+                        tint = DayTaleColors.Ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
                     open = false
                     onEdit()
@@ -65,6 +81,14 @@ fun MomentMenu(
             if (onAddPhotos != null) {
                 DropdownMenuItem(
                     text = { Text("添加照片", color = DayTaleColors.Ink) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = PhosphorIcons.Plus,
+                            contentDescription = null,
+                            tint = DayTaleColors.Ink,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
                     onClick = {
                         open = false
                         onAddPhotos()
@@ -73,6 +97,14 @@ fun MomentMenu(
             }
             DropdownMenuItem(
                 text = { Text("删除瞬间", color = DayTaleColors.Danger) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = PhosphorIcons.Trash,
+                        contentDescription = null,
+                        tint = DayTaleColors.Danger,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
                 onClick = {
                     open = false
                     onDelete()

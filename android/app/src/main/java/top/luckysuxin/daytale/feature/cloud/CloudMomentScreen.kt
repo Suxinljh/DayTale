@@ -20,11 +20,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -61,6 +56,7 @@ import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.RemotePhoto
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.moment.PhotoExport
@@ -338,7 +334,12 @@ fun CloudMomentScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             GlassDisc(onClick = onBack) {
-                Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink)
+                Icon(
+                    imageVector = PhosphorIcons.CaretLeft,
+                    contentDescription = null,
+                    tint = DayTaleColors.Ink,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Spacer(modifier = Modifier.weight(1f))
             LayoutGlyph(layout = layout) {

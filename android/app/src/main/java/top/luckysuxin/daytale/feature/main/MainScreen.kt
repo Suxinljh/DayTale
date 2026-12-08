@@ -20,10 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +61,7 @@ import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LinkRow
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.SectionHeader
 import top.luckysuxin.daytale.feature.albums.AlbumsTab
 import top.luckysuxin.daytale.feature.common.appContainer
@@ -74,9 +71,9 @@ import top.luckysuxin.daytale.feature.settings.SettingsTab
 private data class Tab(val label: String, val icon: ImageVector)
 
 private val Tabs = listOf(
-    Tab("精选", Icons.Filled.Star),
-    Tab("相册", Icons.Filled.List),
-    Tab("设置", Icons.Filled.Settings),
+    Tab("精选", PhosphorIcons.StarFour),
+    Tab("相册", PhosphorIcons.Image),
+    Tab("设置", PhosphorIcons.GearSix),
 )
 
 /**

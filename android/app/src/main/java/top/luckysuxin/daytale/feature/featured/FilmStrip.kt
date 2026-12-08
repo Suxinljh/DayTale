@@ -1,6 +1,5 @@
 package top.luckysuxin.daytale.feature.featured
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,13 +34,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -52,6 +48,7 @@ import kotlin.math.exp
 import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.LocalPhoto
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.RemotePhoto
 
 /** One frame of the strip; either a local record or a cloud row. */
@@ -382,50 +379,26 @@ private fun frameWidth(moment: StripMoment, viewport: Float, heightPx: Float): F
     }.coerceAtLeast(heightPx * 0.42f)
 }
 
-/** A plus drawn as two rounded bars, so it matches the button glyph exactly. */
+/** The 添加 plus, as a Phosphor glyph so it matches the rest of the icon set. */
 @Composable
 fun AddGlyph(modifier: Modifier = Modifier, glyphSize: Dp = 18.dp, color: Color = DayTaleColors.Ink) {
-    Canvas(modifier = modifier.size(glyphSize)) {
-        val w = size.width
-        val h = size.height
-        val stroke = size.minDimension * 0.11f
-        drawLine(
-            color = color,
-            start = Offset(0f, h / 2f),
-            end = Offset(w, h / 2f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = color,
-            start = Offset(w / 2f, 0f),
-            end = Offset(w / 2f, h),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-    }
+    Icon(
+        imageVector = PhosphorIcons.Plus,
+        contentDescription = null,
+        tint = color,
+        modifier = modifier.size(glyphSize),
+    )
 }
 
-/** A minimal eye: "查看" must not read as a gear or a play button. */
+/** The 查看 eye; Phosphor keeps it from reading as a gear or a play button. */
 @Composable
 fun EyeGlyph(modifier: Modifier = Modifier, glyphSize: Dp = 20.dp, color: Color = DayTaleColors.Ink) {
-    Canvas(modifier = modifier.size(glyphSize)) {
-        val w = size.width
-        val h = size.height
-        val stroke = size.minDimension * 0.08f
-        val path = Path().apply {
-            moveTo(0f, h / 2f)
-            cubicTo(w * 0.25f, h * 0.12f, w * 0.75f, h * 0.12f, w, h / 2f)
-            cubicTo(w * 0.75f, h * 0.88f, w * 0.25f, h * 0.88f, 0f, h / 2f)
-            close()
-        }
-        drawPath(path = path, color = color, style = Stroke(width = stroke))
-        drawCircle(
-            color = color,
-            radius = size.minDimension * 0.15f,
-            center = Offset(w / 2f, h / 2f),
-        )
-    }
+    Icon(
+        imageVector = PhosphorIcons.Eye,
+        contentDescription = null,
+        tint = color,
+        modifier = modifier.size(glyphSize),
+    )
 }
 
 private const val SLOT_PREFIX = "slot:"

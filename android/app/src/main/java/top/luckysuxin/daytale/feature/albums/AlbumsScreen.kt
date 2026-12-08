@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.luckysuxin.daytale.core.model.AlbumSummary
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.CoverStack
@@ -109,7 +112,12 @@ fun AlbumsScreen(
                         color = DayTaleColors.Ink,
                     )
                     GlassDisc(onClick = onCreateAlbum) {
-                        Text("+", fontSize = 22.sp, color = DayTaleColors.Ink)
+                        Icon(
+                            imageVector = PhosphorIcons.Plus,
+                            contentDescription = null,
+                            tint = DayTaleColors.Ink,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
                 if (state.stale) {

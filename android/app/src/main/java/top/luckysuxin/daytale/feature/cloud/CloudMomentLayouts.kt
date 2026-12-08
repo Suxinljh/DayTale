@@ -1,6 +1,5 @@
 package top.luckysuxin.daytale.feature.cloud
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,14 +24,12 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -40,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.core.model.PhotoAsset
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.RemotePhoto
 
 /** The two silhouettes of a cloud moment: masonry grid and horizontal film. */
@@ -81,37 +79,16 @@ fun Modifier.layoutPinch(
 @Composable
 fun LayoutGlyph(layout: CloudLayout, onClick: () -> Unit) {
     GlassDisc(onClick = onClick) {
-        Canvas(modifier = Modifier.size(16.dp)) {
-            val stroke = Stroke(width = size.minDimension * 0.08f)
-            val gap = size.minDimension * 0.12f
-            if (layout == CloudLayout.FILM) {
-                // Show the grid it will switch to.
-                val cell = (size.minDimension - gap) / 2
-                for (row in 0..1) {
-                    for (col in 0..1) {
-                        drawRoundRect(
-                            color = DayTaleColors.Ink,
-                            topLeft = Offset(col * (cell + gap), row * (cell + gap)),
-                            size = Size(cell, cell),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cell * 0.15f),
-                            style = stroke,
-                        )
-                    }
-                }
+        Icon(
+            imageVector = if (layout == CloudLayout.FILM) {
+                PhosphorIcons.SquaresFour
             } else {
-                // Three vertical frames: the film it will switch to.
-                val frameWidth = (size.minDimension - gap * 2) / 3
-                for (index in 0..2) {
-                    drawRoundRect(
-                        color = DayTaleColors.Ink,
-                        topLeft = Offset(index * (frameWidth + gap), 0f),
-                        size = Size(frameWidth, size.maxDimension),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(frameWidth * 0.2f),
-                        style = stroke,
-                    )
-                }
-            }
-        }
+                PhosphorIcons.Slideshow
+            },
+            contentDescription = null,
+            tint = DayTaleColors.Ink,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

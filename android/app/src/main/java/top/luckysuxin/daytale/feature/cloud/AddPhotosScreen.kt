@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.LocalPhoto
+import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.TextLink
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.imports.LibraryPickerScreen
@@ -220,7 +222,12 @@ fun AddPhotosScreen(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("×", fontSize = 13.sp, color = DayTaleColors.Ink)
+                                Icon(
+                                    imageVector = PhosphorIcons.X,
+                                    contentDescription = null,
+                                    tint = DayTaleColors.Ink,
+                                    modifier = Modifier.size(13.dp),
+                                )
                             }
                         }
                     }
