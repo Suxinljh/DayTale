@@ -100,3 +100,23 @@ struct CoverImage: View {
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
+
+/// The checkmark a photo tile wears while its moment is being multi-selected.
+/// Shared by the local and the cloud moment grids so the two read the same.
+struct PhotoSelectionMark: View {
+    let picked: Bool
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(picked ? 0 : 0.35)
+            Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 20, weight: .semibold))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(
+                    picked ? Theme.ink : Theme.ink.opacity(0.9),
+                    picked ? Theme.accent : Color.black.opacity(0.35)
+                )
+                .padding(6)
+        }
+    }
+}

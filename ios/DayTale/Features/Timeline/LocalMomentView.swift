@@ -17,6 +17,15 @@ struct LocalMomentView: View {
     @State private var pendingRemoval: PhotoRef?
     @State private var isConfirmingDelete = false
     @State private var errorMessage: String?
+    /// Surfaced from the header's backup button; the footer that used to hold
+    /// this text is gone.
+    @State private var backupError: String?
+    @State private var showsImport = false
+    /// Same multi-select flow as the cloud moment page: the grid, the menu and
+    /// the confirm all behave identically so the two detail pages feel like one.
+    @State private var isSelecting = false
+    @State private var selection: Set<String> = []
+    @State private var isConfirmingBulkRemoval = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
@@ -25,7 +34,6 @@ struct LocalMomentView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 grid
-                footer
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
@@ -35,23 +43,53 @@ struct LocalMomentView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button(role: .destructive) {
-                        isConfirmingDelete = true
-                    } label: {
-                        Label("删除瞬间", systemImage: "trash")
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if isSelecting {
+                    Button("取消") { endSelection() }
+                        .tint(Theme.muted)
+                    Button("移除\(selection.isEmpty ? "" : " \(selection.count)")") {
+                        isConfirmingBulkRemoval = true
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .foregroundStyle(Theme.ink)
+                    .tint(Theme.danger)
+                    .disabled(selection.isEmpty)
+                } else {
+                    Menu {
+                        Button {
+                            showsImport = true
+                        } label: {
+                            Label("添加照片", systemImage: "plus")
+                        }
+                        Button {
+                            beginSelection()
+                        } label: {
+                            Label("多选移除", systemImage: "checkmark.circle")
+                        }
+                        Divider()
+                        Button(role: .destructive) {
+                            isConfirmingDelete = true
+                        } label: {
+                            Label("删除瞬间", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .foregroundStyle(Theme.ink)
+                    }
                 }
             }
+        }
+        .sheet(isPresented: $showsImport) {
+            ImportSheet(mode: .appendLocal(momentLocalId: record.localId))
         }
         .fullScreenCover(isPresented: $showsViewer) {
             LocalPhotoViewer(refs: refs, startIndex: viewerIndex) { ref in
                 try app.momentStore.removeRef(ref)
             }
+        }
+        .alert("移除这 \(selection.count) 张照片？", isPresented: $isConfirmingBulkRemoval) {
+            Button("移除", role: .destructive) { removeSelected() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("只从瞬间里移出，系统相册里的照片会保留。")
         }
         .alert("删除这个瞬间？", isPresented: $isConfirmingDelete) {
             Button("删除", role: .destructive) { delete() }
@@ -66,6 +104,14 @@ struct LocalMomentView: View {
             Button("好", role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
+        }
+        .alert("备份没有完成", isPresented: Binding(
+            get: { backupError != nil },
+            set: { if !$0 { backupError = nil } }
+        )) {
+            Button("好", role: .cancel) { backupError = nil }
+        } message: {
+            Text(backupError ?? "")
         }
     }
 
@@ -86,9 +132,15 @@ struct LocalMomentView: View {
                 .font(.system(size: 10))
                 .tracking(1.4)
                 .foregroundStyle(Theme.muted)
-            Text(record.title)
-                .font(.display(.largeTitle))
-                .foregroundStyle(Theme.ink)
+            HStack(alignment: .center, spacing: 6) {
+                Text(record.title)
+                    .font(.display(.largeTitle))
+                    .foregroundStyle(Theme.ink)
+                if needsBackup {
+                    backupButton
+                }
+                Spacer(minLength: 0)
+            }
             HStack(spacing: 8) {
                 Text("\(refs.count) 张照片")
                     .font(.caption)
@@ -123,9 +175,18 @@ struct LocalMomentView: View {
                             RemoteImage(source: ref.source, kind: .thumbnail)
                         }
                     }
+                    .overlay {
+                        if isSelecting {
+                            PhotoSelectionMark(picked: selection.contains(ref.refId))
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
                     .onTapGesture {
+                        if isSelecting {
+                            toggle(ref)
+                            return
+                        }
                         guard !missing.contains(ref.refId) else { return }
                         viewerIndex = index
                         showsViewer = true
@@ -155,58 +216,92 @@ struct LocalMomentView: View {
         }
     }
 
-    /// Photos added after the backup ran. The button exists for these, not for a
+    /// Photos added after the backup ran. The icon exists for these, not for a
     /// moment that is already fully uploaded — that one has nothing left to do.
     private var unbackedRefs: [PhotoRef] {
         refs.filter { $0.backupState != .done }
     }
 
-    @ViewBuilder
-    private var footer: some View {
-        if !record.isBackedUp || !unbackedRefs.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    Task {
-                        await app.backupCoordinator.backup(record: record, refs: refs)
-                    }
-                } label: {
-                    HStack {
-                        if app.backupCoordinator.isBusy,
-                           app.backupCoordinator.activeMomentId == record.localId {
-                            ProgressView()
-                                .tint(Theme.muted)
-                            Text("正在备份 \(Int(app.backupCoordinator.progress * 100))%")
-                                .foregroundStyle(Theme.muted)
-                        } else {
-                            Image(systemName: record.isBackedUp ? "arrow.triangle.2.circlepath" : "icloud.and.arrow.up")
-                            Text(record.isBackedUp ? "备份新增的 \(unbackedRefs.count) 张照片" : "备份这个瞬间")
-                                .foregroundStyle(Theme.ink)
-                        }
-                        Spacer()
-                    }
-                    .font(.callout)
-                    .padding(15)
-                    .frame(maxWidth: .infinity)
-                    .background(Theme.raised)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
-                }
-                .disabled(app.backupCoordinator.isBusy)
+    private var needsBackup: Bool {
+        !record.isBackedUp || !unbackedRefs.isEmpty
+    }
 
-                if let error = app.backupCoordinator.lastError,
-                   app.backupCoordinator.activeMomentId == nil {
-                    Text(error)
-                        .font(.caption2)
-                        .foregroundStyle(Theme.danger)
+    private var isBackingUp: Bool {
+        app.backupCoordinator.isBusy
+            && app.backupCoordinator.activeMomentId == record.localId
+    }
+
+    /// The same cloud glyph the old footer button carried, moved next to the
+    /// title: one tap backs the moment up, and the line below the grid is free
+    /// of a permanent call to action for something that usually runs by itself.
+    private var backupButton: some View {
+        Button {
+            Task { await backUp() }
+        } label: {
+            Group {
+                if isBackingUp {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Theme.muted)
                 } else {
-                    Text("备份后会传到云端，网页和其他设备才能看到。照片本身仍留在你的相册里。")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.muted)
+                    Image(systemName: record.isBackedUp
+                        ? "arrow.triangle.2.circlepath"
+                        : "icloud.and.arrow.up")
+                        .font(.system(size: 18, weight: .regular))
                 }
             }
-            .padding(.top, 6)
+            .foregroundStyle(Theme.muted)
+            .frame(width: 34, height: 34)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(app.backupCoordinator.isBusy)
+        .accessibilityLabel(record.isBackedUp ? "备份新增的照片" : "备份这个瞬间")
+    }
+
+    private func beginSelection() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isSelecting = true
+            selection.removeAll()
         }
     }
 
+    private func endSelection() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isSelecting = false
+            selection.removeAll()
+        }
+    }
+
+    private func toggle(_ ref: PhotoRef) {
+        if selection.contains(ref.refId) {
+            selection.remove(ref.refId)
+        } else {
+            selection.insert(ref.refId)
+        }
+    }
+
+    private func removeSelected() {
+        var failed = 0
+        for ref in refs where selection.contains(ref.refId) {
+            do {
+                try app.momentStore.removeRef(ref)
+            } catch {
+                failed += 1
+            }
+        }
+        if failed > 0 {
+            errorMessage = "有 \(failed) 张没有移除成功，请稍后再试。"
+        }
+        endSelection()
+    }
+
+    private func backUp() async {
+        await app.backupCoordinator.backup(record: record, refs: refs)
+        if let error = app.backupCoordinator.lastError {
+            backupError = error
+        }
+    }
 
     private func remove(_ ref: PhotoRef) {
         do {

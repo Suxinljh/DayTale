@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -9,6 +8,9 @@ struct ImportSheet: View {
     enum Mode {
         case newMoment(AlbumSummary)
         case append(MomentSummary)
+        /// Appending to a moment that only lives on this phone: no cloud copy to
+        /// merge into, so the local id is all the sheet needs.
+        case appendLocal(momentLocalId: String)
     }
 
     /// Why the permission guide is on screen: a first ask, or a recovery path
@@ -25,7 +27,6 @@ struct ImportSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selection: [PhotosPickerItem] = []
     /// One row per picked photo. Library picks carry only an identifier; the
     /// downgraded picker carries bytes (PRD §4.1).
     @State private var photos: [PickedAsset] = []
@@ -33,7 +34,9 @@ struct ImportSheet: View {
     @State private var guideTarget: PermissionGuideTarget?
     @State private var title = ""
     @State private var eventDate = Date()
-    @State private var isLoadingSelection = false
+    /// The date opens a calendar in place; the compact picker's capsule read as
+    /// a separate control bolted onto the field.
+    @State private var showsDatePicker = false
     @State private var isImporting = false
     @State private var errorMessage: String?
     @State private var successPulse = 0
@@ -52,6 +55,14 @@ struct ImportSheet: View {
                     if app.importCoordinator.isBusy || !app.importCoordinator.items.isEmpty {
                         queueSection
                     } else {
+                        if case .newMoment = mode {
+                            field(title: "瞬间名称") {
+                                TextField("例如：海边的一天", text: $title)
+                                    .textLimit($title, TextLimit.titleUnits)
+                                    .textInputAutocapitalization(.never)
+                            }
+                        }
+
                         picker
 
                         if !photos.isEmpty {
@@ -59,16 +70,7 @@ struct ImportSheet: View {
                         }
 
                         if case .newMoment = mode {
-                            field(title: "瞬间名称") {
-                                TextField("例如：海边的一天", text: $title)
-                                    .textInputAutocapitalization(.never)
-                            }
-
-                            field(title: "发生日期") {
-                                DatePicker("", selection: $eventDate, displayedComponents: .date)
-                                    .labelsHidden()
-                                    .datePickerStyle(.compact)
-                            }
+                            dateField
                         }
                     }
 
@@ -98,12 +100,9 @@ struct ImportSheet: View {
                                 Text("保存").bold()
                             }
                         }
-                        .disabled(photos.isEmpty || isImporting || isLoadingSelection)
+                        .disabled(photos.isEmpty || isImporting)
                     }
                 }
-            }
-            .onChange(of: selection) { _, items in
-                Task { await loadSelection(items) }
             }
         }
         .interactiveDismissDisabled(app.importCoordinator.isBusy)
@@ -112,7 +111,10 @@ struct ImportSheet: View {
     }
 
     private var isAppend: Bool {
-        if case .append = mode { return true }
+        switch mode {
+        case .newMoment: return false
+        case .append, .appendLocal: return true
+        }
         return false
     }
 
@@ -185,9 +187,9 @@ struct ImportSheet: View {
 
     // MARK: - Pieces
 
-    /// Two entry points on purpose: the library grid is the normal path, the
-    /// system picker stays as the escape hatch when access is refused or the
-    /// photo lives in Files rather than Photos (PRD §3.4).
+    /// One entry point: the system picker and the library grid opened the same
+    /// photos, so the grid is the only route left. Access refused falls back to
+    /// the permission guide, which is how the user gets the grid back (§3.4).
     private var picker: some View {
         VStack(spacing: 10) {
             if PhotoLibrary.shared.access.canRead {
@@ -200,7 +202,6 @@ struct ImportSheet: View {
                         Image(systemName: "photo.on.rectangle")
                         Text(photos.isEmpty ? "从相册选择" : "重新选择（已选 \(photos.count) 张）")
                         Spacer()
-                        if isLoadingSelection { ProgressView().tint(Theme.muted) }
                     }
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink)
@@ -208,23 +209,6 @@ struct ImportSheet: View {
                     .background(Theme.raised)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                 }
-            }
-
-            PhotosPicker(
-                selection: $selection,
-                maxSelectionCount: 30,
-                selectionBehavior: .ordered,
-                matching: .images,
-                photoLibrary: .shared()
-            ) {
-                HStack(spacing: 10) {
-                    Image(systemName: "folder")
-                    Text("从文件选择")
-                    Spacer()
-                }
-                .font(.footnote)
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 4)
             }
         }
         .sheet(isPresented: $showLibraryPicker) {
@@ -255,7 +239,6 @@ struct ImportSheet: View {
                 Image(systemName: "photo.on.rectangle")
                 Text(photos.isEmpty ? "从相册选择" : "重新选择（已选 \(photos.count) 张）")
                 Spacer()
-                if isLoadingSelection { ProgressView().tint(Theme.muted) }
             }
             .font(.subheadline)
             .foregroundStyle(Theme.ink)
@@ -286,6 +269,49 @@ struct ImportSheet: View {
         }
     }
 
+    /// The event date as a plain line: the compact picker's capsule made it
+    /// look like a second card inside the field, and the value is all this row
+    /// needs to say.
+    private var dateField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("发生日期")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showsDatePicker.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Text(Self.dateText(eventDate))
+                        .font(.body)
+                        .foregroundStyle(Theme.ink)
+                    Spacer(minLength: 0)
+                    Image(systemName: showsDatePicker ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.muted)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showsDatePicker {
+                DatePicker("", selection: $eventDate, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .tint(Theme.accent)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private static func dateText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy年M月d日"
+        return formatter.string(from: date)
+    }
+
     private func field(title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
@@ -301,55 +327,6 @@ struct ImportSheet: View {
     }
 
     // MARK: - Loading
-
-    private func loadSelection(_ items: [PhotosPickerItem]) async {
-        guard !items.isEmpty else {
-            photos = []
-            return
-        }
-        isLoadingSelection = true
-        defer { isLoadingSelection = false }
-
-        var loaded: [PickedAsset] = []
-        for (index, item) in items.enumerated() {
-            do {
-                // `.current` keeps the original HEIC bytes and its EXIF; asking
-                // Photos to convert would drop GPS and the original dimensions.
-                if let data = try await item.loadTransferable(type: Data.self) {
-                    let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                    let size = Self.pixelSize(of: data)
-                    loaded.append(
-                        PickedAsset(
-                            data: data,
-                            filename: "photo-\(index + 1).\(ext)",
-                            pixelWidth: size.width,
-                            pixelHeight: size.height,
-                            capturedAt: ImageNormalizer.captureDate(in: data)
-                        )
-                    )
-                }
-            } catch {
-                errorMessage = "有一张照片无法读取，已跳过。"
-            }
-        }
-        photos = loaded
-
-        if let captured = loaded.first?.capturedAt {
-            eventDate = captured
-        }
-    }
-
-    /// Dimensions without decoding the image: the backup path needs them for the
-    /// upload intent, and asking ImageIO is cheap.
-    private static func pixelSize(of data: Data) -> (width: Int, height: Int) {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
-                as? [CFString: Any]
-        else { return (0, 0) }
-        let width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
-        let height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
-        return (width, height)
-    }
 
     /// Writes local rows and closes. No draft, no upload, no wait: the moment is
     /// on screen before the sheet finishes dismissing (PRD §4.1). Backup is a
@@ -375,6 +352,8 @@ struct ImportSheet: View {
                 // An appended photo joins the local twin; the backup queue picks
                 // it up on the next sync of that moment.
                 try app.momentStore.append(photos, toLocalTwinOfMoment: moment)
+            case let .appendLocal(momentLocalId):
+                try app.momentStore.append(photos, to: momentLocalId)
             }
             successPulse += 1
             dismiss()

@@ -15,6 +15,13 @@ struct MomentView: View {
     @State private var viewer: ViewerSelection?
     @State private var isImporting = false
     @State private var isEditing = false
+    /// Multi-select removal: the grid and the film share one selection, so the
+    /// two readings of a moment edit it the same way.
+    @State private var isSelecting = false
+    @State private var selection: Set<String> = []
+    @State private var isConfirmingRemoval = false
+    @State private var isRemoving = false
+    @State private var removalMessage: String?
     /// Set after a successful edit so the header and title reflect the new values
     /// without waiting for the parent list to refetch.
     @State private var detail: MomentSummary?
@@ -371,46 +378,60 @@ struct MomentView: View {
                     .opacity(titleCollapsed)
                     .allowsHitTesting(false)
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                // One tap flips the layout; the icon names the one on screen.
-                Button {
-                    // Same spring as the pinch, so the two ways in feel like one
-                    // gesture rather than two.
-                    withAnimation(pinchSettle) {
-                        layoutOverride = layout == "grid" ? "timeline" : "grid"
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if isSelecting {
+                    Button("取消") { endSelection() }
+                        .tint(Theme.muted)
+                    Button(isRemoving ? "移除中…" : "移除\(selection.isEmpty ? "" : " \(selection.count)")") {
+                        isConfirmingRemoval = true
                     }
-                    if layout == "timeline" { ensureStripFocus() }
-                } label: {
-                    Image(systemName: layout == "grid" ? "square.grid.2x2" : "calendar.day.timeline.left")
-                        // The timeline glyph is horizontal by design; stood up on
-                        // end it reads as the vertical filmstrip this page shows.
-                        .rotationEffect(.degrees(layout == "grid" ? 0 : 90))
-                }
-                .tint(Theme.accent)
-                .accessibilityLabel(layout == "grid" ? "切换到时间线" : "切换到宫格")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                    .tint(Theme.danger)
+                    .disabled(selection.isEmpty || isRemoving)
+                } else {
+                    // One tap flips the layout; the icon names the one on screen.
                     Button {
-                        isEditing = true
+                        // Same spring as the pinch, so the two ways in feel like one
+                        // gesture rather than two.
+                        withAnimation(pinchSettle) {
+                            layoutOverride = layout == "grid" ? "timeline" : "grid"
+                        }
+                        if layout == "timeline" { ensureStripFocus() }
                     } label: {
-                        Label("编辑瞬间", systemImage: "pencil")
+                        Image(systemName: layout == "grid" ? "square.grid.2x2" : "calendar.day.timeline.left")
+                            // The timeline glyph is horizontal by design; stood up on
+                            // end it reads as the vertical filmstrip this page shows.
+                            .rotationEffect(.degrees(layout == "grid" ? 0 : 90))
                     }
-                    Button {
-                        isImporting = true
+                    .tint(Theme.accent)
+                    .accessibilityLabel(layout == "grid" ? "切换到时间线" : "切换到宫格")
+
+                    Menu {
+                        Button {
+                            isEditing = true
+                        } label: {
+                            Label("编辑瞬间", systemImage: "pencil")
+                        }
+                        Button {
+                            isImporting = true
+                        } label: {
+                            Label("添加照片", systemImage: "plus")
+                        }
+                        Divider()
+                        Button {
+                            beginSelection()
+                        } label: {
+                            Label("多选移除", systemImage: "checkmark.circle")
+                        }
+                        Button(role: .destructive) {
+                            isConfirmingDelete = true
+                        } label: {
+                            Label("删除瞬间", systemImage: "trash")
+                        }
                     } label: {
-                        Label("添加照片", systemImage: "plus")
+                        Image(systemName: "ellipsis")
                     }
-                    Divider()
-                    Button(role: .destructive) {
-                        isConfirmingDelete = true
-                    } label: {
-                        Label("删除瞬间", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
+                    .tint(Theme.accent)
                 }
-                .tint(Theme.accent)
             }
         }
         .sheet(isPresented: $isImporting) {
@@ -426,6 +447,22 @@ struct MomentView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("瞬间和里面的 \(photoCount) 张照片会进入回收站，保留 7 天。")
+        }
+        .alert("移除这 \(selection.count) 张照片？", isPresented: $isConfirmingRemoval) {
+            Button("移除", role: .destructive) {
+                Task { await removeSelected() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("照片会从瞬间里移出并进入回收站，保留 7 天。")
+        }
+        .alert("没有全部移除", isPresented: Binding(
+            get: { removalMessage != nil },
+            set: { if !$0 { removalMessage = nil } }
+        )) {
+            Button("好", role: .cancel) { removalMessage = nil }
+        } message: {
+            Text(removalMessage ?? "")
         }
         .sheet(isPresented: $isEditing) {
             EditMomentSheet(moment: shown, assets: assets) { updated in
@@ -534,13 +571,16 @@ struct MomentView: View {
                 LazyVStack(spacing: 2) {
                     ForEach(columnAssets(column)) { asset in
                         Button {
-                            if let index = assets.firstIndex(of: asset) {
+                            if isSelecting {
+                                toggle(asset)
+                            } else if let index = assets.firstIndex(of: asset) {
                                 viewer = ViewerSelection(index: index)
                             }
                         } label: {
                             Color.clear
                                 .aspectRatio(aspectRatio(of: asset), contentMode: .fit)
                                 .overlay { thumbnail(asset) }
+                                .overlay { selectionMark(for: asset) }
                                 .clipShape(
                                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                                 )
@@ -584,12 +624,15 @@ struct MomentView: View {
             focus: $stripFocusId
         ) { asset in
             Button {
-                if let index = assets.firstIndex(of: asset) {
+                if isSelecting {
+                    toggle(asset)
+                } else if let index = assets.firstIndex(of: asset) {
                     viewer = ViewerSelection(index: index)
                 }
             } label: {
                 Color.clear
                     .overlay { thumbnail(asset) }
+                    .overlay { selectionMark(for: asset) }
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -633,6 +676,61 @@ struct MomentView: View {
     private func loadMoreIfNeeded(_ asset: PhotoAsset) {
         guard asset.id == assets.last?.id, let nextCursor else { return }
         Task { await loadMore(cursor: nextCursor) }
+    }
+
+    // MARK: - Selection
+
+    private func beginSelection() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isSelecting = true
+            selection.removeAll()
+        }
+    }
+
+    private func endSelection() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isSelecting = false
+            selection.removeAll()
+        }
+    }
+
+    private func toggle(_ asset: PhotoAsset) {
+        if selection.contains(asset.id) {
+            selection.remove(asset.id)
+        } else {
+            selection.insert(asset.id)
+        }
+    }
+
+    /// A checkmark on the tile, plus a dim while unselected so the marked set
+    /// stays readable against a wall of photos.
+    @ViewBuilder
+    private func selectionMark(for asset: PhotoAsset) -> some View {
+        if isSelecting {
+            PhotoSelectionMark(picked: selection.contains(asset.id))
+        }
+    }
+
+    private func removeSelected() async {
+        guard !selection.isEmpty, !isRemoving else { return }
+        isRemoving = true
+        defer { isRemoving = false }
+
+        var failed = 0
+        for id in selection {
+            do {
+                let _: APIEnvelope<DeletedRef> = try await app.client.delete("/api/assets/\(id)")
+                assets.removeAll { $0.id == id }
+                ImagePipeline.shared.invalidateAsset(id)
+            } catch {
+                failed += 1
+            }
+        }
+        app.notifyLibraryChanged()
+        if failed > 0 {
+            removalMessage = "有 \(failed) 张没有移除成功，请稍后再试。"
+        }
+        endSelection()
     }
 
     private func load(reset: Bool) async {

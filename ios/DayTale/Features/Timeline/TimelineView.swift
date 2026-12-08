@@ -78,6 +78,15 @@ struct TimelineView: View {
                                 .buttonStyle(.plain)
                             }
                         }
+
+                        // The list ends with a way to add the next moment, so a
+                        // long album does not send the user back to the menu.
+                        Button {
+                            isImporting = true
+                        } label: {
+                            NewMomentCard()
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     if let nextCursor {
@@ -465,6 +474,50 @@ struct MomentCard: View {
                 .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Trailing slot in an album's grid: the same silhouette as a moment card, with
+/// the empty cover stack standing in for the photos it is about to hold.
+struct NewMomentCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    ZStack {
+                        CoverStack(sources: [nil, nil, nil])
+                        Circle()
+                            .fill(Theme.paper.opacity(0.45))
+                            .frame(width: 46, height: 46)
+                        Image(systemName: "plus")
+                            .font(.system(size: 22, weight: .regular))
+                            .foregroundStyle(Theme.ink)
+                    }
+                }
+
+            Text("今天")
+                .font(.system(size: 10))
+                .tracking(1.4)
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .padding(.top, 11)
+
+            Text("新增瞬间")
+                .font(.system(size: 17))
+                .tracking(-0.2)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .padding(.top, 5)
+
+            Text("从相册选择照片")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.muted)
+                .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
     }
 }
 

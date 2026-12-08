@@ -69,19 +69,32 @@ struct SignInView: View {
     }
 
     /// App Review expects the terms and privacy policy to be reachable inside
-    /// an app that creates accounts (App Store checklist §11.2).
+    /// an app that creates accounts (App Store checklist §11.2). One line, as the
+    /// footer is a disclosure and not a paragraph: the two links stay tappable
+    /// through their AttributedString runs.
     private var legalFooter: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("继续即表示你已阅读并同意")
-                .foregroundStyle(Theme.muted)
-            HStack(spacing: 4) {
-                Link("《用户协议》", destination: AppConfig.legalURL("terms"))
-                Text("与").foregroundStyle(Theme.muted)
-                Link("《隐私政策》", destination: AppConfig.legalURL("privacy"))
-            }
+        Text(legalLine)
+            .font(.caption)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+    }
+
+    private var legalLine: AttributedString {
+        var line = AttributedString("继续即表示你已阅读并同意《用户协议》与《隐私政策》")
+        line.foregroundColor = Theme.muted
+        if let range = line.range(of: "《用户协议》") {
+            line[range].link = AppConfig.legalURL("terms")
+            line[range].foregroundColor = Theme.ink
+            line[range].underlineStyle = .single
         }
-        .font(.caption)
-        .padding(.top, 4)
+        if let range = line.range(of: "《隐私政策》") {
+            line[range].link = AppConfig.legalURL("privacy")
+            line[range].foregroundColor = Theme.ink
+            line[range].underlineStyle = .single
+        }
+        return line
     }
 
     private var modePicker: some View {

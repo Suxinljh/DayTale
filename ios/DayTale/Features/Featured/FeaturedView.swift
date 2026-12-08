@@ -288,18 +288,11 @@ struct FeaturedView: View {
                             .lineLimit(1)
                     }
 
-                    HStack(spacing: 6) {
-                        if let displayedDetail {
-                            Text(displayedDetail)
-                                .font(.caption2)
-                                .monospacedDigit()
-                                .foregroundStyle(Theme.muted)
-                        }
-                        if case let .local(record) = displayedEntry, record.remoteMomentId == nil {
-                            Text("仅本机")
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(Theme.muted)
-                        }
+                    if let displayedDetail {
+                        Text(displayedDetail)
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -362,20 +355,6 @@ struct FeaturedView: View {
                             .font(.caption2)
                             .monospacedDigit()
                             .foregroundStyle(Theme.muted)
-                    }
-
-                    // Being honest about the backup line beats a badge that implies
-                    // something failed: this moment simply has not left the phone.
-                    if case let .local(record) = displayedEntry, record.remoteMomentId == nil {
-                        Text("仅本机")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Theme.muted)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(
-                                Theme.raised,
-                                in: Capsule()
-                            )
                     }
                 }
                 .padding(.horizontal, 20)
