@@ -55,7 +55,7 @@ class TimelineViewModel(
         val localCount: Int = 0,
         val cloudCount: Int = 0,
         /** Local moments whose cloud twin answered 404 — shown, never auto-deleted. */
-        val driftCount: Int = 0,
+        val driftIds: Set<String> = emptySet(),
     )
 
     /** The cache is per album: two albums must never overwrite each other. */
@@ -100,16 +100,34 @@ class TimelineViewModel(
             it.remoteMomentId != null && it.remoteMomentId !in cloudIds
         }
         if (candidates.isEmpty()) {
-            meta.update { it.copy(driftCount = 0) }
+            meta.update { it.copy(driftIds = emptySet()) }
             return
         }
-        var gone = 0
+        val gone = mutableSetOf<String>()
         for (record in candidates) {
             val remoteId = record.remoteMomentId ?: continue
             val failure = runCatching { library.moment(remoteId) }.exceptionOrNull()
-            if (failure is ApiException.Server && failure.status == 404) gone++
+            if (failure is ApiException.Server && failure.status == 404) gone += record.localId
         }
-        meta.update { it.copy(driftCount = gone) }
+        meta.update { it.copy(driftIds = gone) }
+    }
+
+    /** "Keep it here": the photos stay and the row is no longer a cloud twin. */
+    fun keepDrift(localId: String) {
+        viewModelScope.launch {
+            runCatching { moments.keepLocal(localId) }
+                .onSuccess { meta.update { it.copy(driftIds = it.driftIds - localId) } }
+                .onFailure { _actionError.value = it.message ?: "操作失败，请重试。" }
+        }
+    }
+
+    /** "Remove the phone's copy": local rows and copied files only. */
+    fun removeDrift(localId: String) {
+        viewModelScope.launch {
+            runCatching { moments.delete(localId) }
+                .onSuccess { meta.update { it.copy(driftIds = it.driftIds - localId) } }
+                .onFailure { _actionError.value = it.message ?: "删除失败，请重试。" }
+        }
     }
 
     fun clearActionError() {

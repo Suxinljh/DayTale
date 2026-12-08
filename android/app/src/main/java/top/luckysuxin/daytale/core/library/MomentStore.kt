@@ -9,6 +9,7 @@ import top.luckysuxin.daytale.core.db.DayTaleDatabase
 import top.luckysuxin.daytale.core.db.MomentRecord
 import top.luckysuxin.daytale.core.db.PhotoRef
 import top.luckysuxin.daytale.core.db.RefSource
+import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.core.support.DayFormat
 
 /**
@@ -119,31 +120,74 @@ class MomentStore(
             createdAt = now,
             updatedAt = now,
         )
-        val refs = ArrayList<PhotoRef>(picks.size)
-        picks.forEachIndexed { index, pick ->
-            val copied = pick.copiedFileName ?: pick.uri?.let { uri ->
-                // The picker's grant is transient; the copy is what survives a
-                // reboot and a revoked permission (`PRD §3.4-5`).
-                media.copyIntoLibrary(android.net.Uri.parse(uri), pick.filename)
-            }
-            refs += PhotoRef(
-                refId = UUID.randomUUID().toString(),
-                momentLocalId = record.localId,
-                source = if (pick.uri != null) RefSource.MEDIA_STORE.name else RefSource.SANDBOX.name,
-                mediaUri = pick.uri,
-                localFile = copied.takeIf { pick.copiedFileName == null },
-                backupState = BackupState.NONE,
-                pixelWidth = pick.width,
-                pixelHeight = pick.height,
-                capturedAt = pick.capturedAt,
-                sortIndex = index,
-            )
-        }
+        val refs = buildRefs(record.localId, picks, 0)
         dao.insertMomentWithRefs(record, refs)
         // The pump listens here: a brand-new moment is the normal backup trigger
         // (`Technical-Spec §9.4`) and this costs no network by itself.
         onPersisted?.invoke()
         return record
+    }
+
+    private suspend fun buildRefs(
+        localId: String,
+        picks: List<PickedAsset>,
+        startIndex: Int,
+    ): List<PhotoRef> = picks.mapIndexed { offset, pick ->
+        val copied = pick.copiedFileName ?: pick.uri?.let { uri ->
+            // The picker's grant is transient; the copy is what survives a
+            // reboot and a revoked permission (`PRD §3.4-5`).
+            media.copyIntoLibrary(android.net.Uri.parse(uri), pick.filename)
+        }
+        PhotoRef(
+            refId = UUID.randomUUID().toString(),
+            momentLocalId = localId,
+            source = if (pick.uri != null) RefSource.MEDIA_STORE.name else RefSource.SANDBOX.name,
+            mediaUri = pick.uri,
+            localFile = copied.takeIf { pick.copiedFileName == null },
+            backupState = BackupState.NONE,
+            pixelWidth = pick.width,
+            pixelHeight = pick.height,
+            capturedAt = pick.capturedAt,
+            sortIndex = startIndex + offset,
+        )
+    }
+
+    /** Adds photos to an existing local moment; the new refs re-enter the queue. */
+    suspend fun append(localId: String, picks: List<PickedAsset>): Int {
+        if (picks.isEmpty()) return 0
+        val start = (dao.maxSortIndex(localId) ?: -1) + 1
+        val refs = buildRefs(localId, picks, start)
+        dao.insertRefs(refs)
+        dao.touchMoment(localId, System.currentTimeMillis())
+        onPersisted?.invoke()
+        return refs.size
+    }
+
+    /**
+     * Appending to a moment that came from the cloud: it needs a local twin
+     * first, otherwise the new photos would have nowhere to live. The twin keeps
+     * `remoteMomentId`, so the merged list shows one moment, not two
+     * (`PRD §4.1-4`). Returns the local id to navigate to.
+     */
+    suspend fun appendToLocalTwin(moment: MomentSummary, picks: List<PickedAsset>): String {
+        val existing = dao.momentByRemoteId(moment.id)
+        val localId = existing?.localId ?: run {
+            val now = System.currentTimeMillis()
+            val record = MomentRecord(
+                localId = UUID.randomUUID().toString(),
+                albumId = moment.albumId,
+                title = moment.title,
+                eventDate = moment.eventDate,
+                details = moment.description,
+                createdAt = now,
+                updatedAt = now,
+                remoteMomentId = moment.id,
+            )
+            dao.insertMoment(record)
+            record.localId
+        }
+        append(localId, picks)
+        return localId
     }
 
     /**
@@ -166,7 +210,16 @@ class MomentStore(
      */
     suspend fun delete(localId: String) {
         dao.refsOfOnce(localId).forEach { media.deleteLibraryFile(it.localFile) }
+        dao.deleteRefsOfMoment(localId)
         dao.deleteMoment(localId)
+    }
+
+    /**
+     * Drift, "keep it here": detach the row from a cloud copy that no longer
+     * exists. The photos stay, and the moment stops being audited as missing.
+     */
+    suspend fun keepLocal(localId: String) {
+        dao.clearRemoteMomentId(localId)
     }
 
     /**

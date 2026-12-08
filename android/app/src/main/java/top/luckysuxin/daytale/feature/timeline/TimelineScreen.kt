@@ -76,6 +76,7 @@ fun TimelineScreen(
         TimelineViewModel(album, c.library, c.moments, c.offline)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var showingDrift by remember { mutableStateOf(false) }
     val detail by viewModel.album.collectAsStateWithLifecycle()
     val backupStatus by container.autoBackup.status.collectAsStateWithLifecycle()
     val deleted by viewModel.deleted.collectAsStateWithLifecycle()
@@ -153,15 +154,24 @@ fun TimelineScreen(
             LaunchedEffect(message) { viewModel.clearActionError() }
         }
 
-        if (state.driftCount > 0) {
+        if (state.driftIds.isNotEmpty()) {
             Text(
-                text = "有 ${state.driftCount} 个瞬间的云端副本已被删除，本机照片仍然保留。",
-                modifier = Modifier.padding(
-                    horizontal = DayTaleDimens.screenPadding,
-                    vertical = 2.dp,
-                ),
+                text = "有 ${state.driftIds.size} 个瞬间的云端副本已被删除，本机照片仍然保留。处理 ›",
+                modifier = Modifier
+                    .padding(horizontal = DayTaleDimens.screenPadding, vertical = 2.dp)
+                    .clickable { showingDrift = true },
                 style = MaterialTheme.typography.labelSmall,
-                color = DayTaleColors.Muted,
+                color = DayTaleColors.Accent,
+            )
+        }
+
+        if (showingDrift) {
+            DriftSheet(
+                entries = state.entries.filterIsInstance<TimelineEntry.Local>()
+                    .filter { it.record.localId in state.driftIds },
+                onKeep = viewModel::keepDrift,
+                onRemove = viewModel::removeDrift,
+                onDismiss = { showingDrift = false },
             )
         }
 

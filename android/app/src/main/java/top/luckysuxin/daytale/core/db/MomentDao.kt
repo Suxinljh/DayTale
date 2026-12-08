@@ -30,6 +30,9 @@ interface MomentDao {
     @Query("DELETE FROM photo_refs WHERE refId = :refId")
     suspend fun deleteRef(refId: String)
 
+    @Query("DELETE FROM photo_refs WHERE momentLocalId = :localId")
+    suspend fun deleteRefsOfMoment(localId: String)
+
     @Query("DELETE FROM moment_records WHERE localId = :localId")
     suspend fun deleteMoment(localId: String)
 
@@ -80,6 +83,9 @@ interface MomentDao {
     @Query("SELECT COUNT(*) FROM photo_refs WHERE momentLocalId = :localId AND backupState = 'FAILED'")
     suspend fun failedCount(localId: String): Int
 
+    @Query("SELECT MAX(sortIndex) FROM photo_refs WHERE momentLocalId = :localId")
+    suspend fun maxSortIndex(localId: String): Int?
+
     @Query("SELECT * FROM photo_refs WHERE refId = :refId")
     suspend fun ref(refId: String): PhotoRef?
 
@@ -91,6 +97,13 @@ interface MomentDao {
 
     @Query("UPDATE moment_records SET remoteMomentId = :remoteId WHERE localId = :localId")
     suspend fun setRemoteMomentId(localId: String, remoteId: String)
+
+    /** "Keep it here": the drift is settled, and the row stops being audited. */
+    @Query("UPDATE moment_records SET remoteMomentId = NULL WHERE localId = :localId")
+    suspend fun clearRemoteMomentId(localId: String)
+
+    @Query("UPDATE moment_records SET updatedAt = :at WHERE localId = :localId")
+    suspend fun touchMoment(localId: String, at: Long)
 
     /**
      * Unbacked refs oldest first: the queue order the pump promises. A row is
