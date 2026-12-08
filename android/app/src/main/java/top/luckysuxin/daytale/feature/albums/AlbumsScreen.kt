@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.luckysuxin.daytale.core.model.AlbumSummary
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.CoverStack
 import top.luckysuxin.daytale.design.DayTaleColors
@@ -179,8 +180,7 @@ private fun LoadingGrid() {
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .clip(DayTaleShapes.card)
-                            .background(DayTaleColors.Raised),
+                            .cardSurface(),
                     )
                 }
             }

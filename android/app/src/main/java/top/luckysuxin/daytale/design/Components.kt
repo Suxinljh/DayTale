@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,6 +37,17 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/**
+ * The grouped-card surface: fill, hairline rim and the shared corner radius in
+ * one modifier, so a card cannot be built three slightly different ways. The rim
+ * is what makes it read on paper-black — a #1B1B1E fill on its own has no edge.
+ */
+fun Modifier.cardSurface(shape: RoundedCornerShape = DayTaleShapes.card): Modifier =
+    this
+        .clip(shape)
+        .background(DayTaleColors.Card)
+        .border(0.8.dp, DayTaleColors.CardEdge, shape)
 
 /**
  * The shared surfaces from `Components.swift`: one field style, one filled
@@ -355,15 +367,14 @@ fun StatCard(
 ) {
     Column(
         modifier = modifier
-            .clip(DayTaleShapes.card)
-            .background(DayTaleColors.Raised)
+            .cardSurface()
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = DayTaleColors.Muted)
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Default),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FigureFontFamily),
             color = DayTaleColors.Ink,
             maxLines = 1,
         )

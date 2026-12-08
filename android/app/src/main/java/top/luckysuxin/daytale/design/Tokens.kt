@@ -17,6 +17,10 @@ import top.luckysuxin.daytale.R
 object DayTaleColors {
     val Paper = Color(0xFF000000)
     val Raised = Color(0xFF212121) // native deviation from the Web's #0f0f0f
+    /** Grouped card fill: a touch darker than [Raised] so the rim does the lifting. */
+    val Card = Color(0xFF1B1B1E)
+    /** Hairline around a card; on pure black a fill alone reads as a stain. */
+    val CardEdge = Color(0x1FFFFFFF)
     val Ink = Color(0xFFFFFFFF)
     val Muted = Color(0xFF757575)
     val Line = Color(0x1AE6E6E6) // #E6E6E6 at 10 %
@@ -25,7 +29,7 @@ object DayTaleColors {
 }
 
 object DayTaleShapes {
-    val card = RoundedCornerShape(18.dp)
+    val card = RoundedCornerShape(20.dp)
     val control = RoundedCornerShape(12.dp)
     val frame = RoundedCornerShape(12.dp)
     val segment = RoundedCornerShape(9.dp)

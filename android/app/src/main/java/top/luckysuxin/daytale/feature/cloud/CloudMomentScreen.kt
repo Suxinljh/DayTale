@@ -279,8 +279,8 @@ fun CloudMomentScreen(
                         top = 76.dp,
                         bottom = 32.dp,
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalItemSpacing = 2.dp,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalItemSpacing = 4.dp,
                 ) {
                     item(
                         key = "hero",
@@ -300,7 +300,7 @@ fun CloudMomentScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(asset.aspect())
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(4.dp))
                                 .clickable { viewing = index },
                             contentScale = ContentScale.Crop,
                         )

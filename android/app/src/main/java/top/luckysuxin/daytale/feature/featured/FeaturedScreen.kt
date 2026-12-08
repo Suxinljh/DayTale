@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +64,7 @@ import top.luckysuxin.daytale.core.library.TimelineEntry
 import top.luckysuxin.daytale.core.library.id
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.MomentSummary
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.BrandFontFamily
 import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.DayTaleColors
@@ -163,6 +165,10 @@ private fun FeaturedScreen(
     val lastBackupAt by container.backupSettings.lastBackupAt
         .collectAsStateWithLifecycle(initialValue = 0L)
 
+    // A fixed 226dp strip left the middle of a tall phone empty; the reel now
+    // takes about a third of the viewport, clamped for small screens.
+    val stripHeight = (LocalConfiguration.current.screenHeightDp * 0.34f)
+        .coerceIn(220f, 340f).dp
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -313,7 +319,7 @@ private fun FeaturedScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = DayTaleDimens.screenPadding)
-                .padding(top = 8.dp, bottom = 32.dp),
+                .padding(top = 8.dp, bottom = 120.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -456,7 +462,7 @@ private fun FeaturedScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         },
-                        height = 226.dp,
+                        height = stripHeight,
                         onOpen = { strip ->
                             when (val entry = state.entries.firstOrNull { it.id == strip.id }) {
                                 is TimelineEntry.Local -> onOpenLocal(entry.record.localId)
@@ -474,30 +480,6 @@ private fun FeaturedScreen(
                         },
                         onReachEnd = vm::loadMore,
                     )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SquareAction(
-                            label = "查看",
-                            enabled = displayed != null && insertAnchorId == null,
-                            onClick = {
-                                when (val entry = displayed) {
-                                    is TimelineEntry.Local -> onOpenLocal(entry.record.localId)
-                                    is TimelineEntry.Cloud -> onOpenCloud(entry.moment)
-                                    null -> Unit
-                                }
-                            },
-                        ) { EyeGlyph() }
-                        SquareAction(
-                            label = "添加",
-                            enabled = state.activeAlbum != null && insertAnchorId == null,
-                            onClick = ::beginInsert,
-                            modifier = Modifier.onGloballyPositioned {
-                                buttonRect = it.boundsInWindow()
-                            },
-                        ) { AddGlyph() }
-                    }
 
                     actionError?.let {
                         Spacer(Modifier.height(10.dp))
@@ -520,6 +502,37 @@ private fun FeaturedScreen(
             }
         }
 
+        }
+
+        // The pair sits above the dock rather than trailing the content: with the
+        // strip centred, a trailing row left the bottom third of a tall phone empty.
+        if (state.entries.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = DayTaleDimens.screenPadding, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SquareAction(
+                    label = "查看",
+                    enabled = displayed != null && insertAnchorId == null,
+                    onClick = {
+                        when (val entry = displayed) {
+                            is TimelineEntry.Local -> onOpenLocal(entry.record.localId)
+                            is TimelineEntry.Cloud -> onOpenCloud(entry.moment)
+                            null -> Unit
+                        }
+                    },
+                ) { EyeGlyph() }
+                SquareAction(
+                    label = "添加",
+                    enabled = state.activeAlbum != null && insertAnchorId == null,
+                    onClick = ::beginInsert,
+                    modifier = Modifier.onGloballyPositioned {
+                        buttonRect = it.boundsInWindow()
+                    },
+                ) { AddGlyph() }
+            }
         }
 
         // The flying tile: start at the button's box, land on the slot's box.
@@ -706,8 +719,7 @@ private fun BackupNudgeDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised)
+                .cardSurface()
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -49,6 +49,8 @@ import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.core.support.Format
+import top.luckysuxin.daytale.design.UiFontFamily
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleShapes
@@ -205,11 +207,11 @@ private fun SettingsHome(
     ) {
         Text(
             text = "设置",
-            // iOS keeps its native large title here — SF 34 bold, not the serif
-            // used by albums and moments.
+            // The hub keeps a bare large title: same sans as every other heading
+            // now, one step below Bold so it does not shout over the cards.
             style = MaterialTheme.typography.displayLarge.copy(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Bold,
+                fontFamily = UiFontFamily,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.5).sp,
             ),
             color = DayTaleColors.Ink,
@@ -219,8 +221,7 @@ private fun SettingsHome(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised)
+                .cardSurface()
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -260,8 +261,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised),
+                .cardSurface(),
         ) {
             LinkRow(
                 title = "精选相册",
@@ -323,8 +323,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised),
+                .cardSurface(),
         ) {
             LinkRow(
                 title = "备份设置",
@@ -342,8 +341,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised),
+                .cardSurface(),
         ) {
             LinkRow(
                 title = "已删除的内容",
@@ -357,8 +355,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised),
+                .cardSurface(),
         ) {
             LinkRow(
                 title = "图片缓存",
@@ -371,8 +368,7 @@ private fun SettingsHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(DayTaleShapes.card)
-                .background(DayTaleColors.Raised),
+                .cardSurface(),
         ) {
             LinkRow(
                 title = if (passwordSet == false) "设置密码" else "修改密码",

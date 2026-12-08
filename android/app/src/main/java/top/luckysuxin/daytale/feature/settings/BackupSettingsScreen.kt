@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import top.luckysuxin.daytale.core.backup.AutoBackupEngine
 import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.support.Format
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.BackupSwitchRow
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleShapes
@@ -134,8 +135,7 @@ fun BackupSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(DayTaleShapes.card)
-                    .background(DayTaleColors.Raised),
+                    .cardSurface(),
             ) {
                 BackupSwitchRow(
                     title = "自动备份",

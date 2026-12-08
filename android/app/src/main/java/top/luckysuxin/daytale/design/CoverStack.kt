@@ -38,21 +38,25 @@ sealed interface CoverImage {
 fun CoverStack(
     sources: List<CoverImage?>,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 20.dp,
 ) {
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(DayTaleColors.Raised),
+            .background(DayTaleColors.Card)
+            .border(0.8.dp, DayTaleColors.CardEdge, RoundedCornerShape(cornerRadius)),
         contentAlignment = Alignment.Center,
     ) {
         val side = min(maxWidth, maxHeight)
-        val behind = side * 0.36f
-        val front = side * 0.46f
+        // The covers carry the card: at 46 % of the frame the album grid read as
+        // an empty grey square. They now fill most of it, so the photo is the
+        // tile and the tray is only the mat around it.
+        val behind = side * 0.62f
+        val front = side * 0.82f
         // Centre of each back card sits 23 % of the frame off-centre and a touch
         // below the middle, as on iOS.
-        val spread = side * 0.23f
-        val drop = side * 0.06f
+        val spread = side * 0.15f
+        val drop = side * 0.05f
         val tileRadius = side * 0.035f
 
         Tile(

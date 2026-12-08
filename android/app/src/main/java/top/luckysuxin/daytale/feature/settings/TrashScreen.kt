@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import top.luckysuxin.daytale.core.model.TrashItem
 import top.luckysuxin.daytale.core.support.Format
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
@@ -257,8 +258,7 @@ private fun TrashRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(DayTaleShapes.card)
-            .background(DayTaleColors.Raised)
+            .cardSurface()
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

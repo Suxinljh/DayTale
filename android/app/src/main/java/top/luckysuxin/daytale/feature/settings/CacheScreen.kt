@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.luckysuxin.daytale.core.images.ImagePipeline
 import top.luckysuxin.daytale.core.support.Format
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.FilledButton
@@ -99,8 +100,7 @@ fun CacheScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(DayTaleShapes.card)
-                    .background(DayTaleColors.Raised)
+                    .cardSurface()
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -167,7 +167,7 @@ private fun CacheRule(text: String) {
         Text("·", color = DayTaleColors.Muted)
         Text(
             text = text,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Default),
+            style = MaterialTheme.typography.bodySmall,
             color = DayTaleColors.Muted,
         )
     }

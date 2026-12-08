@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.core.library.TimelineEntry
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleShapes
@@ -122,8 +123,7 @@ private fun DriftRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(DayTaleShapes.card)
-            .background(DayTaleColors.Raised)
+            .cardSurface()
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

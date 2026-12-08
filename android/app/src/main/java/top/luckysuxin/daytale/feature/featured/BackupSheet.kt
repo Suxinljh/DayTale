@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.core.backup.AutoBackupEngine
 import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.support.Format
+import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.BackupSwitchRow
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleShapes
@@ -141,8 +142,7 @@ fun BackupSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(DayTaleShapes.card)
-                    .background(DayTaleColors.Raised),
+                    .cardSurface(),
             ) {
                 BackupSwitchRow(
                     title = "自动备份",
