@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +53,7 @@ import top.luckysuxin.daytale.feature.common.containerViewModel
  * The trash (`TrashView.swift`): deletion roots with their cascade counts, a
  * restore that puts a moment back under its album, and a purge that is final.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val container = appContainer()
@@ -59,12 +63,16 @@ fun TrashScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var purgeTarget by remember { mutableStateOf<TrashItem?>(null) }
     var confirmEmpty by remember { mutableStateOf(false) }
 
-    LaunchedEffect(listState, state.items.size) {
-        val info = listState.layoutInfo
-        val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-        if (last >= state.items.size - 2) vm.loadMore()
-        // The cast guard keeps the empty page from looping on loadMore.
-        if (state.items.isEmpty()) return@LaunchedEffect
+    // Paging must be re-checked on every new page: a short first page may already
+    // end on screen, where a "size changed" key would never fire again.
+    val atEnd by remember {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            last >= listState.layoutInfo.totalItemsCount - 2
+        }
+    }
+    LaunchedEffect(atEnd, state.nextCursor) {
+        if (atEnd && state.nextCursor != null) vm.loadMore()
     }
     LaunchedEffect(state.actionMessage, state.actionError) {
         if (state.actionMessage != null || state.actionError != null) {
@@ -95,6 +103,11 @@ fun TrashScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             },
         )
 
+        PullToRefreshBox(
+            isRefreshing = state.loading && state.items.isNotEmpty(),
+            onRefresh = vm::refresh,
+            modifier = Modifier.weight(1f),
+        ) {
         when {
             state.loading && state.items.isEmpty() -> Box(
                 modifier = Modifier.fillMaxSize(),
@@ -173,6 +186,7 @@ fun TrashScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
         }
     }
 
