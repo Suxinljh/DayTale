@@ -38,8 +38,12 @@ struct EditMomentSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     field(title: "瞬间名称") {
-                        TextField("例如：海边的一天", text: $title)
-                            .textInputAutocapitalization(.never)
+                        TextField(
+                            "例如：海边的一天",
+                            text: $title
+                        )
+                        .textLimit($title, TextLimit.titleUnits)
+                        .textInputAutocapitalization(.never)
                     }
 
                     field(title: "发生日期") {
@@ -49,8 +53,13 @@ struct EditMomentSheet: View {
                     }
 
                     field(title: "描述") {
-                        TextField("写点什么，也可以留空", text: $summary, axis: .vertical)
-                            .lineLimit(3...6)
+                        TextField(
+                            "写点什么，也可以留空",
+                            text: $summary,
+                            axis: .vertical
+                        )
+                        .textLimit($summary, TextLimit.descriptionUnits)
+                        .lineLimit(3...6)
                     }
 
                     coverPicker

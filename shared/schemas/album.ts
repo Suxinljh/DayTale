@@ -1,20 +1,30 @@
 import { z } from "zod";
 
-export const albumTitleSchema = z
-  .string()
-  .trim()
-  .min(1, "请填写相册名称。")
-  .max(120, "相册名称不能超过 120 个字符。");
+import {
+  DESCRIPTION_MAX_UNITS,
+  TITLE_MAX_UNITS,
+  limitedTextSchema,
+} from "./text";
+
+export const albumTitleSchema = limitedTextSchema("相册名称", TITLE_MAX_UNITS).refine(
+  (value) => value.length > 0,
+  "请填写相册名称。",
+);
+
+export const albumDescriptionSchema = limitedTextSchema(
+  "相册描述",
+  DESCRIPTION_MAX_UNITS,
+);
 
 export const createAlbumSchema = z.object({
   title: albumTitleSchema,
-  description: z.string().trim().max(2000).optional(),
+  description: albumDescriptionSchema.optional(),
 });
 
 export const updateAlbumSchema = z
   .object({
     title: albumTitleSchema.optional(),
-    description: z.string().trim().max(2000).nullable().optional(),
+    description: albumDescriptionSchema.nullable().optional(),
     coverAssetId: z.string().min(1).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {

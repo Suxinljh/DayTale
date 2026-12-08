@@ -7,6 +7,12 @@ import { Link, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { api } from "@/services/api-client";
+import {
+  DESCRIPTION_MAX_UNITS,
+  TITLE_MAX_UNITS,
+  displayLimitMessage,
+  truncateToDisplayLimit,
+} from "@shared/schemas/text";
 
 const labelClass = "text-[11px] tracking-[0.18em] text-neutral-450 uppercase";
 
@@ -53,25 +59,35 @@ export function NewAlbumPage() {
           <span className={labelClass}>名称</span>
           <input
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) =>
+              setTitle(truncateToDisplayLimit(event.target.value, TITLE_MAX_UNITS))
+            }
             required
-            maxLength={120}
             autoFocus
             placeholder="我们的 2025"
             className="field-surface mt-2.5 h-14 w-full rounded-full px-5 font-display text-[22px] text-neutral-0 outline-none placeholder:text-neutral-450"
           />
+          <span className="mt-2 block text-[11px] text-neutral-450">
+            {displayLimitMessage("名称", TITLE_MAX_UNITS)}
+          </span>
         </label>
 
         <label className="block">
           <span className={labelClass}>描述 · 选填</span>
           <textarea
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={2000}
+            onChange={(event) =>
+              setDescription(
+                truncateToDisplayLimit(event.target.value, DESCRIPTION_MAX_UNITS),
+              )
+            }
             rows={3}
             placeholder="一整年的小小冒险。"
             className="field-surface mt-2.5 w-full resize-none rounded-[22px] px-5 py-3.5 text-sm leading-relaxed text-neutral-0 outline-none placeholder:text-neutral-450"
           />
+          <span className="mt-2 block text-[11px] text-neutral-450">
+            {displayLimitMessage("描述", DESCRIPTION_MAX_UNITS)}
+          </span>
         </label>
 
         {createAlbum.error ? (

@@ -16,6 +16,12 @@ import {
   uploadPhotos,
   type UploadItem,
 } from "@/services/upload-client";
+import {
+  DESCRIPTION_MAX_UNITS,
+  TITLE_MAX_UNITS,
+  displayLimitMessage,
+  truncateToDisplayLimit,
+} from "@shared/schemas/text";
 
 const labelClass = "text-[11px] tracking-[0.18em] text-neutral-450 uppercase";
 
@@ -145,12 +151,16 @@ export function NewMomentPage() {
           <span className={labelClass}>名称</span>
           <input
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) =>
+              setTitle(truncateToDisplayLimit(event.target.value, TITLE_MAX_UNITS))
+            }
             required
-            maxLength={120}
             placeholder="海边的一天"
             className="field-surface mt-2.5 h-14 w-full rounded-full px-5 text-[15px] text-neutral-0 outline-none placeholder:text-neutral-450"
           />
+          <span className="mt-2 block text-[11px] text-neutral-450">
+            {displayLimitMessage("名称", TITLE_MAX_UNITS)}
+          </span>
         </label>
 
         <div>
@@ -167,12 +177,18 @@ export function NewMomentPage() {
           <span className={labelClass}>描述 · 选填</span>
           <textarea
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            onChange={(event) =>
+              setDescription(
+                truncateToDisplayLimit(event.target.value, DESCRIPTION_MAX_UNITS),
+              )
+            }
             rows={3}
-            maxLength={4000}
             placeholder="临时起意，去了趟海边。"
             className="field-surface mt-2.5 w-full resize-none rounded-[22px] px-5 py-3.5 text-sm leading-relaxed text-neutral-0 outline-none placeholder:text-neutral-450"
           />
+          <span className="mt-2 block text-[11px] text-neutral-450">
+            {displayLimitMessage("描述", DESCRIPTION_MAX_UNITS)}
+          </span>
         </label>
 
         <div>

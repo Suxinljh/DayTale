@@ -36,12 +36,21 @@ struct AlbumFormView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    TextField("相册名称", text: $title)
-                        .field()
+                    TextField(
+                        "相册名称",
+                        text: $title
+                    )
+                    .textLimit($title, TextLimit.titleUnits)
+                    .field()
 
-                    TextField("描述（可选）", text: $description, axis: .vertical)
-                        .lineLimit(3...6)
-                        .field()
+                    TextField(
+                        "描述（可选）",
+                        text: $description,
+                        axis: .vertical
+                    )
+                    .textLimit($description, TextLimit.descriptionUnits)
+                    .lineLimit(3...6)
+                    .field()
 
                     if let message {
                         Text(message)
