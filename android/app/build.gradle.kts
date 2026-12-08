@@ -22,6 +22,25 @@ val localProperties = Properties().apply {
 val releaseBaseUrl = "https://daytale.luckysuxin.top"
 val debugBaseUrl = localProperties.getProperty("daytale.apiBaseUrl") ?: "http://10.0.2.2:5173"
 
+/**
+ * Release signing is machine-local too, so the credentials live in the
+ * git-ignored `android/keystore.properties`:
+ *   storeFile=/absolute/path/to/daytale.jks
+ *   storePassword=…
+ *   keyAlias=…
+ *   keyPassword=…
+ * All four present → `assembleRelease` emits a signed, installable APK. No file
+ * (or an incomplete one) → the release variant stays unsigned, as before, so a
+ * missing keystore can never be mistaken for a shippable build.
+ */
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val releaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .mapNotNull { keystoreProperties.getProperty(it)?.takeIf(String::isNotBlank) }
+    .takeIf { it.size == 4 }
+
 ksp {
     // Keep the schema JSON in the repo: it is the input for every future
     // migration and the only proof of what a shipped version wrote to disk.
@@ -41,6 +60,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                // `~` is expanded so a keystore under the home directory can be
+                // referenced without spelling the machine-specific path out.
+                val path = releaseSigning[0].replaceFirst("~", System.getProperty("user.home"))
+                storeFile = rootProject.file(path)
+                storePassword = releaseSigning[1]
+                keyAlias = releaseSigning[2]
+                keyPassword = releaseSigning[3]
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -50,6 +83,8 @@ android {
             isMinifyEnabled = false
             buildConfigField("String", "API_BASE_URL", "\"$releaseBaseUrl\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Null when keystore.properties is absent — the APK is then unsigned.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

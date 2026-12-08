@@ -35,6 +35,25 @@ stack is unhealthy — `adb reverse tcp:5173 tcp:5173` plus
 it also works for a locally running mock server.
 Release builds ignore it and pin `https://daytale.luckysuxin.top`.
 
+Release signing is read from `android/keystore.properties` (git-ignored as
+well):
+
+```properties
+storeFile=/absolute/path/to/daytale.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+All four keys present → `assembleRelease` emits a signed, installable APK; no
+file (or an incomplete one) → the release variant stays unsigned, so a missing
+keystore can never be mistaken for a shippable build. Pointing it at
+`~/.android/debug.keystore` (`storePassword=android`,
+`keyAlias=androiddebugkey`, `keyPassword=android`) is enough to put a
+production-API build on a device, but such an APK cannot be published and a
+later build signed with a real key cannot update it — the device needs a clean
+install.
+
 ## Commands
 
 ```bash
@@ -42,7 +61,7 @@ cd android
 ./gradlew :app:assembleDebug         # debug APK
 ./gradlew :app:testDebugUnitTest     # JVM unit tests
 ./gradlew :app:lintDebug             # Android Lint, errors fail the build
-./gradlew :app:assembleRelease       # needs android/keystore.properties
+./gradlew :app:assembleRelease       # signed when keystore.properties exists
 ```
 
 The web app, Worker and D1 are still built from the repo root with `pnpm`
