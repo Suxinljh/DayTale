@@ -477,24 +477,21 @@ struct MomentCard: View {
     }
 }
 
-/// Trailing slot in an album's grid: the same silhouette as a moment card, with
-/// the empty cover stack standing in for the photos it is about to hold.
+/// Trailing slot in an album's grid: the same silhouette as a moment card. The
+/// cover is the CDN placeholder photo itself, full-bleed, rather than a tinted
+/// tray — the image already carries the surface it wants to sit on, so the card
+/// needs no fill of its own.
 struct NewMomentCard: View {
+    private static let coverURL = URL(string: "https://cdn.luckysuxin.top/example-phone.jpg")!
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    ZStack {
-                        CoverStack(sources: [nil, nil, nil])
-                        Circle()
-                            .fill(Theme.paper.opacity(0.45))
-                            .frame(width: 46, height: 46)
-                        Image(systemName: "plus")
-                            .font(.system(size: 22, weight: .regular))
-                            .foregroundStyle(Theme.ink)
-                    }
+                    RemoteImage(url: Self.coverURL, backdrop: .clear)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
             Text("今天")
                 .font(.system(size: 10))
