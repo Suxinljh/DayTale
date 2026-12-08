@@ -39,7 +39,11 @@ import top.luckysuxin.daytale.feature.common.appContainer
 
 /** The cloud moment's toolbar menu: the two writes that do not touch assets. */
 @Composable
-fun MomentMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
+fun MomentMenu(
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onAddPhotos: (() -> Unit)? = null,
+) {
     var open by remember { mutableStateOf(false) }
 
     Box {
@@ -58,6 +62,15 @@ fun MomentMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
                     onEdit()
                 },
             )
+            if (onAddPhotos != null) {
+                DropdownMenuItem(
+                    text = { Text("添加照片", color = DayTaleColors.Ink) },
+                    onClick = {
+                        open = false
+                        onAddPhotos()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("删除瞬间", color = DayTaleColors.Danger) },
                 onClick = {

@@ -58,6 +58,7 @@ import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.moment.PhotoExport
 import top.luckysuxin.daytale.feature.moment.PhotoInfo
 import top.luckysuxin.daytale.feature.moment.PhotoInfoSheet
+import top.luckysuxin.daytale.feature.moment.LocalMomentScreen
 import top.luckysuxin.daytale.feature.moment.PhotoViewerRail
 import top.luckysuxin.daytale.feature.moment.PhotoPager
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +95,42 @@ fun CloudMomentScreen(
     var infoLoading by remember { mutableStateOf(false) }
     var showingInfo by remember { mutableStateOf(false) }
     var deletingAsset by remember { mutableStateOf<PhotoAsset?>(null) }
+    var addingPhotos by remember { mutableStateOf(false) }
+    var twinId by remember { mutableStateOf<String?>(null) }
     val assets = result?.getOrNull()?.items.orEmpty()
+
+    // The twin and the picker take over the whole screen: both edit this same
+    // moment, so keeping them here leaves one back path.
+    twinId?.let { localId ->
+        LocalMomentScreen(
+            localId = localId,
+            onBack = {
+                twinId = null
+                reload++
+                onChanged()
+            },
+            onDeleted = {
+                twinId = null
+                reload++
+                onChanged()
+            },
+            modifier = modifier,
+        )
+        return
+    }
+    if (addingPhotos) {
+        AddPhotosScreen(
+            moment = detail,
+            onCancel = { addingPhotos = false },
+            onDone = { localId ->
+                addingPhotos = false
+                twinId = localId
+                onChanged()
+            },
+            modifier = modifier,
+        )
+        return
+    }
 
     fun originalUrl(asset: PhotoAsset): String? =
         container.accessUrls.url(asset.id, ImageVariant.ORIGINAL, asset.originalUrl)
@@ -206,6 +242,7 @@ fun CloudMomentScreen(
             MomentMenu(
                 onEdit = { editing = true },
                 onDelete = { confirmingDelete = true },
+                onAddPhotos = { addingPhotos = true },
             )
         }
 

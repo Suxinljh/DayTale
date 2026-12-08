@@ -357,7 +357,7 @@ fun ImportScreen(
  * an index badge: the order the user taps is the order of the film.
  */
 @Composable
-private fun LibraryPickerScreen(
+fun LibraryPickerScreen(
     onDismiss: () -> Unit,
     onConfirm: (List<MediaLibrary.MediaImage>) -> Unit,
 ) {
