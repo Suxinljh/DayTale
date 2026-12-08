@@ -112,9 +112,23 @@ fun FilmStrip(
             frameWidths.isNotEmpty() -> frameWidths.last()
             else -> slotWidth
         }
+        // Half the leftover on each side parks the first (and last) frame in the
+        // middle without needing a corrective scroll — the same resting place the
+        // iOS reel gets from its centred content insets. A reel shorter than the
+        // viewport cannot scroll, and Compose collapses that padding, so it is
+        // centred as a row instead (one moment would otherwise sit at the edge).
+        val gap = with(density) { 10.dp.toPx() }
+        val contentWidth = frameWidths.sum() +
+            gap * (frameWidths.size - 1).coerceAtLeast(0) +
+            if (insertAfterId != null) slotWidth + gap else 0f
+        val fits = contentWidth <= viewport
         val padding = PaddingValues(
-            start = with(density) { (viewport - firstWidth).coerceAtLeast(0f).toDp() },
-            end = with(density) { (viewport - lastWidth).coerceAtLeast(0f).toDp() },
+            start = with(density) {
+                (if (fits) 0f else (viewport - firstWidth) / 2f).coerceAtLeast(0f).toDp()
+            },
+            end = with(density) {
+                (if (fits) 0f else (viewport - lastWidth) / 2f).coerceAtLeast(0f).toDp()
+            },
         )
 
         val layoutInfo by remember { derivedStateOf { state.layoutInfo } }
@@ -166,7 +180,16 @@ fun FilmStrip(
             if (state.isScrollInProgress) return@LaunchedEffect
             if (focusedKey == id) return@LaunchedEffect
             val index = moments.indexOfFirst { it.id == id }
-            if (index >= 0) centerItem(state, index)
+            if (index == 0) {
+                // The content inset already centres the first frame; running the
+                // corrective scroll would consume it and pin the frame to the
+                // edge. Only reset when the reel had wandered away from it.
+                if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) {
+                    state.animateScrollToItem(0)
+                }
+            } else if (index > 0) {
+                centerItem(state, index)
+            }
         }
 
         // Opening the slot: scroll it into the middle before the flight starts.
@@ -184,7 +207,11 @@ fun FilmStrip(
             state = state,
             modifier = Modifier.fillMaxSize(),
             contentPadding = padding,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = if (fits) {
+                Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+            } else {
+                Arrangement.spacedBy(10.dp)
+            },
             flingBehavior = fling,
             userScrollEnabled = scrollEnabled,
         ) {
