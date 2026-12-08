@@ -38,8 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +102,17 @@ fun TimelineScreen(
     // Deleting the album invalidates every route stacked above it.
     LaunchedEffect(deleted) { if (deleted) onAlbumDeleted() }
     val gridState = rememberLazyGridState()
+    // Title hand-off (`titleCollapsed`): the hero fades out over 36dp of scroll
+    // while the compact top-bar title fades in.
+    val collapseThreshold = with(LocalDensity.current) { 36.dp.toPx() }
+    val collapsed by remember {
+        derivedStateOf {
+            // Without a grid there is no hero, so the bar keeps the only title.
+            if (state.entries.isEmpty()) 1f
+            else if (gridState.firstVisibleItemIndex > 0) 1f
+            else (gridState.firstVisibleItemScrollOffset / collapseThreshold).coerceIn(0f, 1f)
+        }
+    }
 
     val atEnd by remember {
         derivedStateOf {
@@ -121,26 +134,16 @@ fun TimelineScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GlassDisc(onClick = onBack) { Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink) }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = detail.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = DayTaleColors.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    // Local rows are not in the album summary the list handed
-                    // over, so once one exists the counts follow what is shown.
-                    text = if (state.localCount > 0) {
-                        "${state.entries.size} 个瞬间 · ${state.entries.sumOf { it.photoCount }} 张照片"
-                    } else {
-                        "${detail.momentCount} 个瞬间 · ${detail.photoCount} 张照片"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DayTaleColors.Muted,
-                )
-            }
+            Text(
+                text = detail.title,
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { alpha = collapsed },
+                style = MaterialTheme.typography.titleMedium,
+                color = DayTaleColors.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             GlassDisc(onClick = onCreate) { Text("+", fontSize = 22.sp, color = DayTaleColors.Ink) }
             AlbumMenu(
                 featured = detail.featured,
@@ -222,6 +225,35 @@ fun TimelineScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp)
+                            .graphicsLayer { alpha = 1f - collapsed * 0.6f },
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = detail.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = DayTaleColors.Ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            // Local rows are not in the album summary the list
+                            // handed over, so once one exists the counts follow
+                            // what is actually shown.
+                            text = if (state.localCount > 0) {
+                                "${state.entries.size} 个瞬间 · ${state.entries.sumOf { it.photoCount }} 张照片"
+                            } else {
+                                "${detail.momentCount} 个瞬间 · ${detail.photoCount} 张照片"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DayTaleColors.Muted,
+                        )
+                    }
+                }
                 items(state.entries, key = { entryKey(it) }) { entry ->
                     when (entry) {
                         is TimelineEntry.Local -> MomentCard(
