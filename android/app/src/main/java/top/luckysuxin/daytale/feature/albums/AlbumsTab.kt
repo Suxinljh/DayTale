@@ -27,11 +27,15 @@ private sealed interface Route {
     data class LocalMoment(val localId: String) : Route
     data class CloudMoment(val moment: MomentSummary) : Route
     data class Create(val album: AlbumSummary) : Route
+    data class AlbumForm(val album: AlbumSummary?) : Route
 }
 
 @Composable
 fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Unit = {}) {
     var stack by remember { mutableStateOf<List<Route>>(listOf(Route.Albums)) }
+    // Bumped whenever a write lands elsewhere, so the wall and the timeline
+    // refetch instead of showing the snapshot they were opened with.
+    var reloadKey by remember { mutableStateOf(0) }
 
     fun push(route: Route) {
         stack = stack + route
@@ -49,14 +53,31 @@ fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Uni
     when (val route = stack.last()) {
         Route.Albums -> AlbumsScreen(
             onOpenAlbum = { push(Route.Timeline(it)) },
+            onCreateAlbum = { push(Route.AlbumForm(null)) },
+            reloadKey = reloadKey,
+            modifier = modifier,
+        )
+        is Route.AlbumForm -> AlbumFormScreen(
+            album = route.album,
+            onCancel = ::pop,
+            onSaved = {
+                reloadKey++
+                stack = listOf(Route.Albums)
+            },
             modifier = modifier,
         )
         is Route.Timeline -> TimelineScreen(
             album = route.album,
+            reloadKey = reloadKey,
             onBack = ::pop,
             onOpenLocal = { push(Route.LocalMoment(it)) },
             onOpenCloud = { push(Route.CloudMoment(it)) },
             onCreate = { push(Route.Create(route.album)) },
+            onEditAlbum = { push(Route.AlbumForm(route.album)) },
+            onAlbumDeleted = {
+                reloadKey++
+                stack = listOf(Route.Albums)
+            },
             modifier = modifier,
         )
         is Route.LocalMoment -> LocalMomentScreen(
@@ -68,6 +89,11 @@ fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Uni
         is Route.CloudMoment -> CloudMomentScreen(
             moment = route.moment,
             onBack = ::pop,
+            onChanged = { reloadKey++ },
+            onDeleted = {
+                reloadKey++
+                pop()
+            },
             modifier = modifier,
         )
         is Route.Create -> ImportScreen(

@@ -82,3 +82,33 @@ data class StorageStats(
     val bytesUsed: Long = 0,
     val bytesLimit: Long = 0,
 )
+
+/**
+ * Write bodies. `null` means "clear the field" on a PATCH, so the optional
+ * properties are explicitly nullable rather than defaulted (`shared/schemas`).
+ */
+@Serializable
+data class AlbumDraft(
+    val title: String,
+    val description: String? = null,
+)
+
+@Serializable
+data class AlbumPatch(
+    val title: String? = null,
+    val description: String? = null,
+)
+
+@Serializable
+data class MomentPatch(
+    val title: String? = null,
+    val eventDate: String? = null,
+    val description: String? = null,
+)
+
+/** `DELETE /api/albums/:id` and `DELETE /api/moments/:id` both answer with this. */
+@Serializable
+data class DeletedRef(
+    val id: String,
+    val deleted: Boolean = false,
+)

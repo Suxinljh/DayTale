@@ -1,8 +1,13 @@
 package top.luckysuxin.daytale.core.library
 
+import top.luckysuxin.daytale.core.model.AlbumDraft
+import top.luckysuxin.daytale.core.model.AlbumPatch
 import top.luckysuxin.daytale.core.model.AlbumSummary
+import top.luckysuxin.daytale.core.model.DeletedRef
+import top.luckysuxin.daytale.core.model.MomentPatch
 import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.core.model.PhotoAsset
+import top.luckysuxin.daytale.core.model.SettingsPayload
 import top.luckysuxin.daytale.core.networking.ApiClient
 
 /** One page of a cursor list plus the cursor that follows it. */
@@ -23,6 +28,14 @@ class LibraryService(private val client: ApiClient) {
         return Page(envelope.data, envelope.meta?.nextCursor)
     }
 
+    /** One album with fresh counts, exactly as the iOS page header refetches it. */
+    suspend fun album(albumId: String): AlbumSummary =
+        client.get("/api/albums/$albumId")
+
+    /** One moment; a deleted one answers 404, which the timeline reports as drift. */
+    suspend fun moment(momentId: String): MomentSummary =
+        client.get("/api/moments/$momentId")
+
     suspend fun moments(albumId: String, cursor: String? = null): Page<MomentSummary> {
         val query = buildList {
             add("limit" to MOMENT_PAGE.toString())
@@ -34,6 +47,54 @@ class LibraryService(private val client: ApiClient) {
         )
         return Page(envelope.data, envelope.meta?.nextCursor)
     }
+
+    /**
+     * Writes. Nothing is cached here: the caller owns the result and both list
+     * screens refetch, which is cheaper than keeping a second copy in sync.
+     */
+    suspend fun createAlbum(title: String, description: String?): AlbumSummary =
+        client.post<AlbumDraft, AlbumSummary>(
+            "/api/albums",
+            AlbumDraft(title = title, description = description?.takeIf { it.isNotBlank() }),
+        )
+
+    suspend fun updateAlbum(
+        albumId: String,
+        title: String,
+        description: String?,
+    ): AlbumSummary = client.patch<AlbumPatch, AlbumSummary>(
+        "/api/albums/$albumId",
+        AlbumPatch(title = title, description = description?.takeIf { it.isNotBlank() }),
+    )
+
+    suspend fun deleteAlbum(albumId: String): DeletedRef =
+        client.delete("/api/albums/$albumId")
+
+    suspend fun setFeatured(albumId: String, featured: Boolean): Boolean {
+        if (featured) {
+            client.post<Unit, SettingsPayload>("/api/albums/$albumId/feature", Unit)
+        } else {
+            client.delete<SettingsPayload>("/api/albums/$albumId/feature")
+        }
+        return featured
+    }
+
+    suspend fun updateMoment(
+        momentId: String,
+        title: String,
+        eventDate: String,
+        description: String?,
+    ): MomentSummary = client.patch<MomentPatch, MomentSummary>(
+        "/api/moments/$momentId",
+        MomentPatch(
+            title = title,
+            eventDate = eventDate,
+            description = description?.takeIf { it.isNotBlank() },
+        ),
+    )
+
+    suspend fun deleteMoment(momentId: String): DeletedRef =
+        client.delete("/api/moments/$momentId")
 
     suspend fun momentAssets(momentId: String, cursor: String? = null): Page<PhotoAsset> {
         val query = buildList {

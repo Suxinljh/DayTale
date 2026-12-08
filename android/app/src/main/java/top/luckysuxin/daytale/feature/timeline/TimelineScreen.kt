@@ -18,14 +18,20 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,12 +65,30 @@ fun TimelineScreen(
     onOpenLocal: (localId: String) -> Unit,
     onOpenCloud: (MomentSummary) -> Unit,
     onCreate: () -> Unit,
+    onEditAlbum: () -> Unit,
+    onAlbumDeleted: () -> Unit,
+    reloadKey: Int,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = containerViewModel("timeline-${album.id}") { c ->
-        TimelineViewModel(album.id, c.library, c.moments, c.offline)
+        TimelineViewModel(album, c.library, c.moments, c.offline)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val detail by viewModel.album.collectAsStateWithLifecycle()
+    val deleted by viewModel.deleted.collectAsStateWithLifecycle()
+
+    // A sibling screen wrote (cloud moment edited or deleted); refetch both the
+    // rows and the header instead of trusting the snapshot we opened with.
+    LaunchedEffect(reloadKey) {
+        if (reloadKey > 0) {
+            viewModel.refresh()
+            viewModel.refreshAlbum()
+        }
+    }
+    val actionError by viewModel.actionError.collectAsStateWithLifecycle()
+
+    // Deleting the album invalidates every route stacked above it.
+    LaunchedEffect(deleted) { if (deleted) onAlbumDeleted() }
     val gridState = rememberLazyGridState()
 
     val atEnd by remember {
@@ -89,7 +113,7 @@ fun TimelineScreen(
             GlassDisc(onClick = onBack) { Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = album.title,
+                    text = detail.title,
                     style = MaterialTheme.typography.headlineMedium,
                     color = DayTaleColors.Ink,
                     maxLines = 1,
@@ -101,13 +125,41 @@ fun TimelineScreen(
                     text = if (state.localCount > 0) {
                         "${state.entries.size} 个瞬间 · ${state.entries.sumOf { it.photoCount }} 张照片"
                     } else {
-                        "${album.momentCount} 个瞬间 · ${album.photoCount} 张照片"
+                        "${detail.momentCount} 个瞬间 · ${detail.photoCount} 张照片"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = DayTaleColors.Muted,
                 )
             }
             GlassDisc(onClick = onCreate) { Text("+", fontSize = 22.sp, color = DayTaleColors.Ink) }
+            AlbumMenu(
+                featured = detail.featured,
+                onEdit = onEditAlbum,
+                onToggleFeatured = viewModel::toggleFeatured,
+                onDelete = viewModel::deleteAlbum,
+            )
+        }
+
+        actionError?.let { message ->
+            Text(
+                text = message,
+                modifier = Modifier.padding(horizontal = DayTaleDimens.screenPadding),
+                style = MaterialTheme.typography.bodySmall,
+                color = DayTaleColors.Danger,
+            )
+            LaunchedEffect(message) { viewModel.clearActionError() }
+        }
+
+        if (state.driftCount > 0) {
+            Text(
+                text = "有 ${state.driftCount} 个瞬间的云端副本已被删除，本机照片仍然保留。",
+                modifier = Modifier.padding(
+                    horizontal = DayTaleDimens.screenPadding,
+                    vertical = 2.dp,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = DayTaleColors.Muted,
+            )
         }
 
         if (state.stale) {
@@ -254,6 +306,88 @@ private fun MomentCard(
             modifier = Modifier.padding(top = 6.dp),
             fontSize = 11.sp,
             color = DayTaleColors.Muted,
+        )
+    }
+}
+
+/** The album's own actions, the same four the iOS toolbar menu offers. */
+@Composable
+private fun AlbumMenu(
+    featured: Boolean,
+    onEdit: () -> Unit,
+    onToggleFeatured: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
+
+    Box {
+        GlassDisc(onClick = { open = true }) {
+            Text("⋯", fontSize = 18.sp, color = DayTaleColors.Ink)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = DayTaleColors.Raised,
+        ) {
+            DropdownMenuItem(
+                text = { Text("编辑相册", color = DayTaleColors.Ink) },
+                onClick = {
+                    open = false
+                    onEdit()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = if (featured) "取消精选" else "设为精选",
+                        color = DayTaleColors.Ink,
+                    )
+                },
+                onClick = {
+                    open = false
+                    onToggleFeatured()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("删除相册", color = DayTaleColors.Danger) },
+                onClick = {
+                    open = false
+                    confirmingDelete = true
+                },
+            )
+        }
+    }
+
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            containerColor = DayTaleColors.Raised,
+            title = {
+                Text(
+                    text = "删除相册？",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DayTaleColors.Ink,
+                )
+            },
+            text = {
+                Text(
+                    text = "相册和其中的瞬间、照片会进入回收站，保留 7 天。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DayTaleColors.Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingDelete = false
+                    onDelete()
+                }) { Text("删除", color = DayTaleColors.Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingDelete = false }) {
+                    Text("取消", color = DayTaleColors.Muted)
+                }
+            },
         )
     }
 }

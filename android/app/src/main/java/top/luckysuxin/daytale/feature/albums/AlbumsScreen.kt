@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.design.CoverImage
@@ -37,6 +38,7 @@ import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
+import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.feature.common.containerViewModel
 
 /**
@@ -46,6 +48,8 @@ import top.luckysuxin.daytale.feature.common.containerViewModel
 @Composable
 fun AlbumsScreen(
     onOpenAlbum: (AlbumSummary) -> Unit,
+    onCreateAlbum: () -> Unit,
+    reloadKey: Int,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = containerViewModel("albums") { c ->
@@ -60,6 +64,8 @@ fun AlbumsScreen(
             last >= gridState.layoutInfo.totalItemsCount - 3
         }
     }
+    LaunchedEffect(reloadKey) { if (reloadKey > 0) viewModel.refresh() }
+
     LaunchedEffect(atEnd, state.nextCursor) {
         if (atEnd && state.nextCursor != null) viewModel.loadMore()
     }
@@ -79,11 +85,21 @@ fun AlbumsScreen(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                Text(
-                    text = "我的相册",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = DayTaleColors.Ink,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "我的相册",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.displayMedium,
+                        color = DayTaleColors.Ink,
+                    )
+                    GlassDisc(onClick = onCreateAlbum) {
+                        Text("+", fontSize = 22.sp, color = DayTaleColors.Ink)
+                    }
+                }
                 if (state.stale) {
                     Text(
                         text = "显示上次同步的相册，联网后将自动更新。",
@@ -105,7 +121,7 @@ fun AlbumsScreen(
             state.albums.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
                     title = "还没有相册",
-                    message = "相册在网页端创建，创建后会出现在这里。",
+                    message = "点右上角的 + 创建第一个相册，然后往里放照片。",
                 )
             }
             else -> items(state.albums, key = { it.id }) { album ->

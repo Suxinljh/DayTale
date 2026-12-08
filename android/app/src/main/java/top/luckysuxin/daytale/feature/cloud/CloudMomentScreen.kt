@@ -14,14 +14,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,23 +42,31 @@ import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.RemotePhoto
 import top.luckysuxin.daytale.feature.common.appContainer
+import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.feature.moment.PhotoPager
 
 /**
- * A moment that lives in the cloud. Read-only in this milestone: the grid and
- * the pager, nothing that would need an outbox.
+ * A moment that lives in the cloud: the grid and the pager plus the two writes
+ * the API accepts without touching assets — title/date/description and delete.
  */
 @Composable
 fun CloudMomentScreen(
     moment: MomentSummary,
     onBack: () -> Unit,
+    onChanged: () -> Unit,
+    onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val container = appContainer()
+    val scope = rememberCoroutineScope()
+    var detail by remember { mutableStateOf(moment) }
     val result by produceState<Result<Page<PhotoAsset>>?>(null, moment.id) {
         value = runCatching { container.library.momentAssets(moment.id) }
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val assets = result?.getOrNull()?.items.orEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -70,21 +81,43 @@ fun CloudMomentScreen(
             GlassDisc(onClick = onBack) { Text("‹", fontSize = 24.sp, color = DayTaleColors.Ink) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = moment.eventDate,
+                    text = detail.eventDate,
                     style = MaterialTheme.typography.labelSmall,
                     color = DayTaleColors.Muted,
                 )
                 Text(
-                    text = moment.title,
+                    text = detail.title,
                     style = MaterialTheme.typography.headlineMedium,
                     color = DayTaleColors.Ink,
                 )
                 Text(
-                    text = "${moment.photoCount} 张照片",
+                    text = "${detail.photoCount} 张照片",
                     style = MaterialTheme.typography.labelSmall,
                     color = DayTaleColors.Muted,
                 )
             }
+            MomentMenu(
+                onEdit = { editing = true },
+                onDelete = { confirmingDelete = true },
+            )
+        }
+
+        detail.description?.takeIf { it.isNotBlank() }?.let { description ->
+            Text(
+                text = description,
+                modifier = Modifier.padding(horizontal = DayTaleDimens.screenPadding),
+                style = MaterialTheme.typography.bodyMedium,
+                color = DayTaleColors.Muted,
+            )
+        }
+
+        error?.let { message ->
+            Text(
+                text = message,
+                modifier = Modifier.padding(horizontal = DayTaleDimens.screenPadding, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = DayTaleColors.Danger,
+            )
         }
 
         when {
@@ -118,6 +151,57 @@ fun CloudMomentScreen(
                 }
             }
         }
+    }
+
+    if (editing) {
+        EditMomentDialog(
+            moment = detail,
+            onDismiss = { editing = false },
+            onSaved = { updated ->
+                editing = false
+                detail = updated
+                onChanged()
+            },
+        )
+    }
+
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            containerColor = DayTaleColors.Raised,
+            title = {
+                Text(
+                    text = "删除这个瞬间？",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DayTaleColors.Ink,
+                )
+            },
+            text = {
+                Text(
+                    text = "瞬间和它的照片会进入回收站，保留 7 天。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DayTaleColors.Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingDelete = false
+                    scope.launch {
+                        runCatching { container.library.deleteMoment(detail.id) }
+                            .onSuccess {
+                                onChanged()
+                                onDeleted()
+                            }
+                            .onFailure { error = it.message ?: "删除失败，请重试。" }
+                    }
+                }) { Text("删除", color = DayTaleColors.Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingDelete = false }) {
+                    Text("取消", color = DayTaleColors.Muted)
+                }
+            },
+        )
     }
 
     viewing?.let { start ->
