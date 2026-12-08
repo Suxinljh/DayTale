@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +25,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +38,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -73,6 +78,9 @@ fun PhotoPager(
     // Zoom lives in the page content; the pager only needs to stop paging while
     // it is zoomed, otherwise a pinch would also swipe.
     var zoomed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pull = remember { Animatable(0f) }
+    val pullThreshold = with(LocalDensity.current) { 140.dp.toPx() }
 
     Dialog(
         onDismissRequest = onClose,
@@ -86,16 +94,41 @@ fun PhotoPager(
                 .fillMaxSize()
                 .background(DayTaleColors.Paper),
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = !zoomed,
-            ) { index ->
-                ZoomablePhoto(
-                    onTap = { chromeShown = !chromeShown },
-                    onZoomed = { if (it != zoomed) zoomed = it },
-                ) {
-                    page(index)
+            // Drag down to close while fit; a zoomed photo keeps its pan instead.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationY = pull.value }
+                    .pointerInput(zoomed) {
+                        if (zoomed) return@pointerInput
+                        detectVerticalDragGestures(
+                            onDragCancel = { scope.launch { pull.animateTo(0f) } },
+                            onDragEnd = {
+                                if (pull.value > pullThreshold) {
+                                    onClose()
+                                } else {
+                                    scope.launch { pull.animateTo(0f) }
+                                }
+                            },
+                        ) { change, amount ->
+                            change.consume()
+                            scope.launch {
+                                pull.snapTo((pull.value + amount).coerceAtLeast(0f))
+                            }
+                        }
+                    },
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = !zoomed,
+                ) { index ->
+                    ZoomablePhoto(
+                        onTap = { chromeShown = !chromeShown },
+                        onZoomed = { if (it != zoomed) zoomed = it },
+                    ) {
+                        page(index)
+                    }
                 }
             }
 

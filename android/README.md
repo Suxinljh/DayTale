@@ -113,6 +113,9 @@ Pull-to-refresh is wired on featured, albums, timeline, cloud moment and trash
 through `PullToRefreshBox`; each view model exposes `refreshing` so the gesture
 spinner and the first-load spinner never fight.
 
-Still open (tracked in `docs/prd/V2.0-Android/PRD.md`): drag-to-close in the
-viewer, the title hand-off between the in-page and top-bar titles, and the Play
-Store compliance material for M6.
+The viewer also drags down to close while the photo is at fit scale; a zoomed
+photo keeps that gesture for panning.
+
+Still open (tracked in `docs/prd/V2.0-Android/PRD.md`): the title hand-off
+between the in-page and top-bar titles, and the Play Store compliance material
+for M6.
