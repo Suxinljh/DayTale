@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -137,6 +138,7 @@ fun FeaturedTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> U
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeaturedScreen(
     onOpenLocal: (String) -> Unit,
@@ -301,6 +303,11 @@ private fun FeaturedScreen(
                 },
         )
 
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = vm::refresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -504,6 +511,8 @@ private fun FeaturedScreen(
                     }
                 }
             }
+        }
+
         }
 
         // The flying tile: start at the button's box, land on the slot's box.

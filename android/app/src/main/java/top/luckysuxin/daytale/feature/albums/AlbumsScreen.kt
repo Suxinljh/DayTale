@@ -17,7 +17,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +49,7 @@ import top.luckysuxin.daytale.feature.common.containerViewModel
  * The album wall. Two columns, cover stack first, counts under the title — the
  * iOS `AlbumsView` layout, which the Web grid also uses in spirit.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumsScreen(
     onOpenAlbum: (AlbumSummary) -> Unit,
@@ -73,8 +76,13 @@ fun AlbumsScreen(
     }
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    LazyVerticalGrid(
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = viewModel::refresh,
         modifier = modifier.fillMaxSize(),
+    ) {
+    LazyVerticalGrid(
+        modifier = Modifier.fillMaxSize(),
         columns = GridCells.Fixed(if (landscape) 4 else 2),
         state = gridState,
         contentPadding = PaddingValues(
@@ -131,6 +139,7 @@ fun AlbumsScreen(
                 AlbumCard(album = album, onClick = { onOpenAlbum(album) })
             }
         }
+    }
     }
 }
 

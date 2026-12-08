@@ -50,6 +50,7 @@ class TimelineViewModel(
         val loading: Boolean = true,
         val error: String? = null,
         val stale: Boolean = false,
+        val refreshing: Boolean = false,
         val nextCursor: String? = null,
         val loadingMore: Boolean = false,
         val localCount: Int = 0,
@@ -152,6 +153,8 @@ class TimelineViewModel(
     }
 
     fun refresh() {
+        if (meta.value.refreshing) return
+        meta.update { it.copy(refreshing = true) }
         viewModelScope.launch {
             runCatching { library.moments(albumId) }
                 .onSuccess { page ->
@@ -161,6 +164,7 @@ class TimelineViewModel(
                     meta.update {
                         it.copy(
                             loading = false,
+                            refreshing = false,
                             error = null,
                             stale = false,
                             nextCursor = page.nextCursor,
@@ -172,6 +176,7 @@ class TimelineViewModel(
                     meta.update {
                         it.copy(
                             loading = false,
+                            refreshing = false,
                             error = if (hasRows) null else (error.message ?: "加载瞬间失败。"),
                             stale = hasRows,
                         )

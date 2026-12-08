@@ -25,10 +25,13 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +73,7 @@ import kotlinx.coroutines.withContext
  * A moment that lives in the cloud: the grid and the pager plus the two writes
  * the API accepts without touching assets — title/date/description and delete.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CloudMomentScreen(
     moment: MomentSummary,
@@ -98,9 +102,11 @@ fun CloudMomentScreen(
     var deletingAsset by remember { mutableStateOf<PhotoAsset?>(null) }
     var addingPhotos by remember { mutableStateOf(false) }
     var layout by rememberSaveable(moment.id) { mutableStateOf(CloudLayout.GRID) }
+    var refreshing by remember { mutableStateOf(false) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     var twinId by remember { mutableStateOf<String?>(null) }
     val assets = result?.getOrNull()?.items.orEmpty()
+    LaunchedEffect(result) { if (result != null) refreshing = false }
 
     // The twin and the picker take over the whole screen: both edit this same
     // moment, so keeping them here leaves one back path.
@@ -273,6 +279,14 @@ fun CloudMomentScreen(
             )
         }
 
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                reload++
+            },
+            modifier = Modifier.weight(1f),
+        ) {
         when {
             result == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
@@ -302,6 +316,7 @@ fun CloudMomentScreen(
                     CloudLayout.FILM -> CloudPhotoFilm(assets) { viewing = it }
                 }
             }
+        }
         }
     }
 
