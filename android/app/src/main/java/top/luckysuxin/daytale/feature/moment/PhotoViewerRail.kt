@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.PhosphorIcons
@@ -28,6 +27,9 @@ import top.luckysuxin.daytale.design.PhosphorIcons
  * (`PhotoViewerView.swift`). Same size, same scrim, same order on both pages:
  * share, save, info, delete. Delete is last because it is the only one that
  * cannot be undone; the confirmation sits in front of it.
+ *
+ * The discs carry no captions: at 46dp the icons are unambiguous, and a label
+ * under each one only pushed the row down into the gesture bar.
  */
 @Composable
 fun PhotoViewerRail(
@@ -37,7 +39,6 @@ fun PhotoViewerRail(
     onSave: () -> Unit,
     onInfo: () -> Unit,
     onDelete: () -> Unit,
-    deleteLabel: String = "删除",
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -55,11 +56,11 @@ fun PhotoViewerRail(
                 textAlign = TextAlign.Center,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             ViewerAction("分享", PhosphorIcons.Export, enabled, onShare)
             ViewerAction("保存", PhosphorIcons.DownloadSimple, enabled, onSave)
             ViewerAction("信息", PhosphorIcons.Info, enabled, onInfo)
-            ViewerAction(deleteLabel, PhosphorIcons.Trash, enabled, onDelete, danger = true)
+            ViewerAction("删除", PhosphorIcons.Trash, enabled, onDelete, danger = true)
         }
     }
 }
@@ -72,29 +73,21 @@ private fun ViewerAction(
     onClick: () -> Unit,
     danger: Boolean = false,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+    GlassDisc(
+        size = 46.dp,
+        onClick = if (enabled) onClick else null,
     ) {
-        GlassDisc(
-            size = 46.dp,
-            onClick = if (enabled) onClick else null,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(19.dp),
-                tint = when {
-                    !enabled -> DayTaleColors.Muted
-                    danger -> DayTaleColors.Danger
-                    else -> DayTaleColors.Ink
-                },
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = DayTaleColors.Muted,
+        Icon(
+            imageVector = icon,
+            // The caption is gone, so the icon is the only thing a screen reader
+            // has to say what the button does.
+            contentDescription = label,
+            modifier = Modifier.size(19.dp),
+            tint = when {
+                !enabled -> DayTaleColors.Muted
+                danger -> DayTaleColors.Danger
+                else -> DayTaleColors.Ink
+            },
         )
     }
 }

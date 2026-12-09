@@ -16,9 +16,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -205,13 +206,23 @@ fun PhotoPager(
                             exit = fadeOut(),
                             modifier = Modifier.align(Alignment.BottomCenter),
                         ) {
+                            // A dialog is its own window and does not always get the
+                            // navigation-bar inset dispatched to it — on the devices
+                            // where it reports zero, the rail landed on the gesture
+                            // bar. Use the reported inset when there is one, and a
+                            // fixed clearance when there is not.
+                            val navInset = WindowInsets.navigationBars
+                                .asPaddingValues()
+                                .calculateBottomPadding()
+                            val clearance = if (navInset > 0.dp) navInset + 16.dp else 32.dp
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    // 24dp left the discs' labels brushing the gesture bar;
-                                    // the rail now sits clear of it with room to read.
-                                    .padding(bottom = 40.dp, start = 20.dp, end = 20.dp),
+                                    .padding(
+                                        bottom = clearance,
+                                        start = DayTaleDimens.screenPadding,
+                                        end = DayTaleDimens.screenPadding,
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 bottom(pagerState.currentPage)

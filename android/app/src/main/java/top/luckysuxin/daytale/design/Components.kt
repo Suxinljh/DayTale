@@ -1,5 +1,7 @@
 package top.luckysuxin.daytale.design
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -23,16 +27,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
@@ -457,17 +462,60 @@ fun BackupSwitchRow(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Muted)
             }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = DayTaleColors.Ink,
-                checkedTrackColor = DayTaleColors.Accent,
-                uncheckedThumbColor = DayTaleColors.Muted,
-                uncheckedTrackColor = DayTaleColors.Raised,
-                uncheckedBorderColor = DayTaleColors.Line,
+        DayTaleSwitch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/**
+ * The app's own switch. Material 3's is 52 × 32dp with a 32dp thumb, which read
+ * heavier than the 56dp rows it sits in; this one is 44 × 26dp with a 20dp thumb
+ * and keeps the same two colours (Raised→Accent track, Muted→Ink thumb). The
+ * 48dp box is the touch target, not the drawn pill.
+ */
+@Composable
+fun DayTaleSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "switch",
+    )
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
             ),
-        )
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 44.dp, height = 26.dp)
+                .clip(CircleShape)
+                .background(lerp(DayTaleColors.Raised, DayTaleColors.Accent, progress))
+                .border(
+                    width = 1.dp,
+                    color = lerp(DayTaleColors.Line, Color.Transparent, progress),
+                    shape = CircleShape,
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(3.dp)
+                    .offset(x = 18.dp * progress)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(lerp(DayTaleColors.Muted, DayTaleColors.Ink, progress)),
+            )
+        }
     }
 }
 

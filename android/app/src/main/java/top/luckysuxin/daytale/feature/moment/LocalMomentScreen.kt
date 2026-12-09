@@ -343,7 +343,6 @@ fun LocalMomentScreen(
                     onDelete = {
                         removingRef = ref
                     },
-                    deleteLabel = "移除",
                 )
             },
         ) { index ->

@@ -2,7 +2,6 @@ package top.luckysuxin.daytale.feature.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,8 +44,10 @@ import top.luckysuxin.daytale.core.auth.SessionManager
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.core.support.Format
+import top.luckysuxin.daytale.core.support.Nickname
 import top.luckysuxin.daytale.design.BackupSwitchRow
 import top.luckysuxin.daytale.design.cardSurface
+import top.luckysuxin.daytale.design.DayTaleAvatar
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.LocalDockInset
@@ -249,19 +248,7 @@ private fun SettingsHome(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(DayTaleColors.Paper)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = displayName(user).take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DayTaleColors.Ink,
-                )
-            }
+            DayTaleAvatar(seed = user.id, size = 44.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = displayName(user),
@@ -278,6 +265,44 @@ private fun SettingsHome(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+
+        // Storage figures belong to the account that owns them, so they sit
+        // directly under the name rather than further down the page.
+        if (storage != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatCard(
+                    edge = false,
+                    label = "已使用",
+                    value = Format.bytes(storage.bytesUsed),
+                    note = "共 ${Format.bytes(storage.bytesLimit)}",
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    edge = false,
+                    label = "照片",
+                    value = "${storage.photoCount} 张",
+                    note = "已上传",
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    edge = false,
+                    label = "上传中",
+                    value = "${storage.pendingPhotoCount} 张",
+                    note = if (storage.pendingPhotoCount > 0) {
+                        Format.bytes(storage.pendingBytes)
+                    } else {
+                        "暂无"
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            Text(
+                if (state.loading) "读取中…" else "暂时无法读取存储信息。",
+                style = MaterialTheme.typography.bodySmall,
+                color = DayTaleColors.Muted,
+            )
         }
 
         // No section captions: each card is a subject on its own, and a label
@@ -334,42 +359,6 @@ private fun SettingsHome(
             color = DayTaleColors.Muted,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-
-        if (storage != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatCard(
-                    edge = false,
-                    label = "已使用",
-                    value = Format.bytes(storage.bytesUsed),
-                    note = "共 ${Format.bytes(storage.bytesLimit)}",
-                    modifier = Modifier.weight(1f),
-                )
-                StatCard(
-                    edge = false,
-                    label = "照片",
-                    value = "${storage.photoCount} 张",
-                    note = "已上传",
-                    modifier = Modifier.weight(1f),
-                )
-                StatCard(
-                    edge = false,
-                    label = "上传中",
-                    value = "${storage.pendingPhotoCount} 张",
-                    note = if (storage.pendingPhotoCount > 0) {
-                        Format.bytes(storage.pendingBytes)
-                    } else {
-                        "暂无"
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        } else {
-            Text(
-                if (state.loading) "读取中…" else "暂时无法读取存储信息。",
-                style = MaterialTheme.typography.bodySmall,
-                color = DayTaleColors.Muted,
-            )
-        }
 
         // 备份 / 回收站 / 缓存 are three answers about the same bytes, so they share
         // one card instead of three cards with an orphaned caption each.
@@ -523,9 +512,13 @@ private fun featuredAlbumTitle(id: String?, albums: List<AlbumSummary>): String 
     return albums.firstOrNull { it.id == id }?.title ?: "最新"
 }
 
-/** Accounts registered by email code use the local part as their name. */
+/**
+ * Accounts registered by email code arrive with no name, so the card shows a
+ * nickname built from the account id (stable per account) instead of the email's
+ * local part — the address is already the line underneath.
+ */
 private fun displayName(user: AuthUser): String {
     val name = user.name
     if (!name.isNullOrEmpty()) return name
-    return user.email.substringBefore('@').ifEmpty { "—" }
+    return Nickname.of(user.id)
 }
