@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -203,17 +202,18 @@ private fun DrawScope.drawMouth(face: BeamAvatar.Face, unit: Float) {
             style = Stroke(width = unit, cap = StrokeCap.Round),
         )
     } else {
+        // Upstream asks for `a1,0.75` between points ten units apart; the SVG
+        // spec grows radii that cannot span the chord, which makes this a
+        // half-ellipse 10 wide and 3.75 tall. Compose's arcTo does not grow
+        // them, so the ellipse is written out directly — two quarter arcs with
+        // the standard 0.5523 handle.
+        val rx = 5f * unit
+        val ry = 3.75f * unit
+        val k = 0.5523f
         val path = Path().apply {
             moveTo(13f * unit, y)
-            arcTo(
-                rect = Rect(
-                    offset = Offset(18f * unit - unit, y - 0.75f * unit),
-                    size = Size(2f * unit, 1.5f * unit),
-                ),
-                startAngleDegrees = 180f,
-                sweepAngleDegrees = -180f,
-                forceMoveTo = false,
-            )
+            cubicTo(13f * unit, y + ry * k, 18f * unit - rx * k, y + ry, 18f * unit, y + ry)
+            cubicTo(18f * unit + rx * k, y + ry, 23f * unit, y + ry * k, 23f * unit, y)
             close()
         }
         drawPath(path = path, color = face.ink)
