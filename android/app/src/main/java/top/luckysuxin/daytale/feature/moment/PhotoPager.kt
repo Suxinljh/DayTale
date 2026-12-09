@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +59,9 @@ import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.PhosphorIcons
+import kotlinx.coroutines.delay
 import top.luckysuxin.daytale.glass.GlassBackdropHost
+import top.luckysuxin.daytale.glass.GlassMonitor
 import top.luckysuxin.daytale.glass.GlassSettings
 import top.luckysuxin.daytale.glass.GlassTier
 
@@ -235,13 +238,22 @@ fun PhotoPager(
 @Composable
 private fun GlassTierChip(modifier: Modifier = Modifier) {
     val current = GlassSettings.forcedTier ?: GlassSettings.resolve()
+    // Poll instead of observing: the frame time changes every frame and nothing
+    // outside this debug badge should recompose because of it.
+    var frameMillis by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            frameMillis = GlassMonitor.lastFrameMillis
+            delay(500)
+        }
+    }
     val next = when (current) {
         GlassTier.Full -> GlassTier.Frosted
         GlassTier.Frosted -> GlassTier.Flat
         GlassTier.Flat -> GlassTier.Full
     }
     Text(
-        text = current.name,
+        text = "${current.name} ${frameMillis.toInt()}ms",
         style = MaterialTheme.typography.labelSmall,
         color = DayTaleColors.Ink,
         modifier = modifier

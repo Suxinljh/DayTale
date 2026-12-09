@@ -8,7 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import top.luckysuxin.daytale.DayTaleApplication
 import top.luckysuxin.daytale.design.DayTaleTheme
+import top.luckysuxin.daytale.glass.GlassMonitor
+import top.luckysuxin.daytale.glass.prewarmRefraction
 import top.luckysuxin.daytale.ui.DayTaleApp
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
 
@@ -27,5 +30,18 @@ class MainActivity : ComponentActivity() {
                 DayTaleApp(container = container)
             }
         }
+
+        // AGSL compiles on first use and that first compile costs tens of ms. Burn
+        // it after the first frame, on a worker, so no visible glass pays for it.
+        window.decorView.postOnAnimation {
+            thread(name = "glass-prewarm", isDaemon = true) { prewarmRefraction() }
+        }
+    }
+
+    override fun onDestroy() {
+        // Listeners are per window and reference counted by the hosts; this is the
+        // last net in case a host never got to dispose (process kept alive by a task).
+        GlassMonitor.detachAll()
+        super.onDestroy()
     }
 }

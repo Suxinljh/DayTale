@@ -26,6 +26,7 @@ Liquid Glass（背景捕获 + 模糊 + AGSL 折射 + 解析高光）的本地模
 | 9 | `obtainRuntimeShader()` 增加 API 33 显式检查 | lint 无法沿 `isRuntimeShaderSupported()` 的调用链推断 |
 | 10 | 删掉 `@Language("AGSL")` 注解与 `org.jetbrains:annotations` 依赖 | 纯 IDE 提示，运行期无作用 |
 | 11 | `lens()` 开头加 `if (!size.isSpecified) return` | effect 链在 attach 时就构建，此时还没绘制过、`size` 是 `Size.Unspecified`，`cornerRadii` 取 `minDimension` 会抛 `IllegalStateException`。首次绘制后 `DrawBackdropNode` 会重新 apply，折射不会缺席 |
+| 12 | `GlassBackdropHost` 自己把所在窗口注册给 `GlassMonitor` | 查看器是 `Dialog`，是**独立窗口**；在 Activity 窗口上监听帧数据收不到它，运行时降档会永远不触发 |
 
 ## 已知边界
 
@@ -33,9 +34,12 @@ Liquid Glass（背景捕获 + 模糊 + AGSL 折射 + 解析高光）的本地模
 - API 31+ 才有 `RenderEffect`：`blur()` / `colorFilter()` 在 29–30 为空操作。
 - `lens()` 只接受 `CornerBasedShape` / `AbsoluteRoundedCornerShape`，其它形状抛 `UnsupportedOperationException`。
 - 高层封装在本模块内（M1 起）：`GlassTier` / `GlassSettings` / `GlassSurfaceStyle` /
-  `GlassBackdropHost` / `GlassSurface`。`backdrop/` 子目录才是上游内联代码，改上层时不要动它。
+  `GlassBackdropHost` / `GlassSurface` / `GlassDegradation` / `GlassMonitor` / `GlassPrewarm`。
+  `backdrop/` 子目录才是上游内联代码，改上层时不要动它。
 - `GlassBackdropHost` 在 `GlassTier.Flat` 时不挂 `Modifier.layerBackdrop`：没有消费者就不该付
   全屏捕获的代价（实测约 3ms/帧）。
+- 降档只降不升，且进程内冷却 10 分钟；`GlassSettings.agslFailed` 一旦置位，本次进程内不再尝试
+  折射——两者都是「宁可保守」的选择，恢复靠重启。
 
 ## 维护
 

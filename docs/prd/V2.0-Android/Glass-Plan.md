@@ -3,7 +3,7 @@
 > 产品：DayTale
 > 文档：Android 玻璃材质（Liquid Glass）技术方案
 > 运行平台：Android（minSdk 29 / target 35）
-> 状态：实施中 — M0/M1/M2 已完成并在真机验证（2026-12-09）
+> 状态：实施中 — M0/M1/M2/M3 已完成并在真机验证（2026-12-09），M4 未开始
 > 关联：`Technical-Spec.md` §2 技术选型、`PRD.md` §UI 约定
 > 行为基线：`ios/DayTale/Design/GlassCircle.swift`（`glassEffect(.regular[.interactive()], in: .circle)`）
 
@@ -81,7 +81,7 @@ iOS 侧用系统 `glassEffect` 给圆形按钮、moment 菜单、底部 dock 做
 | `specular` | — | `Highlight.Default` | `Highlight.Default` |
 | `refractionHeight` | — | — | 12dp |
 | `refractionAmount` | — | — | 24dp |
-| `chromaticAberration` | — | — | 开启（首版，见 §13 决议 4） |
+| `chromaticAberration` | — | — | 开启（首版，见 §12 决议 4） |
 
 所有数值集中到 `design/Tokens.kt`，组件内不允许出现魔数（AGENTS.md §7）。
 
@@ -162,7 +162,7 @@ fun GlassSurface(
 - 玻璃页面滚动期间 jank 帧占比连续两个 5s 窗口 > 1%；
 - `ActivityManager.isLowRamDevice == true` 或 `memoryClass < 192`；
 - AGSL 编译抛异常（`RuntimeShader` 构造失败）→ 直接永久 `Frosted`，不重试；
-- 用户手动开关：设置项「玻璃材质」关掉时直接 `Flat`，立即生效、不参与冷却（见 §13 决议 2）。
+- 用户手动开关：设置项「玻璃材质」关掉时直接 `Flat`，立即生效、不参与冷却（见 §12 决议 2）。
 
 ### 7.3 预热
 
@@ -177,7 +177,7 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
 | 指标 | 预算 |
 | --- | --- |
 | 捕获 layer 内存 | 1 张全屏 RGBA ≈ 9.9 MB（每页一份，全局不叠加） |
-| 同屏玻璃元素 | `Full` ≤ 4（开启色散后收紧，见 §13），`Frosted` ≤ 8 |
+| 同屏玻璃元素 | `Full` ≤ 4（开启色散后收紧，见 §12），`Frosted` ≤ 8 |
 | 滚动 jank 帧占比 | < 1% |
 | 常驻内存增量 | < 30 MB |
 | 首屏帧耗时增量 | < 16 ms（含预热异步，不阻塞首帧） |
@@ -203,7 +203,7 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
 | R6 | 双模糊（外部再叠 `Modifier.blur`） | 观感发灰、成本翻倍 | API 不暴露 blur 参数，代码评审卡 |
 | R7 | vendor 与上游漂移 | 后续想升级成本高 | 锁 commit，补丁写进模块 README，不追上游 |
 | R8 | 三档视觉走偏 | 同组件在不同机型两个样 | 单组 token 驱动；`Flat` 与现状像素级对齐作为基线 |
-| R9 | 与既有设计约定冲突 | 文档失真 | 已批准修改，M4 同步 `Components.kt` 注释与 AGENTS.md §12（§13 决议 3） |
+| R9 | 与既有设计约定冲突 | 文档失真 | 已批准修改，M4 同步 `Components.kt` 注释与 AGENTS.md §12（§12 决议 3） |
 
 ## 10. 实施计划
 
@@ -267,16 +267,49 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
 - 只在 1080×2400 级别的旗舰上测过；低端机、2K 屏、120Hz 下的表现未测。
 - 色散参数（`chromaticAberration = true`）在真实照片上是否「好看」仍需你肉眼判断。
 
-### M3 降级与监控（0.5–1d）
+### M3 降级与监控（0.5–1d）— 已完成（2026-12-09，真机验证）
 
-- 运行时降档、AGSL 失败回退、启动预热、debug 覆盖层（显示当前档位/帧时间）。
-- 验收：手动注入 shader 失败后仍正常显示（降为 `Frosted`），不崩。
+代码：`GlassDegradation.kt`（纯函数策略）／`GlassMonitor.kt`（帧采样）／`GlassPrewarm.kt`（预热）／
+`GlassSettings` 扩展（`agslFailed`、`debugOverlay`、`glassSurfacesOnScreen`、`degradeTo()`）。
+
+**降档策略**：`Window.OnFrameMetricsAvailableListener` 取平台真实帧数据（含 GPU 耗时），
+每积累 30 帧算一个窗口；**连续两个窗口**的 jank 比都超 5%、且**两个窗口都有玻璃在屏**才降一档；
+降完进 10 分钟冷却，且只降不升（重启进程才复位）。用固定 60fps 预算而不按面板刷新率，
+是因为目标观感是「稳 60」而不是「跑满 120」。
+
+单测 `GlassDegradationTest.kt` 9 条：一次坏窗口不够、连续两次降、恰好等于阈值不降、
+前一窗口无玻璃不降、帧数太少忽略、冷却期拦截、`Flat` 不再降。
+
+**踩到并修掉的三个坑**：
+
+1. **每帧都建 listener 会泄漏**：最初在 `MainActivity` 注册，但照片查看器是 `Dialog` ——
+   **独立窗口**，Activity 窗口上收不到它的帧，等于永不降档。改成 `GlassMonitor` 内部用
+   `LinkedHashMap<Window, Binding>` 做引用计数多窗口注册，`GlassBackdropHost` 在
+   `DisposableEffect` 里通过 `view.parent as? DialogWindowProvider` / `findActivity()` 找到
+   自己所在窗口 `attach`，dispose 时 `detach`；`MainActivity.onDestroy` 只留 `detachAll()` 兜底。
+2. **一打开就误降**：首个版本阈值 1% 且不要求「有玻璃」，实测开窗瞬间一个窗口就有 30% jank，
+   于是刚进查看器就 `Full -> Frosted`。改成两窗口都要有玻璃 + 阈值 5% + 最小 30 帧后，
+   真实阈值下连划 12 次（`dumpsys gfxinfo` 6.99% 聚合 jank）**未误降**，档位稳定在 `Full`。
+3. **`lens()` 在 attach 阶段被调用时 `size` 还是 `Size.Unspecified`**，`size.minDimension`
+   直接抛 `IllegalStateException: Size is unspecified`，表现为「进查看器必崩」。见 M2 小节。
+
+**AGSL 失败路径**（手工注入验证）：把色散版 shader 源码改坏后，`prewarmRefraction()` 抛出
+`RuntimeShader.<init>` 编译异常并被捕获，日志有完整堆栈，app 正常进入 `Frosted 10ms`，
+碟片仍有模糊——**回退可用、不崩**。顺带反证：app 只用色散版，
+`RoundedRectRefractionShaderString`（无色散）在包里没有调用点。
+
+**预热**：`MainActivity` 首帧后 `postOnAnimation` → 后台 daemon 线程构造一次色散 shader 再丢弃。
+换来的是一进查看器不卡一下；代价是启动后多一段 ~几十毫秒的后台编译。
+
+**调试覆盖层**：查看器顶栏 `GlassTierChip` 显示 `档位 + 最近帧耗时`，`LaunchedEffect` 每 500ms
+轮询 `GlassMonitor.lastFrameMillis`（普通 `@Volatile` 字段，不进 Compose state，避免每帧重组），
+点击循环三档。由构建设计开关 `-PglassPoc=true` 或 `GlassSettings.debugOverlay` 门控，M4 移除前者。
 
 ### M4 真机验收与铺开（1d）
 
 - 预算达标后，按 §5.3 的表逐页接入 `GlassDisc` / `GlassGroup` / `GlassDock` / `PhotoViewerRail`。
 - 验收：§8 全部指标达标；`Flat` 机型（API 29 模拟器）无崩溃、无视觉回退。
-- 收尾：改 `Components.kt` 的 “Never a third-party blur” 注释；AGENTS.md §12 增补一条玻璃约束（拟稿见 §13）；本文件状态改为「已实施」；按「一个大功能一次提交」的约定单独 commit（需你明确指示才提交）。
+- 收尾：改 `Components.kt` 的 “Never a third-party blur” 注释；AGENTS.md §12 增补一条玻璃约束（拟稿见 §12）；本文件状态改为「已实施」；按「一个大功能一次提交」的约定单独 commit（需你明确指示才提交）。
 
 ## 11. 验收清单（Definition of Done）
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +39,13 @@ fun GlassSurface(
     val backdrop = LocalGlassBackdrop.current
     val live = tier != GlassTier.Flat && backdrop != null
 
+    // Tells GlassMonitor whether any glass was on screen during a frame window;
+    // without it a janky screen that never shows glass would cost the others theirs.
+    DisposableEffect(live) {
+        if (live) GlassSettings.glassSurfacesOnScreen++
+        onDispose { if (live) GlassSettings.glassSurfacesOnScreen-- }
+    }
+
     Box(
         modifier = modifier.then(
             if (live) {
@@ -47,12 +55,17 @@ fun GlassSurface(
                     effects = {
                         vibrancy()
                         blur(style.blurRadius.toPx())
-                        if (tier == GlassTier.Full) {
-                            lens(
-                                refractionHeight = style.refractionHeight.toPx(),
-                                refractionAmount = style.refractionAmount.toPx(),
-                                chromaticAberration = style.chromaticAberration,
-                            )
+                        // A driver that cannot compile AGSL may also throw on the
+                        // draw path; catch it, drop refraction for the process and
+                        // keep the blur instead of crashing.
+                        if (tier == GlassTier.Full && !GlassSettings.agslFailed) {
+                            runCatching {
+                                lens(
+                                    refractionHeight = style.refractionHeight.toPx(),
+                                    refractionAmount = style.refractionAmount.toPx(),
+                                    chromaticAberration = style.chromaticAberration,
+                                )
+                            }.onFailure { GlassSettings.onRefractionFailure() }
                         }
                     },
                     highlight = { Highlight.Default },
