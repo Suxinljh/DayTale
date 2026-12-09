@@ -187,8 +187,8 @@ cd android
   height/2, blur small): 44dp → 11dp/22dp, panels → 16dp/32dp. Shrinking the
   band while keeping a heavy blur is what made the bend invisible once already.
 - Glass "off" is not `Flat`: `resolveGlassTier` returns `Frosted` and
-  `blurRadiusOrBoosted` adds 1.8× blur, so the switch trades refraction for a
-  heavier frost. Only an API ≤ 30 device falls all the way back to the wash.
+  `blurRadiusOrBoosted` adds 3.6× blur, so the switch trades refraction for a
+  heavier frost (5dp disc → 18dp, 6dp pill → 21.6dp). Only an API ≤ 30 device falls all the way back to the wash.
 - Glass only earns its cost where content passes underneath: on pure black there
   is nothing to bend, so a surface there should be `Flat` instead. The album's
   moment list is the case the whole effect was tuned for — covers scroll under

@@ -18,7 +18,7 @@ class GlassSurfaceStyleTest {
     fun `off frosts harder instead of going flat`() {
         for (style in listOf(GlassSurfaceStyle.Default, GlassSurfaceStyle.Compact)) {
             assertEquals(
-                style.blurRadius.value * 1.8f,
+                style.blurRadius.value * 3.6f,
                 style.blurRadiusOrBoosted(false).value,
                 0.01f,
             )

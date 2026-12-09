@@ -154,7 +154,7 @@ fun GlassSurface(
 ### 7.1 静态分档
 
 `GlassTier.resolve(sdkInt, glassEnabled, degradedTier)`：设置开 + 33+ → `Full`；设置开 + 31–32 → `Frosted`；
-设置关 + ≥31 → `Frosted`（无折射、模糊 ×1.8，见 M5）；≤30、或已降级 → 对应档位（最低 `Flat`）。
+设置关 + ≥31 → `Frosted`（无折射、模糊 ×3.6，见 M5）；≤30、或已降级 → 对应档位（最低 `Flat`）。
 「关」不再等于 `Flat`：只有连模糊都给不了的平台才回扁平渐变。
 
 ### 7.2 运行时降级（真正的兜底）
@@ -169,7 +169,7 @@ fun GlassSurface(
   `GlassSettings.capForHardware(Frosted)`。这是内存事实，等帧监控花三秒证明一遍没有意义，
   而且它不受用户开关影响（开了玻璃也变不出内存）。
 - **AGSL 编译抛异常**：`RuntimeShader` 构造失败 → 永久 `Frosted`（模糊仍在），不重试。
-- **用户开关**：设置项「液态玻璃」关掉 → `Frosted` + 模糊 ×1.8（关折射、留磨砂），立即生效、不参与冷却。
+- **用户开关**：设置项「液态玻璃」关掉 → `Frosted` + 模糊 ×3.6（关折射、留磨砂），立即生效、不参与冷却。
 
 ### 7.3 预热
 
@@ -390,7 +390,7 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
   （`fillTopAlpha / fillBottomAlpha` 已删除）。渐变是「自带顶光」，会和折射抢同一个光源；
   边缘高光的渐变描边保留不动。`Flat` 档与无 backdrop 的兜底走同一份单色填充。
 - 「关闭液态玻璃」不再等于 `Flat`：`resolveGlassTier(enabled = false)` 在 `SDK_INT >= 31` 时返回 `Frosted`，
-  `blurRadiusOrBoosted` 把模糊放大 **1.8×**（面板 16 → 28.8dp、compact 9 → 16.2dp），
+  `blurRadiusOrBoosted` 把模糊放大 **3.6×**（碟片 5 → 18dp、胶囊 6 → 21.6dp、面板 6 → 21.6dp），
   折射只在 `tier == Full && enabled && !agslFailed` 时才进链。
   代价：关掉不再省整屏捕获（约 3ms/帧），换来「关掉只是不弯，不是变丑」。
 

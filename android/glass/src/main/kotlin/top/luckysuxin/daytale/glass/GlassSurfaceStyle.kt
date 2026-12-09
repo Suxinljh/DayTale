@@ -76,9 +76,11 @@ data class GlassSurfaceStyle(
 
 /**
  * Frost added when the user switches glass off: refraction is gone, so the only
- * thing keeping the surface legible over busy content is a heavier blur.
+ * thing keeping the surface legible over busy content is a heavier blur. Closing
+ * at 3.6x means a 5dp disc frosts at 18dp and the 6dp pill at 21.6dp — the two
+ * states stop looking like the same material.
  */
-private const val BlurBoostWhenOff = 1.8f
+private const val BlurBoostWhenOff = 3.6f
 
 /** The veil a captured surface draws, given the user setting. */
 fun GlassSurfaceStyle.fillAlphaFor(enabled: Boolean): Float =
