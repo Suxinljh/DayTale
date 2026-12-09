@@ -7,24 +7,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.design.DayTaleColors
+import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.PhosphorIcons
 
 enum class BackupBadgeMode { Running, Waiting, Success, Failure, Off }
@@ -58,15 +52,12 @@ fun BackupBadge(
         }
     }
 
-    Box(
-        modifier = modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(DayTaleColors.Raised)
-            .border(1.dp, DayTaleColors.Line, CircleShape)
-            .clickable(onClick = onClick)
-            .graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
-        contentAlignment = Alignment.Center,
+    // Same glass as every other top-bar control: the badge sat on `Raised` for its
+    // first two versions, which made the one cloud on the page the only disc that
+    // did not refract.
+    GlassDisc(
+        modifier = modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
+        onClick = onClick,
     ) {
         Icon(
             imageVector = mode.icon(),

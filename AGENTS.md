@@ -200,6 +200,12 @@ cd android
   Glass inside one must bring its own `GlassBackdropHost` (the photo viewer does),
   otherwise it renders `Flat`. One host per screen — nested hosts mean two
   full-screen captures per frame.
+- Every top bar wears the same disc (back / add / menu / the backup cloud), so all
+  of them need a live host, not just the dock: a tab root captures whenever its
+  dock is up — the featured tab included, whose badge used to be the one disc on
+  screen that could not refract — and a pushed page that hides the dock must bring
+  its own host (the photo picker does). Capturing a static page is cheap on the
+  target device: featured measured 6ms 50th / 12ms 99th with zero janky frames.
 - Backup is server-protocol driven (`core/backup/`): draft → intents → signed
   PUT → complete → publish. The signed PUT must not carry the bearer token, and
   staging files under `filesDir/staging` are the retry source — never delete

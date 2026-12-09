@@ -92,11 +92,12 @@ fun MainScreen(
         if (dockVisible) dockHeightPx.toDp() else 0.dp
     }
 
-    // Nothing consumes the capture in two cases, so don't pay for it: the bar is
-    // hidden (a pushed page owns the screen — and may run a host of its own), or
-    // the featured tab is showing, where the reel and the actions both end well
-    // above the bar and the bar bends black.
-    val chromeTier = if (dockVisible && selection != 0) GlassSettings.resolve() else GlassTier.Flat
+    // Every tab root now wears glass in its top bar — the dock plus the cloud badge,
+    // the add/menu discs, the backup cloud on settings — so the featured tab is no
+    // longer excluded: its badge was the one disc on screen that could not refract.
+    // A pushed page reports `chromeHidden` and may run a host of its own, so the
+    // capture stops there rather than being paid twice.
+    val chromeTier = if (dockVisible) GlassSettings.resolve() else GlassTier.Flat
 
     CompositionLocalProvider(LocalDockInset provides dockInset) {
         GlassBackdropHost(

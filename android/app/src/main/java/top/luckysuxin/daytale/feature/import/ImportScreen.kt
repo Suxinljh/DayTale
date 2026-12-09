@@ -72,6 +72,8 @@ import top.luckysuxin.daytale.design.LocalPhoto
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.TextLink
 import top.luckysuxin.daytale.feature.common.appContainer
+import top.luckysuxin.daytale.glass.GlassBackdropHost
+import top.luckysuxin.daytale.glass.GlassSettings
 
 /**
  * The create-moment flow (`ImportSheet.swift`): title, date, note, photos.
@@ -378,104 +380,114 @@ fun LibraryPickerScreen(
         loading = false
     }
 
-    Column(
+    // A host of its own, because this page is pushed over a tab that stopped
+    // capturing: without one the close disc would render in its `Flat` fallback.
+    GlassBackdropHost(
         modifier = Modifier
             .fillMaxSize()
             .background(DayTaleColors.Paper),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = DayTaleDimens.screenPadding)
-                .padding(top = 10.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            GlassDisc(onClick = onDismiss) {
-                Icon(
-                    imageVector = PhosphorIcons.X,
-                    contentDescription = null,
-                    tint = DayTaleColors.Ink,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Text(
-                text = if (selected.isEmpty()) "选择照片" else "已选 ${selected.size} 张",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineSmall,
-                color = DayTaleColors.Ink,
-            )
-            TextButton(onClick = { if (selected.isNotEmpty()) onConfirm(selected) }) {
-                Text(
-                    text = "完成",
-                    color = if (selected.isEmpty()) DayTaleColors.Muted else DayTaleColors.Accent,
-                )
-            }
-        }
-
-        when {
-            loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
-            }
-            images.isEmpty() -> EmptyState(
-                title = "相册里没有照片",
-                message = "允许访问照片后，这里会显示系统相册。",
-            )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                contentPadding = PaddingValues(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                items(images, key = { it.uri.toString() }) { image ->
-                    val index = selected.indexOfFirst { it.uri == image.uri }
-                    Box(
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(2.dp))
-                            .clickable {
-                                selected = if (index >= 0) {
-                                    selected.filterNot { it.uri == image.uri }
-                                } else {
-                                    selected + image
-                                }
-                            },
+        tier = GlassSettings.resolve(),
+        backdropContent = {
+            // The bar owns its own band: photos must not slide under the title, which
+            // is plain text with no scrim to hold it apart from a white picture.
+            Box(Modifier.fillMaxSize().padding(top = 72.dp)) {
+                when {
+                    loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
+                    }
+                    images.isEmpty() -> EmptyState(
+                        title = "相册里没有照片",
+                        message = "允许访问照片后，这里会显示系统相册。",
+                    )
+                    else -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        contentPadding = PaddingValues(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        LocalPhoto(
-                            uri = image.uri.toString(),
-                            localFile = null,
-                            width = 96.dp,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        if (index >= 0) {
+                        items(images, key = { it.uri.toString() }) { image ->
+                            val index = selected.indexOfFirst { it.uri == image.uri }
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(DayTaleColors.Accent.copy(alpha = 0.25f))
-                                    .border(2.dp, DayTaleColors.Accent),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(DayTaleColors.Accent),
-                                contentAlignment = Alignment.Center,
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .clickable {
+                                        selected = if (index >= 0) {
+                                            selected.filterNot { it.uri == image.uri }
+                                        } else {
+                                            selected + image
+                                        }
+                                    },
                             ) {
-                                Text(
-                                    text = "${index + 1}",
-                                    fontSize = 11.sp,
-                                    color = DayTaleColors.Ink,
-                                    fontWeight = FontWeight.SemiBold,
+                                LocalPhoto(
+                                    uri = image.uri.toString(),
+                                    localFile = null,
+                                    width = 96.dp,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
+                                if (index >= 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(DayTaleColors.Accent.copy(alpha = 0.25f))
+                                            .border(2.dp, DayTaleColors.Accent),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(DayTaleColors.Accent),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            fontSize = 11.sp,
+                                            color = DayTaleColors.Ink,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-    }
+        },
+        content = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = DayTaleDimens.screenPadding)
+                    .padding(top = 10.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDisc(onClick = onDismiss) {
+                    Icon(
+                        imageVector = PhosphorIcons.X,
+                        contentDescription = null,
+                        tint = DayTaleColors.Ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    text = if (selected.isEmpty()) "选择照片" else "已选 ${selected.size} 张",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DayTaleColors.Ink,
+                )
+                TextButton(onClick = { if (selected.isNotEmpty()) onConfirm(selected) }) {
+                    Text(
+                        text = "完成",
+                        color = if (selected.isEmpty()) DayTaleColors.Muted else DayTaleColors.Accent,
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** Opened from settings when the gallery grant is missing or partial. */
