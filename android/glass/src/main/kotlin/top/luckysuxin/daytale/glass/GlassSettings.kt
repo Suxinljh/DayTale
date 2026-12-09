@@ -33,6 +33,13 @@ object GlassSettings {
     /** Debug overlay (tier + frame budget); off unless a PoC build turns it on. */
     var debugOverlay: Boolean by mutableStateOf(false)
 
+    /**
+     * Ceiling the device itself imposes (today: a low-RAM phone), written once at
+     * startup. Unlike [degradedTier] this is not a reaction to measured jank, and it
+     * survives the user switch: turning glass back on cannot add memory.
+     */
+    var hardwareCap: GlassTier? by mutableStateOf(null)
+
     /** How many glass surfaces are live right now; the monitor only judges windows with some. */
     var glassSurfacesOnScreen: Int by mutableStateOf(0)
 
@@ -47,6 +54,20 @@ object GlassSettings {
         if (worse != current) degradedTier = worse
     }
 
+    /**
+     * The user just asked for glass again: drop the measurement verdict so the next
+     * seconds are judged fresh. `agslFailed` survives — a driver that cannot compile
+     * the shader is a fact, not a measurement.
+     */
+    fun forgetDegradation() {
+        degradedTier = null
+    }
+
+    /** Records a hardware ceiling; never lowers one already recorded. */
+    fun capForHardware(tier: GlassTier) {
+        hardwareCap = maxOf(hardwareCap ?: tier, tier)
+    }
+
     /** The refinement path failed: give up refraction for the rest of the process. */
     fun onRefractionFailure() {
         if (agslFailed) return
@@ -56,8 +77,10 @@ object GlassSettings {
 
     fun resolve(sdkInt: Int = Build.VERSION.SDK_INT): GlassTier {
         forcedTier?.let { return it }
-        val tier = resolveGlassTier(sdkInt, enabled, degradedTier)
+        var tier = resolveGlassTier(sdkInt, enabled, degradedTier)
+        hardwareCap?.let { tier = maxOf(tier, it) }
         // No AGSL means no lens, but blur still works: stop at Frosted, never Flat.
-        return if (agslFailed) maxOf(tier, GlassTier.Frosted) else tier
+        if (agslFailed) tier = maxOf(tier, GlassTier.Frosted)
+        return tier
     }
 }

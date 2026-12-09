@@ -39,7 +39,10 @@ Liquid Glass（背景捕获 + 模糊 + AGSL 折射 + 解析高光）的本地模
 - `GlassBackdropHost` 在 `GlassTier.Flat` 时不挂 `Modifier.layerBackdrop`：没有消费者就不该付
   全屏捕获的代价（实测约 3ms/帧）。
 - 降档只降不升，且进程内冷却 10 分钟；`GlassSettings.agslFailed` 一旦置位，本次进程内不再尝试
-  折射——两者都是「宁可保守」的选择，恢复靠重启。
+  折射——两者都是「宁可保守」的选择，恢复靠重启。策略常量在 `GlassDegradation.kt`：
+  连续 3 个 30 帧窗口 jank > 10% 才降一档（单个开页过渡伪造不出来），60fps 固定预算。
+- `GlassSettings.capForHardware(Frosted)` 是设备级静态上限（低内存机型），不受用户开关影响；
+  `enabled` 才是用户开关，由 `core/support/GlassPreferences` 持久化。
 
 ## 维护
 

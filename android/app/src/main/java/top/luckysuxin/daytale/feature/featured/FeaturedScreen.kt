@@ -74,6 +74,7 @@ import top.luckysuxin.daytale.design.BrandFontFamily
 import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
+import top.luckysuxin.daytale.design.LocalDockInset
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
@@ -331,7 +332,7 @@ private fun FeaturedScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = DayTaleDimens.screenPadding)
-                    .padding(top = 8.dp, bottom = 10.dp),
+                    .padding(top = 8.dp, bottom = 10.dp + LocalDockInset.current),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

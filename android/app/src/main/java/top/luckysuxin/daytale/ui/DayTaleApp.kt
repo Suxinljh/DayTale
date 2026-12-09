@@ -15,6 +15,7 @@ import top.luckysuxin.daytale.feature.common.SplashScreen
 import top.luckysuxin.daytale.feature.main.MainScreen
 import top.luckysuxin.daytale.feature.password.PasswordGateScreen
 import top.luckysuxin.daytale.feature.signin.SignInScreen
+import top.luckysuxin.daytale.glass.GlassSettings
 
 /**
  * Root switch, ported from `RootView.swift`: splash while the stored token is
@@ -28,6 +29,11 @@ fun DayTaleApp(container: AppContainer) {
     val passwordSet by session.passwordSet.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { session.bootstrap() }
+
+    // The stored switch is the single writer of `GlassSettings.enabled`, so every
+    // surface — tabs, viewer, sheets — flips together the moment it changes.
+    val glassEnabled by container.glassPrefs.enabled.collectAsStateWithLifecycle(initialValue = true)
+    LaunchedEffect(glassEnabled) { GlassSettings.enabled = glassEnabled }
 
     // The pump is per-account: bind on sign-in, unbind on sign-out. Without this
     // the backup engine never starts and "自动备份" silently does nothing.

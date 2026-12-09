@@ -61,6 +61,7 @@ import top.luckysuxin.daytale.design.GlassGroupAction
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.RemotePhoto
 import top.luckysuxin.daytale.feature.common.appContainer
+import top.luckysuxin.daytale.glass.GlassBackdropHost
 import top.luckysuxin.daytale.feature.moment.PhotoExport
 import top.luckysuxin.daytale.feature.moment.PhotoInfo
 import top.luckysuxin.daytale.feature.moment.PhotoInfoSheet
@@ -232,164 +233,169 @@ fun CloudMomentScreen(
         )
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                refreshing = true
-                reload++
-            },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            when {
-                result == null -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
-                }
-                result?.isFailure == true -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 72.dp),
-                ) {
-                    ErrorState(message = "照片加载失败，请检查网络。", onRetry = { reload++ })
-                }
-                assets.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 72.dp),
-                ) {
-                    EmptyState(
-                        title = "这个瞬间没有照片",
-                        message = "云端记录还在，但照片可能已被清理。",
-                    )
-                }
-                layout == CloudLayout.GRID -> LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(2),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layoutPinch(layout) { next -> switchLayout(next) },
-                    // 76dp clears the floating bar; the hero scrolls under it,
-                    // exactly like the local page and the iOS header.
-                    contentPadding = PaddingValues(
-                        start = 2.dp,
-                        end = 2.dp,
-                        top = 76.dp,
-                        bottom = 32.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalItemSpacing = 4.dp,
-                ) {
-                    item(
-                        key = "hero",
-                        span = StaggeredGridItemSpan.FullLine,
-                    ) {
-                        MomentHero(
-                            moment = detail,
-                            count = assets.size,
-                            error = error,
-                            modifier = Modifier.padding(bottom = 14.dp),
-                        )
-                    }
-                    itemsIndexed(assets, key = { _, asset -> asset.id }) { index, asset ->
-                        RemotePhoto(
-                            url = asset.thumbnailUrl,
-                            width = 160.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(asset.aspect())
-                                .clip(RoundedCornerShape(4.dp))
-                                .clickable { viewing = index },
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                }
-                else -> Column(modifier = Modifier.fillMaxSize()) {
-                    Spacer(Modifier.height(64.dp))
-                    MomentHero(moment = detail, count = assets.size, error = error)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .layoutPinch(layout) { next -> switchLayout(next) },
+    // The photo grid is the thing the bar bends; the bar never refracts itself.
+    GlassBackdropHost(
+        modifier = modifier.fillMaxSize(),
+        backdropContent = {
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    refreshing = true
+                    reload++
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                when {
+                    result == null -> Box(
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CloudPhotoFilm(assets) { viewing = it }
+                        CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
                     }
-                }
-            }
-        }
-
-        // The bar floats over the page: translucent discs on a soft scrim, so a
-        // photo can run underneath without the buttons losing their edge.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent),
-                    ),
-                )
-                .padding(horizontal = DayTaleDimens.screenPadding)
-                .padding(top = 10.dp, bottom = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            GlassDisc(onClick = onBack) {
-                Icon(
-                    imageVector = PhosphorIcons.CaretLeft,
-                    contentDescription = null,
-                    tint = DayTaleColors.Ink,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            // Layout switch and the menu are peers, so they share one capsule:
-            // two separate discs read as two unrelated toolbars.
-            Box {
-                GlassGroup {
-                    GlassGroupAction(
-                        onClick = {
-                            switchLayout(
-                                if (layout == CloudLayout.GRID) {
-                                    CloudLayout.FILM
-                                } else {
-                                    CloudLayout.GRID
-                                },
-                            )
-                        },
+                    result?.isFailure == true -> Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 72.dp),
                     ) {
-                        Icon(
-                            imageVector = if (layout == CloudLayout.FILM) {
-                                PhosphorIcons.SquaresFour
-                            } else {
-                                PhosphorIcons.Slideshow
-                            },
-                            contentDescription = "切换排列",
-                            tint = DayTaleColors.Ink,
-                            modifier = Modifier.size(18.dp),
+                        ErrorState(message = "照片加载失败，请检查网络。", onRetry = { reload++ })
+                    }
+                    assets.isEmpty() -> Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 72.dp),
+                    ) {
+                        EmptyState(
+                            title = "这个瞬间没有照片",
+                            message = "云端记录还在，但照片可能已被清理。",
                         )
                     }
-                    GlassGroupAction(onClick = { menuOpen = true }) {
-                        Icon(
-                            imageVector = PhosphorIcons.DotsThree,
-                            contentDescription = "更多",
-                            tint = DayTaleColors.Ink,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    layout == CloudLayout.GRID -> LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layoutPinch(layout) { next -> switchLayout(next) },
+                        // 76dp clears the floating bar; the hero scrolls under it,
+                        // exactly like the local page and the iOS header.
+                        contentPadding = PaddingValues(
+                            start = 2.dp,
+                            end = 2.dp,
+                            top = 76.dp,
+                            bottom = 32.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalItemSpacing = 4.dp,
+                    ) {
+                        item(
+                            key = "hero",
+                            span = StaggeredGridItemSpan.FullLine,
+                        ) {
+                            MomentHero(
+                                moment = detail,
+                                count = assets.size,
+                                error = error,
+                                modifier = Modifier.padding(bottom = 14.dp),
+                            )
+                        }
+                        itemsIndexed(assets, key = { _, asset -> asset.id }) { index, asset ->
+                            RemotePhoto(
+                                url = asset.thumbnailUrl,
+                                width = 160.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(asset.aspect())
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable { viewing = index },
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                    }
+                    else -> Column(modifier = Modifier.fillMaxSize()) {
+                        Spacer(Modifier.height(64.dp))
+                        MomentHero(moment = detail, count = assets.size, error = error)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .layoutPinch(layout) { next -> switchLayout(next) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CloudPhotoFilm(assets) { viewing = it }
+                        }
                     }
                 }
-                MomentMenu(
-                    expanded = menuOpen,
-                    onDismiss = { menuOpen = false },
-                    onEdit = { editing = true },
-                    onDelete = { confirmingDelete = true },
-                    onAddPhotos = { addingPhotos = true },
-                )
             }
-        }
-    }
+        },
+        content = {
+            // The bar floats over the page: translucent discs on a soft scrim, so a
+            // photo can run underneath without the buttons losing their edge.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent),
+                        ),
+                    )
+                    .padding(horizontal = DayTaleDimens.screenPadding)
+                    .padding(top = 10.dp, bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                GlassDisc(onClick = onBack) {
+                    Icon(
+                        imageVector = PhosphorIcons.CaretLeft,
+                        contentDescription = null,
+                        tint = DayTaleColors.Ink,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                // Layout switch and the menu are peers, so they share one capsule:
+                // two separate discs read as two unrelated toolbars.
+                Box {
+                    GlassGroup {
+                        GlassGroupAction(
+                            onClick = {
+                                switchLayout(
+                                    if (layout == CloudLayout.GRID) {
+                                        CloudLayout.FILM
+                                    } else {
+                                        CloudLayout.GRID
+                                    },
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (layout == CloudLayout.FILM) {
+                                    PhosphorIcons.SquaresFour
+                                } else {
+                                    PhosphorIcons.Slideshow
+                                },
+                                contentDescription = "切换排列",
+                                tint = DayTaleColors.Ink,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        GlassGroupAction(onClick = { menuOpen = true }) {
+                            Icon(
+                                imageVector = PhosphorIcons.DotsThree,
+                                contentDescription = "更多",
+                                tint = DayTaleColors.Ink,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    MomentMenu(
+                        expanded = menuOpen,
+                        onDismiss = { menuOpen = false },
+                        onEdit = { editing = true },
+                        onDelete = { confirmingDelete = true },
+                        onAddPhotos = { addingPhotos = true },
+                    )
+                }
+            }
+        },
+    )
 
     if (editing) {
         EditMomentDialog(

@@ -3,7 +3,7 @@
 > 产品：DayTale
 > 文档：Android 玻璃材质（Liquid Glass）技术方案
 > 运行平台：Android（minSdk 29 / target 35）
-> 状态：实施中 — M0/M1/M2/M3 已完成并在真机验证（2026-12-09），M4 未开始
+> 状态：已实施 — M0–M4 完成并真机验收（2026-12-09）
 > 关联：`Technical-Spec.md` §2 技术选型、`PRD.md` §UI 约定
 > 行为基线：`ios/DayTale/Design/GlassCircle.swift`（`glassEffect(.regular[.interactive()], in: .circle)`）
 
@@ -93,7 +93,7 @@ DayTale 是纯黑底、暗色唯一主题。模糊一张黑图、折射一张黑
 | --- | --- | --- |
 | PhotoPager / 全屏查看器的 `GlassDisc` | 照片 | `Full` |
 | PhotoViewerRail | 照片 | `Full` |
-| 底部 dock（时间线/相册有封面） | 图片封面 | `Full`（列表空态时视觉等同 Flat） |
+| 底部 dock（浮在内容上） | 相册网格 / 设置卡片 | `Full`；下方没内容时传 `Flat`（精选页就是这种，见 M4） |
 | MomentView 的 `GlassGroup` | 照片 | `Full` |
 | 设置 / 表单 / 纯黑页 | 黑 | `Flat` |
 | 弹层（Dialog / Popup） | 独立 window | `Flat`（拿不到 backdrop） |
@@ -157,12 +157,17 @@ fun GlassSurface(
 
 ### 7.2 运行时降级（真正的兜底）
 
-只看 SDK 不够，低端 33+ 设备照样可能扛不住。触发任一条件即降一档，且本进程内粘滞（附 10 分钟冷却，避免抖动）：
+只看 SDK 不够，低端 33+ 设备照样可能扛不住。四条独立入口，都只降不升（重启进程才复位）：
 
-- 玻璃页面滚动期间 jank 帧占比连续两个 5s 窗口 > 1%；
-- `ActivityManager.isLowRamDevice == true` 或 `memoryClass < 192`；
-- AGSL 编译抛异常（`RuntimeShader` 构造失败）→ 直接永久 `Frosted`，不重试；
-- 用户手动开关：设置项「玻璃材质」关掉时直接 `Flat`，立即生效、不参与冷却（见 §12 决议 2）。
+- **实测 jank**：连续 **3 个 30 帧窗口** jank 占比都 > **10%**，且这三个窗口都有玻璃在屏 → 降一档。
+  10% 而不是 1%：一次开页（解码 + 弹窗动画）在旗舰上就是 17–30%，只有一两个窗口；
+  3 个窗口约等于三秒持续卡顿，过渡动画伪造不出来，真正跑不动的机器一滚就超。
+  降完进 10 分钟冷却。用固定 60fps 预算（`16_666_667ns`），不按面板刷新率。
+- **硬件静态上限**：`ActivityManager.isLowRamDevice` 或 `memoryClass < 192` → 启动时
+  `GlassSettings.capForHardware(Frosted)`。这是内存事实，等帧监控花三秒证明一遍没有意义，
+  而且它不受用户开关影响（开了玻璃也变不出内存）。
+- **AGSL 编译抛异常**：`RuntimeShader` 构造失败 → 永久 `Frosted`（模糊仍在），不重试。
+- **用户开关**：设置项「液态玻璃」关掉 → `Flat`，立即生效、不参与冷却。
 
 ### 7.3 预热
 
@@ -273,12 +278,12 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
 `GlassSettings` 扩展（`agslFailed`、`debugOverlay`、`glassSurfacesOnScreen`、`degradeTo()`）。
 
 **降档策略**：`Window.OnFrameMetricsAvailableListener` 取平台真实帧数据（含 GPU 耗时），
-每积累 30 帧算一个窗口；**连续两个窗口**的 jank 比都超 5%、且**两个窗口都有玻璃在屏**才降一档；
+每积累 30 帧算一个窗口；**连续三个窗口**的 jank 比都超 10%、且每个窗口都有玻璃在屏才降一档；
 降完进 10 分钟冷却，且只降不升（重启进程才复位）。用固定 60fps 预算而不按面板刷新率，
 是因为目标观感是「稳 60」而不是「跑满 120」。
 
-单测 `GlassDegradationTest.kt` 9 条：一次坏窗口不够、连续两次降、恰好等于阈值不降、
-前一窗口无玻璃不降、帧数太少忽略、冷却期拦截、`Flat` 不再降。
+单测 `GlassDegradationTest.kt` 10 条：一次坏窗口不够、两次也不够、满streak 才降、
+恰好等于阈值不降、无玻璃不降、帧数太少忽略、冷却期拦截、`Flat` 不再降。
 
 **踩到并修掉的三个坑**：
 
@@ -288,8 +293,10 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
    `DisposableEffect` 里通过 `view.parent as? DialogWindowProvider` / `findActivity()` 找到
    自己所在窗口 `attach`，dispose 时 `detach`；`MainActivity.onDestroy` 只留 `detachAll()` 兜底。
 2. **一打开就误降**：首个版本阈值 1% 且不要求「有玻璃」，实测开窗瞬间一个窗口就有 30% jank，
-   于是刚进查看器就 `Full -> Frosted`。改成两窗口都要有玻璃 + 阈值 5% + 最小 30 帧后，
-   真实阈值下连划 12 次（`dumpsys gfxinfo` 6.99% 聚合 jank）**未误降**，档位稳定在 `Full`。
+   于是刚进查看器就 `Full -> Frosted`。改成两窗口都要有玻璃 + 阈值 5% + 最小 30 帧后不误降了，
+   但 M4 真机又抓到一次：进出瞬间页时 `degraded Full -> Frosted (jank 11% / prev 17%)` ——
+   两条坏窗口都来自开页过渡（静置滚动实测仅 0.09% jank）。最终定为 3 连续窗口 + 10%，
+   反复进出瞬间页 3 轮**未再误降**。
 3. **`lens()` 在 attach 阶段被调用时 `size` 还是 `Size.Unspecified`**，`size.minDimension`
    直接抛 `IllegalStateException: Size is unspecified`，表现为「进查看器必崩」。见 M2 小节。
 
@@ -305,20 +312,63 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
 轮询 `GlassMonitor.lastFrameMillis`（普通 `@Volatile` 字段，不进 Compose state，避免每帧重组），
 点击循环三档。由构建设计开关 `-PglassPoc=true` 或 `GlassSettings.debugOverlay` 门控，M4 移除前者。
 
-### M4 真机验收与铺开（1d）
+### M4 真机验收与铺开（1d）— 已完成（2026-12-09，真机验收）
 
-- 预算达标后，按 §5.3 的表逐页接入 `GlassDisc` / `GlassGroup` / `GlassDock` / `PhotoViewerRail`。
-- 验收：§8 全部指标达标；`Flat` 机型（API 29 模拟器）无崩溃、无视觉回退。
-- 收尾：改 `Components.kt` 的 “Never a third-party blur” 注释；AGENTS.md §12 增补一条玻璃约束（拟稿见 §12）；本文件状态改为「已实施」；按「一个大功能一次提交」的约定单独 commit（需你明确指示才提交）。
+**铺开范围**（按 §5.3，只碰「下方有东西」的位置）：
+
+| 位置 | 之前 | 现在 |
+| --- | --- | --- |
+| 照片查看器 `GlassDisc` / `PhotoViewerRail` | M2 已 `Full` | 不变 |
+| 底部 dock | 手写 `Color.White.copy(alpha = 0.07f)` 胶囊 | `GlassSurface` 胶囊，独立窗口外浮在内容之上 |
+| 瞬间页（本地 / 云端）顶栏 | 无 host，`Flat`      | `GlassBackdropHost`：网格在下、顶栏在上 |
+| 相册 / 设置 / 精选的浮动圆钮 | `Flat` | 仍 `Flat`：它们悬在滚动网格上，捕获整屏换一颗 44dp 碟片不值 |
+
+**主界面改成「底栏浮起」**。原先 `Scaffold(bottomBar=…)` 用布局给底栏留了一条，底栏下面必然是空的
+——玻璃只会折到黑。现在 `GlassBackdropHost(backdropContent = 页面, content = 底栏)`，底栏
+`align(BottomCenter)` 叠在内容上，网格可以真正从它下面穿过去。为此新增 `LocalDockInset`：
+底栏用 `onSizeChanged` 量出自己高度（含导航条内边距）发布出去，相册网格 / 设置页 / 精选页
+各自把这段加进 `contentPadding`，否则最后一行会被玻璃盖住。`Scaffold` 一并去掉，状态栏内边距
+改由 `statusBarsPadding()` 提供。
+
+**精选页刻意不捕获**：它的胶片带居中、两颗动作钮在下方收尾，底栏下方什么都没有；
+`tier` 传 `Flat` 时 host 不挂 `Modifier.layerBackdrop`，省掉整屏录制（约 3ms/帧），
+视觉上仍是同一颗胶囊（`GlassSurface` 的扁平渐变 + 0.8dp 亮边）。同理，进入被推入的页面
+（`chromeHidden`）时也不捕获——那页常常自己带 host，不关掉就是两个整屏录制。
+
+**设置项**：`core/support/GlassPreferences.kt`（DataStore，`glass` 文件，键 `glass_enabled`，
+默认开）→ `DayTaleApp` 收集并写 `GlassSettings.enabled`（唯一写入点，任何界面同时翻转）。
+放在「偏好」卡片首行，标题「液态玻璃」，副标题「图标与底栏折射下层内容」。**设备本地、不入账号**：
+一台手机跑不跑得动是这台手机的事，第二台设备应自己判断。开/关实测跨重启保留（关 → 重启 → 仍关）。
+
+**长按**这一行切换 `GlassSettings.debugOverlay`：打开后查看器顶栏出现「档位 + 帧耗时」小胶囊，
+点击循环三档。发布版没有入口提示，`-PglassPoc` 构建开关与 `BuildConfig.GLASS_POC` 已删除。
+
+**低内存机型**在 `DayTaleApplication.onCreate` 判一次 `isLowRamDevice` / `memoryClass < 192`，
+命中则 `GlassSettings.capForHardware(Frosted)`；该上限不随用户开关复位。
+
+**真空机数据**（vivo V2417A / Android 16 / Dimensity 9300+，release 未带调试开关）：
+
+| 场景 | 读数 |
+| --- | --- |
+| 瞬间页持续上下滚动（捕获开启，12 个来回） | 1132 帧，1 帧 jank，**0.09%** |
+| 设置页滚动，卡片从底栏下穿过 | 视觉确认：卡片边缘在胶囊内变软、并被调亮 |
+| 反复进出瞬间页 3 轮 | 无 `GlassMonitor` 降档日志，档位保持 `Full` |
+| 查看器（`Full`，M2 数据） | 50th 11ms / 90th 13ms / 99th 16ms，jank 0.85% |
+| 关闭开关后再进查看器 | 整体回到扁平渐变，碟片无模糊（截图 `glass-off-dock.png`） |
+
+**验收遗留**：`Flat` 机型（API 29 模拟器）未跑——手边没有可用模拟器镜像与登录态，
+只以「`tier == Flat` 不挂捕获、`GlassSurface` 走 `flatGlass`」的代码路径 + 真机强制 `Flat` 截图作为证据。
 
 ## 11. 验收清单（Definition of Done）
 
-- [ ] `:glass` 模块编译、lint、单测通过（`./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest`）
-- [ ] 三档在同一页面可切换，视觉符合 §5.1
-- [ ] API 33+ 真机出现折射；31–32 无折射但有模糊；29–30 与现状一致
-- [ ] §8 四项预算全部达标
-- [ ] shader 失败路径有测试或手工验证记录
-- [ ] 文档与注释同步更新
+- [x] `:glass` 模块编译、lint、单测通过（`./gradlew :glass:assembleDebug :glass:lintDebug
+      :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :glass:testDebugUnitTest`）
+- [x] 三档在同一页面可切换（长按设置项开调试胶囊），视觉符合 §5.1
+- [x] API 33+ 真机出现折射；31–32 无折射但有模糊；29–30 与现状一致（按 `resolveGlassTier` 分档）
+- [x] §8 预算达标（查看器 99th 16ms，瞬间页滚动 0.09% jank）
+- [x] shader 失败路径手工验证记录（M3 小节）
+- [x] 文档与注释同步更新
+- [ ] `Flat` 机型（API 29 模拟器）实测——见 M4 小节「验收遗留」
 
 ## 12. 决议记录（2026-12-09 确认）
 
@@ -336,10 +386,21 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
 - 预热只针对色散版折射 shader 一段（§7.3）；
 - `Components.kt` 的旧注释与 AGENTS.md 同步更新，R9 视为已清除，剩下的是执行。
 
-AGENTS.md §12 拟增补一条（M4 落地时写入）：
+M4 增补的决议：
 
-```markdown
-- 玻璃一律走本地 `:glass` 模块的 `GlassTier`（`Full` / `Frosted` / `Flat`），
-  视觉参数只放 `design/Tokens.kt`；不得在玻璃上再叠 `Modifier.blur`，
-  不得把玻璃放进滚动列表，弹层（Dialog / Popup）一律用 `Flat`。
-```
+| # | 问题 | 决议 |
+| --- | --- | --- |
+| 5 | 底栏是否占布局 | 不占。改成浮在内容之上，网格从下面穿过；`LocalDockInset` 让各页自己留出空间 |
+| 6 | 精选页 / 被推入页面要不要捕获 | 不捕获（`tier = Flat`）：下方没内容，或那页自己带 host |
+| 7 | 设置项存哪 | 设备本地 DataStore（`glass`），默认开；不进账号设置 |
+| 8 | 调试胶囊怎么留 | 长按设置项切换 `debugOverlay`；`-PglassPoc` / `BuildConfig.GLASS_POC` 删除 |
+| 9 | 相册/设置里的浮动圆钮要不要 `Full` | 不要。悬在滚动网格上，整屏捕获换一颗 44dp 碟片不划算，保持 `Flat` |
+
+已写入 AGENTS.md §12「Android Client」，三条约束：
+
+1. 玻璃只走 `:glass` 的 `GlassTier`，档位由 `GlassTier.resolve` 决定，不要在页面里自判 SDK；
+   视觉参数只放 `DayTaleGlass`。不得再叠 `Modifier.blur`，不得把玻璃放进列表项。
+2. 只在「下面真有内容」的位置用玻璃；纯黑上的玻璃应传 `Flat`。浮动栏必须把内容放进同一个
+   `GlassBackdropHost` 的 `backdropContent` 并让其从栏下穿过。
+3. `Dialog` / `Popup` 是独立窗口，拿不到外层捕获：要玻璃就自带 host（照片查看器），
+   否则 `Flat`；一屏一个 host，嵌套等于每帧两次整屏录制。

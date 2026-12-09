@@ -19,9 +19,8 @@ class GlassDegradationTest {
         assertFalse(
             shouldDegrade(
                 windowJankRatio = 0.5f,
-                previousWindowJankRatio = -1f,
+                badWindowStreak = 1,
                 sawGlassInWindow = true,
-                previousWindowSawGlass = true,
                 windowFrames = 300,
                 msSinceLastDegrade = null,
                 currentTier = GlassTier.Full,
@@ -30,13 +29,28 @@ class GlassDegradationTest {
     }
 
     @Test
-    fun `two consecutive bad windows degrade`() {
+    fun `two bad windows are still not enough`() {
+        // A page open costs one or two windows on any phone; a drop has to be
+        // something the device keeps doing, not something a transition did.
+        assertFalse(
+            shouldDegrade(
+                windowJankRatio = 0.5f,
+                badWindowStreak = GLASS_BAD_WINDOW_STREAK - 1,
+                sawGlassInWindow = true,
+                windowFrames = 300,
+                msSinceLastDegrade = null,
+                currentTier = GlassTier.Full,
+            ),
+        )
+    }
+
+    @Test
+    fun `a full streak of bad windows degrades`() {
         assertTrue(
             shouldDegrade(
                 windowJankRatio = GLASS_JANK_RATIO * 2,
-                previousWindowJankRatio = GLASS_JANK_RATIO * 2,
+                badWindowStreak = GLASS_BAD_WINDOW_STREAK,
                 sawGlassInWindow = true,
-                previousWindowSawGlass = true,
                 windowFrames = 300,
                 msSinceLastDegrade = null,
                 currentTier = GlassTier.Full,
@@ -50,9 +64,8 @@ class GlassDegradationTest {
         assertFalse(
             shouldDegrade(
                 windowJankRatio = GLASS_JANK_RATIO,
-                previousWindowJankRatio = GLASS_JANK_RATIO,
+                badWindowStreak = 99,
                 sawGlassInWindow = true,
-                previousWindowSawGlass = true,
                 windowFrames = 300,
                 msSinceLastDegrade = null,
                 currentTier = GlassTier.Full,
@@ -66,25 +79,8 @@ class GlassDegradationTest {
         assertFalse(
             shouldDegrade(
                 windowJankRatio = 0.9f,
-                previousWindowJankRatio = 0.9f,
+                badWindowStreak = 99,
                 sawGlassInWindow = false,
-                previousWindowSawGlass = true,
-                windowFrames = 300,
-                msSinceLastDegrade = null,
-                currentTier = GlassTier.Full,
-            ),
-        )
-    }
-
-    @Test
-    fun `the previous window must also have shown glass`() {
-        // Startup jank followed by one heavy page open must not cost the tier.
-        assertFalse(
-            shouldDegrade(
-                windowJankRatio = 0.9f,
-                previousWindowJankRatio = 0.9f,
-                sawGlassInWindow = true,
-                previousWindowSawGlass = false,
                 windowFrames = 300,
                 msSinceLastDegrade = null,
                 currentTier = GlassTier.Full,
@@ -97,9 +93,8 @@ class GlassDegradationTest {
         assertFalse(
             shouldDegrade(
                 windowJankRatio = 0.9f,
-                previousWindowJankRatio = 0.9f,
+                badWindowStreak = 99,
                 sawGlassInWindow = true,
-                previousWindowSawGlass = true,
                 windowFrames = GLASS_MIN_WINDOW_FRAMES - 1,
                 msSinceLastDegrade = null,
                 currentTier = GlassTier.Full,
@@ -112,9 +107,8 @@ class GlassDegradationTest {
         assertFalse(
             shouldDegrade(
                 windowJankRatio = 0.9f,
-                previousWindowJankRatio = 0.9f,
+                badWindowStreak = 99,
                 sawGlassInWindow = true,
-                previousWindowSawGlass = true,
                 windowFrames = 300,
                 msSinceLastDegrade = GLASS_DEGRADE_COOLDOWN_MS - 1,
                 currentTier = GlassTier.Full,
@@ -123,9 +117,8 @@ class GlassDegradationTest {
         assertTrue(
             shouldDegrade(
                 windowJankRatio = 0.9f,
-                previousWindowJankRatio = 0.9f,
+                badWindowStreak = 99,
                 sawGlassInWindow = true,
-                previousWindowSawGlass = true,
                 windowFrames = 300,
                 msSinceLastDegrade = GLASS_DEGRADE_COOLDOWN_MS,
                 currentTier = GlassTier.Full,
@@ -138,9 +131,8 @@ class GlassDegradationTest {
         assertFalse(
             shouldDegrade(
                 windowJankRatio = 0.9f,
-                previousWindowJankRatio = 0.9f,
+                badWindowStreak = 99,
                 sawGlassInWindow = true,
-                previousWindowSawGlass = true,
                 windowFrames = 300,
                 msSinceLastDegrade = null,
                 currentTier = GlassTier.Flat,

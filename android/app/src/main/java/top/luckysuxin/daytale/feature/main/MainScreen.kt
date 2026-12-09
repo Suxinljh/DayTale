@@ -16,11 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,20 +31,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.luckysuxin.daytale.core.auth.SessionManager
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.design.DayTaleColors
+import top.luckysuxin.daytale.design.DayTaleGlass
+import top.luckysuxin.daytale.design.LocalDockInset
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.albums.AlbumsTab
 import top.luckysuxin.daytale.feature.featured.FeaturedTab
 import top.luckysuxin.daytale.feature.settings.SettingsTab
+import top.luckysuxin.daytale.glass.GlassBackdropHost
+import top.luckysuxin.daytale.glass.GlassSettings
+import top.luckysuxin.daytale.glass.GlassSurface
+import top.luckysuxin.daytale.glass.GlassTier
 
 private data class Tab(
     val label: String,
@@ -75,41 +82,66 @@ fun MainScreen(
     val passwordSet by session.passwordSet.collectAsStateWithLifecycle()
     // Landscape trades the bottom bar for the right-edge rail (`CompactTabRail`).
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val dockVisible = !chromeHidden && !landscape
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = DayTaleColors.Paper,
-        bottomBar = {
-            if (!chromeHidden && !landscape) {
-                GlassDock(selection = selection, onSelect = { selection = it })
-            }
-        },
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(end = if (landscape && !chromeHidden) 76.dp else 0.dp),
-            ) {
-                when (selection) {
-                    0 -> FeaturedTab(onImmersiveChange = { chromeHidden = it })
-                    1 -> AlbumsTab(onImmersiveChange = { chromeHidden = it })
-                    else -> SettingsTab(
-                        session = session,
-                        user = user,
-                        passwordSet = passwordSet,
-                        onImmersiveChange = { chromeHidden = it },
+    // The bar floats over the page instead of owning a slice of it, so content can
+    // run underneath and the glass has something to bend. Tabs read the measured
+    // height to keep their last row reachable.
+    var dockHeightPx by remember { mutableIntStateOf(0) }
+    val dockInset: Dp = with(LocalDensity.current) {
+        if (dockVisible) dockHeightPx.toDp() else 0.dp
+    }
+
+    // Nothing consumes the capture in two cases, so don't pay for it: the bar is
+    // hidden (a pushed page owns the screen — and may run a host of its own), or
+    // the featured tab is showing, where the reel and the actions both end well
+    // above the bar and the bar bends black.
+    val chromeTier = if (dockVisible && selection != 0) GlassSettings.resolve() else GlassTier.Flat
+
+    CompositionLocalProvider(LocalDockInset provides dockInset) {
+        GlassBackdropHost(
+            modifier = modifier
+                .fillMaxSize()
+                .background(DayTaleColors.Paper),
+            tier = chromeTier,
+            backdropContent = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(end = if (landscape && !chromeHidden) 76.dp else 0.dp),
+                ) {
+                    when (selection) {
+                        0 -> FeaturedTab(onImmersiveChange = { chromeHidden = it })
+                        1 -> AlbumsTab(onImmersiveChange = { chromeHidden = it })
+                        else -> SettingsTab(
+                            session = session,
+                            user = user,
+                            passwordSet = passwordSet,
+                            onImmersiveChange = { chromeHidden = it },
+                        )
+                    }
+                }
+            },
+            content = {
+                if (dockVisible) {
+                    GlassDock(
+                        selection = selection,
+                        onSelect = { selection = it },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { dockHeightPx = it.height },
                     )
                 }
-            }
-            if (landscape && !chromeHidden) {
-                CompactTabRail(
-                    selection = selection,
-                    onSelect = { selection = it },
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                )
-            }
-        }
+                if (landscape && !chromeHidden) {
+                    CompactTabRail(
+                        selection = selection,
+                        onSelect = { selection = it },
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -120,34 +152,40 @@ fun MainScreen(
  * second pill behind the wipe, which used to read as two states at once.
  */
 @Composable
-private fun GlassDock(selection: Int, onSelect: (Int) -> Unit) {
+private fun GlassDock(
+    selection: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     // One physical pixel: dp stops being meaningful below this, and a fraction of
     // a dp would snap here anyway. On this screen it is roughly 0.3dp.
     val hairline = with(LocalDensity.current) { 1.toDp() }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(bottom = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                // A translucent wash, not a solid grey plate: white at low alpha
-                // lets whatever the reel pushes under the bar show through, which
-                // is the glass the reference asks for.
-                .background(Color.White.copy(alpha = 0.07f))
-                .padding(horizontal = hairline, vertical = hairline),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(hairline),
+        // The bar is glass: the grid or the reel runs underneath, and the pill
+        // bends it. On the featured tab there is nothing under the bar, so this
+        // paints the flat wash instead — same shape, same rim, no capture.
+        GlassSurface(
+            shape = CircleShape,
+            style = DayTaleGlass.style,
+            modifier = Modifier.padding(horizontal = hairline, vertical = hairline),
         ) {
-            Tabs.forEachIndexed { index, tab ->
-                TabTarget(
-                    tab = tab,
-                    selected = selection == index,
-                    onClick = { onSelect(index) },
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(hairline),
+            ) {
+                Tabs.forEachIndexed { index, tab ->
+                    TabTarget(
+                        tab = tab,
+                        selected = selection == index,
+                        onClick = { onSelect(index) },
+                    )
+                }
             }
         }
     }

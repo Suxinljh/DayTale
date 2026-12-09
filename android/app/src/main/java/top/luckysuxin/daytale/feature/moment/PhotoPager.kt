@@ -30,10 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,11 +95,6 @@ fun PhotoPager(
     val scope = rememberCoroutineScope()
     val pull = remember { Animatable(0f) }
     val pullThreshold = with(LocalDensity.current) { 140.dp.toPx() }
-    if (BuildConfig.GLASS_POC) {
-        val tier = GlassSettings.resolve()
-        SideEffect { Log.i("GlassPoC", "viewer tier=$tier") }
-    }
-
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(
@@ -195,7 +188,9 @@ fun PhotoPager(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DayTaleColors.Muted,
                                 )
-                                if (BuildConfig.GLASS_POC) {
+                                // Tuning aid, off in release: long-press the glass
+                                // switch in Settings to bring the chip back.
+                                if (GlassSettings.debugOverlay) {
                                     GlassTierChip()
                                 }
                                 trailing?.invoke()
@@ -231,9 +226,9 @@ fun PhotoPager(
 }
 
 /**
- * Debug-only: cycles the forced tier (`Full → Frosted → Flat`) so the three
- * renders can be compared on a device before the settings screen exists. Replace
- * with the real setting in M4; it never ships because [BuildConfig.GLASS_POC] gates it.
+ * Debug-only: cycles the forced tier (`Full → Frosted → Flat`) and shows the last
+ * frame time, so the three renders can be compared on one device. Gated by
+ * `GlassSettings.debugOverlay`, which no shipped build turns on.
  */
 @Composable
 private fun GlassTierChip(modifier: Modifier = Modifier) {

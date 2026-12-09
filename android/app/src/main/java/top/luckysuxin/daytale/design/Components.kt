@@ -27,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -213,6 +214,15 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
         )
     }
 }
+
+/**
+ * Height the floating dock covers at the bottom of the tab screens.
+ *
+ * The bar no longer occupies layout space — it floats so the grid can scroll under
+ * it — which means each scrolling tab has to add this to its own bottom padding or
+ * its last row would end up behind the glass. Zero when the bar is hidden.
+ */
+val LocalDockInset = compositionLocalOf { 0.dp }
 
 /**
  * The circular chrome the iOS app wraps around icon buttons.

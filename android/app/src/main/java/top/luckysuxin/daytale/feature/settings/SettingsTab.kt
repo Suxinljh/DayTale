@@ -1,7 +1,9 @@
 package top.luckysuxin.daytale.feature.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,13 +51,17 @@ import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.core.support.Format
+import top.luckysuxin.daytale.design.BackupSwitchRow
 import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
+import top.luckysuxin.daytale.design.LocalDockInset
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.LinkRow
 import top.luckysuxin.daytale.design.RowDivider
 import top.luckysuxin.daytale.design.SectionHeader
+import top.luckysuxin.daytale.glass.GlassMonitor
+import top.luckysuxin.daytale.glass.GlassSettings
 import top.luckysuxin.daytale.design.StatCard
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.common.containerViewModel
@@ -88,6 +94,9 @@ fun SettingsTab(
     var showSignOut by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
 
+    // Device-local, so it is read here rather than from the account settings payload.
+    val glassEnabled by container.glassPrefs.enabled.collectAsStateWithLifecycle(initialValue = true)
+
     fun push(route: SettingsRoute) {
         stack = stack + route
     }
@@ -106,6 +115,19 @@ fun SettingsTab(
             user = user,
             passwordSet = passwordSet,
             vm = vm,
+            glassEnabled = glassEnabled,
+            onToggleGlass = { on ->
+                // Apply first: the DataStore write is a round trip through IO, and a
+                // switch that lags its own tap reads as broken.
+                GlassSettings.enabled = on
+                // Switching on is a request to try again, not a request to be told
+                // what the last screen scroll thought of it.
+                if (on) {
+                    GlassSettings.forgetDegradation()
+                    GlassMonitor.forgetPolicy()
+                }
+                scope.launch { container.glassPrefs.setEnabled(on) }
+            },
             onOpenBackup = { push(SettingsRoute.Backup) },
             onOpenCache = { push(SettingsRoute.Cache) },
             onOpenTrash = { push(SettingsRoute.Trash) },
@@ -162,12 +184,15 @@ fun SettingsTab(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsHome(
     session: SessionManager,
     user: AuthUser,
     passwordSet: Boolean?,
     vm: SettingsViewModel,
+    glassEnabled: Boolean,
+    onToggleGlass: (Boolean) -> Unit,
     onOpenBackup: () -> Unit,
     onOpenCache: () -> Unit,
     onOpenTrash: () -> Unit,
@@ -201,7 +226,7 @@ private fun SettingsHome(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = DayTaleDimens.screenPadding)
-            .padding(top = 6.dp, bottom = 40.dp),
+            .padding(top = 6.dp, bottom = 40.dp + LocalDockInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
@@ -260,6 +285,27 @@ private fun SettingsHome(
                 .fillMaxWidth()
                 .cardSurface(edge = false),
         ) {
+            // Long-press is the door to the tuning chip: nothing in a shipped build
+            // advertises it, and tapping the row still means "toggle".
+            var debugOverlay by remember { mutableStateOf(GlassSettings.debugOverlay) }
+            BackupSwitchRow(
+                title = "液态玻璃",
+                subtitle = if (debugOverlay) {
+                    "档位调试标记已开启"
+                } else {
+                    "图标与底栏折射下层内容"
+                },
+                checked = glassEnabled,
+                onChange = onToggleGlass,
+                modifier = Modifier.combinedClickable(
+                    onClick = { onToggleGlass(!glassEnabled) },
+                    onLongClick = {
+                        debugOverlay = !debugOverlay
+                        GlassSettings.debugOverlay = debugOverlay
+                    },
+                ),
+            )
+            RowDivider()
             LinkRow(
                 title = "精选相册",
                 subtitle = "精选页只展示一个相册",

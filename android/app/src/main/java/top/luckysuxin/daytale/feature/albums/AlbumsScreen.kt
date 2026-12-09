@@ -43,6 +43,7 @@ import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.CoverStack
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
+import top.luckysuxin.daytale.design.LocalDockInset
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
@@ -93,7 +94,8 @@ fun AlbumsScreen(
             start = DayTaleDimens.screenPadding,
             end = DayTaleDimens.screenPadding,
             top = 8.dp,
-            bottom = 28.dp,
+            // The grid runs under the floating dock; this keeps the last row clear.
+            bottom = 28.dp + LocalDockInset.current,
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

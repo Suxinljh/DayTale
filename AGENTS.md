@@ -167,6 +167,21 @@ cd android
 - Debug builds allow cleartext HTTP (`app/src/debug/AndroidManifest.xml`);
   release does not, so any non-TLS base URL only works in debug.
 - Styling comes only from `design/Tokens.kt`; dark theme only, no Material You.
+- Glass renders through the vendored `:glass` module (`android/glass/`, upstream
+  `Kyant0/AndroidLiquidGlass`, Apache-2.0). Tiers are `Full` / `Frosted` /
+  `Flat`, decided by `GlassTier.resolve` and never by a local SDK check; visual
+  numbers live only in `DayTaleGlass` in `design/Tokens.kt`. Do not stack
+  `Modifier.blur` on top of a glass surface, and never put glass inside a
+  `LazyColumn` / `LazyVerticalGrid` item.
+- Glass only earns its cost where content passes underneath: on pure black there
+  is nothing to bend, so a surface there should be `Flat` instead. A floating bar
+  needs its content in the same `GlassBackdropHost`'s `backdropContent` and
+  scrolling beneath it — which is why the tab dock floats (`LocalDockInset`) over
+  the grid rather than sitting in a `Scaffold` slot.
+- A `Dialog` or `Popup` is its own window: it cannot see an outer host's capture.
+  Glass inside one must bring its own `GlassBackdropHost` (the photo viewer does),
+  otherwise it renders `Flat`. One host per screen — nested hosts mean two
+  full-screen captures per frame.
 - Backup is server-protocol driven (`core/backup/`): draft → intents → signed
   PUT → complete → publish. The signed PUT must not carry the bearer token, and
   staging files under `filesDir/staging` are the retry source — never delete

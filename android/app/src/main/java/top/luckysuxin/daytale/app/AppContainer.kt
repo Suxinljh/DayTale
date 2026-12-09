@@ -22,6 +22,7 @@ import top.luckysuxin.daytale.core.backup.BackupService
 import top.luckysuxin.daytale.core.backup.BackupSettings
 import top.luckysuxin.daytale.core.backup.ImageNormalizer
 import top.luckysuxin.daytale.core.networking.ApiClient
+import top.luckysuxin.daytale.core.support.GlassPreferences
 import top.luckysuxin.daytale.core.support.OfflineCache
 
 /**
@@ -60,6 +61,9 @@ class AppContainer(context: Context) {
 
     /** The once-in-a-while prompt; the featured page is its only caller. */
     val nudge = BackupNudge(context)
+
+    /** Device-local glass switch; see `GlassPreferences` for why it is not synced. */
+    val glassPrefs = GlassPreferences(context)
 
     private val appContext = context.applicationContext
 

@@ -22,7 +22,8 @@ import android.view.Window
  * activity window do not double count.
  *
  * Windows are 5s and only ones with a glass surface on screen count, so scrolling a
- * list on another tab can never cost the viewer its glass.
+ * list on another tab can never cost the viewer its glass. A drop needs a streak of
+ * bad windows (see [shouldDegrade]): one page open is janky on any phone.
  */
 object GlassMonitor {
 
@@ -44,8 +45,7 @@ object GlassMonitor {
     private var frames = 0
     private var jankyFrames = 0
     private var sawGlass = false
-    private var previousWindowRatio = -1f
-    private var previousSawGlass = false
+    private var badStreak = 0
     private var lastDegradeAt: Long? = null
 
     /** Idempotent per window; call it from whatever hosts the glass. */
@@ -69,14 +69,19 @@ object GlassMonitor {
         windows.remove(window)
     }
 
+    /** Forgets the streak and the cooldown, so a fresh verdict can be reached at once. */
+    fun forgetPolicy() {
+        badStreak = 0
+        lastDegradeAt = null
+    }
+
     /** Safety net for activity teardown: listeners must not outlive their windows. */
     fun detachAll() {
         windows.forEach { (window, binding) ->
             window.removeOnFrameMetricsAvailableListener(binding.listener)
         }
         windows.clear()
-        previousWindowRatio = -1f
-        previousSawGlass = false
+        badStreak = 0
         windowStartedAt = 0L
         frames = 0
         jankyFrames = 0
@@ -101,13 +106,14 @@ object GlassMonitor {
         if (now - windowStartedAt < WINDOW_MS) return
 
         val ratio = if (frames == 0) 0f else jankyFrames.toFloat() / frames
+        val bad = sawGlass && ratio > GLASS_JANK_RATIO && frames >= GLASS_MIN_WINDOW_FRAMES
+        badStreak = if (bad) badStreak + 1 else 0
         val tier = GlassSettings.resolve()
         val sinceLast = lastDegradeAt?.let { now - it }
         val degrade = shouldDegrade(
             windowJankRatio = ratio,
-            previousWindowJankRatio = previousWindowRatio,
+            badWindowStreak = badStreak,
             sawGlassInWindow = sawGlass,
-            previousWindowSawGlass = previousSawGlass,
             windowFrames = frames,
             msSinceLastDegrade = sinceLast,
             currentTier = tier,
@@ -119,12 +125,10 @@ object GlassMonitor {
                 lastDegradeAt = now
                 Log.i(
                     TAG,
-                    "degraded $tier -> $next (jank ${(ratio * 100).toInt()}% / prev ${(previousWindowRatio * 100).toInt()}%)",
+                    "degraded $tier -> $next (jank ${(ratio * 100).toInt()}% x$badStreak windows)",
                 )
             }
         }
-        previousWindowRatio = ratio
-        previousSawGlass = sawGlass
         frames = 0
         jankyFrames = 0
         sawGlass = false
