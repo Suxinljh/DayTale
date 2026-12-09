@@ -57,7 +57,6 @@ import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.GhostButton
 import top.luckysuxin.daytale.design.LinkRow
 import top.luckysuxin.daytale.design.RowDivider
-import top.luckysuxin.daytale.design.SectionHeader
 import top.luckysuxin.daytale.glass.GlassMonitor
 import top.luckysuxin.daytale.glass.GlassSettings
 import top.luckysuxin.daytale.design.StatCard
@@ -229,7 +228,7 @@ private fun SettingsHome(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = DayTaleDimens.screenPadding)
             .padding(top = 6.dp, bottom = 40.dp + LocalDockInset.current),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = "设置",
@@ -281,7 +280,8 @@ private fun SettingsHome(
             }
         }
 
-        SectionHeader(title = "偏好", modifier = Modifier.padding(top = 10.dp))
+        // No section captions: each card is a subject on its own, and a label
+        // above a card already named by its rows was a second title for one thing.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -335,7 +335,6 @@ private fun SettingsHome(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
 
-        SectionHeader(title = "云端存储", modifier = Modifier.padding(top = 10.dp))
         if (storage != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatCard(
@@ -372,7 +371,8 @@ private fun SettingsHome(
             )
         }
 
-        SectionHeader(title = "备份", modifier = Modifier.padding(top = 10.dp))
+        // 备份 / 回收站 / 缓存 are three answers about the same bytes, so they share
+        // one card instead of three cards with an orphaned caption each.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -383,28 +383,14 @@ private fun SettingsHome(
                 trailing = if (autoEnabled) "自动" else "手动",
                 onClick = onOpenBackup,
             )
-        }
-
-        SectionHeader(title = "回收站", modifier = Modifier.padding(top = 10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .cardSurface(edge = false),
-        ) {
+            RowDivider()
             LinkRow(
                 title = "已删除的内容",
                 subtitle = (storage?.trashItemCount ?: 0).takeIf { it > 0 }
                     ?.let { "$it 项 · 保留 7 天" },
                 onClick = onOpenTrash,
             )
-        }
-
-        SectionHeader(title = "本地缓存", modifier = Modifier.padding(top = 10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .cardSurface(edge = false),
-        ) {
+            RowDivider()
             LinkRow(
                 title = "图片缓存",
                 trailing = Format.bytes(cacheBytes),
@@ -412,7 +398,6 @@ private fun SettingsHome(
             )
         }
 
-        SectionHeader(title = "账号", modifier = Modifier.padding(top = 10.dp))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -433,8 +418,21 @@ private fun SettingsHome(
             )
         }
 
-        // Leaving is not one more row of the account card: it is the action that
-        // ends the session, so it stands alone as text with no surface behind it.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cardSurface(edge = false),
+        ) {
+            LinkRow(
+                title = "检查更新",
+                trailing = pendingUpdate?.let { "可更新 ${it.versionName}" }
+                    ?: "v${BuildConfig.VERSION_NAME}",
+                onClick = onOpenUpdate,
+            )
+        }
+
+        // Leaving is the last thing on the page, not one more row of a card: it is
+        // the action that ends the session, so it stands alone as text.
         GhostButton(
             text = "退出登录",
             onClick = onSignOut,
@@ -461,25 +459,11 @@ private fun SettingsHome(
             )
         }
 
-        SectionHeader(title = "关于", modifier = Modifier.padding(top = 10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .cardSurface(edge = false),
-        ) {
-            LinkRow(
-                title = "检查更新",
-                trailing = pendingUpdate?.let { "可更新 ${it.versionName}" }
-                    ?: "v${BuildConfig.VERSION_NAME}",
-                onClick = onOpenUpdate,
-            )
-        }
-
         Text(
             text = "DayTale ${BuildConfig.VERSION_NAME}",
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 18.dp),
+                .padding(top = 6.dp),
             style = MaterialTheme.typography.labelSmall,
             color = DayTaleColors.Muted,
             textAlign = TextAlign.Center,
