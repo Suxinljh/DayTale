@@ -50,4 +50,9 @@ android/*.iml
 android/.kotlin/
 android/app/release/
 android/keystore.properties
+# Release keys never enter the repo: a committed .jks plus a password in
+# keystore.properties is a shippable build anyone can sign.
+android/*.jks
+android/*.keystore
+*.jks
 android/captures/
