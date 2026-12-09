@@ -170,9 +170,11 @@ private fun GlassDock(
         // The bar is glass: the grid or the reel runs underneath, and the pill
         // bends it. On the featured tab there is nothing under the bar, so this
         // paints the flat wash instead — same shape, same rim, no capture.
+        // Its own lens numbers: the pill is 72dp tall, so it can carry a throw
+        // twice the disc's before the outer ring folds through the centre.
         GlassSurface(
             shape = CircleShape,
-            style = DayTaleGlass.style,
+            style = DayTaleGlass.dock,
             modifier = Modifier.padding(horizontal = hairline, vertical = hairline),
         ) {
             Row(

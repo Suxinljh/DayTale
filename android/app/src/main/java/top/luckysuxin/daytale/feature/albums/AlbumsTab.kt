@@ -47,7 +47,12 @@ fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Uni
 
     BackHandler(enabled = stack.size > 1) { pop() }
 
-    LaunchedEffect(stack.size) { onImmersiveChange(stack.size > 1) }
+    // The dock stays on the wall and on the moment list inside an album — both
+    // are places you keep moving between, and losing the bar there forced a back
+    // press to switch tabs. Deeper pages own the screen: the moment views and the
+    // forms carry their own toolbars and full-bleed content.
+    val keepDock = stack.size == 1 || (stack.size == 2 && stack.last() is Route.Timeline)
+    LaunchedEffect(keepDock) { onImmersiveChange(!keepDock) }
     DisposableEffect(Unit) { onDispose { onImmersiveChange(false) } }
 
     when (val route = stack.last()) {

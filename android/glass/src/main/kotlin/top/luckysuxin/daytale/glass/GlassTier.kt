@@ -11,15 +11,19 @@ enum class GlassTier {
     /** API 33+: backdrop capture, blur, AGSL refraction with dispersion. */
     Full,
 
-    /** API 31–32, or [Full] degraded at runtime: capture, blur, analytic rim only. */
+    /** API 31–32, [Full] degraded at runtime, or glass switched off: capture and blur. */
     Frosted,
 
-    /** API ≤ 30, glass switched off, or no backdrop available: plain gradient. */
+    /** API ≤ 30, or no backdrop available: plain gradient. */
     Flat,
 }
 
 /**
  * Picks the tier this build should render at.
+ *
+ * "Glass off" is not "no glass": it drops refraction and leans on a heavier blur
+ * ([blurRadiusOrBoosted]), so the switch still buys something over the flat wash.
+ * Only a platform that cannot blur at all falls all the way back to [Flat].
  *
  * @param sdkInt `Build.VERSION.SDK_INT` of the device.
  * @param enabled the user-facing "glass" setting.
@@ -30,11 +34,10 @@ fun resolveGlassTier(
     enabled: Boolean,
     degraded: GlassTier? = null,
 ): GlassTier {
-    if (!enabled) return GlassTier.Flat
     val ceiling = when {
-        sdkInt >= 33 -> GlassTier.Full
-        sdkInt >= 31 -> GlassTier.Frosted
-        else -> GlassTier.Flat
+        sdkInt < 31 -> GlassTier.Flat
+        sdkInt >= 33 && enabled -> GlassTier.Full
+        else -> GlassTier.Frosted
     }
     // Both the platform ceiling and the runtime fallback cap quality, so the worse
     // (higher ordinal) of the two wins. Using the better one would let a fallback

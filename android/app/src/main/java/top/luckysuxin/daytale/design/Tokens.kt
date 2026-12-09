@@ -56,18 +56,28 @@ object DayTaleDimens {
  * `docs/prd/V2.0-Android/Glass-Plan.md` §5.2.
  */
 object DayTaleGlass {
+    /** Big surfaces: the viewer chrome and page headers. */
     val style = GlassSurfaceStyle(
-        fillTopAlpha = 0.16f,
-        fillBottomAlpha = 0.05f,
         rimTopAlpha = 0.20f,
         rimBottomAlpha = 0.06f,
         rimWidth = 0.8.dp,
-        tintAlpha = 0.06f,
-        blurRadius = 16.dp,
-        refractionHeight = 12.dp,
-        refractionAmount = 24.dp,
+        blurRadius = 6.dp,
+        refractionHeight = 16.dp,
+        refractionAmount = 32.dp,
         chromaticAberration = true,
     )
+
+    /**
+     * 44dp discs and the dock pill: the same edge, a much tighter bend. The panel
+     * numbers turn a disc into a soft vignette (see [GlassSurfaceStyle.Compact]).
+     */
+    val compact = GlassSurfaceStyle.Compact
+
+    /**
+     * The dock pill only: 72dp tall, so it can carry a throw twice the disc's
+     * without folding. Same fill and rim as [compact].
+     */
+    val dock = GlassSurfaceStyle.Dock
 }
 
 /**

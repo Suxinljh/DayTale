@@ -153,7 +153,9 @@ fun GlassSurface(
 
 ### 7.1 静态分档
 
-`GlassTier.resolve(sdkInt, glassEnabled, degradedTier)`：设置开 + 33+ → `Full`；设置开 + 31–32 → `Frosted`；设置关、或 ≤30、或已降级 → 对应档位（最低 `Flat`）。
+`GlassTier.resolve(sdkInt, glassEnabled, degradedTier)`：设置开 + 33+ → `Full`；设置开 + 31–32 → `Frosted`；
+设置关 + ≥31 → `Frosted`（无折射、模糊 ×1.8，见 M5）；≤30、或已降级 → 对应档位（最低 `Flat`）。
+「关」不再等于 `Flat`：只有连模糊都给不了的平台才回扁平渐变。
 
 ### 7.2 运行时降级（真正的兜底）
 
@@ -167,7 +169,7 @@ fun GlassSurface(
   `GlassSettings.capForHardware(Frosted)`。这是内存事实，等帧监控花三秒证明一遍没有意义，
   而且它不受用户开关影响（开了玻璃也变不出内存）。
 - **AGSL 编译抛异常**：`RuntimeShader` 构造失败 → 永久 `Frosted`（模糊仍在），不重试。
-- **用户开关**：设置项「液态玻璃」关掉 → `Flat`，立即生效、不参与冷却。
+- **用户开关**：设置项「液态玻璃」关掉 → `Frosted` + 模糊 ×1.8（关折射、留磨砂），立即生效、不参与冷却。
 
 ### 7.3 预热
 
@@ -354,10 +356,56 @@ AGSL 首次编译会让第一帧明显卡顿。启动后（首帧之后、`Dispa
 | 设置页滚动，卡片从底栏下穿过 | 视觉确认：卡片边缘在胶囊内变软、并被调亮 |
 | 反复进出瞬间页 3 轮 | 无 `GlassMonitor` 降档日志，档位保持 `Full` |
 | 查看器（`Full`，M2 数据） | 50th 11ms / 90th 13ms / 99th 16ms，jank 0.85% |
-| 关闭开关后再进查看器 | 整体回到扁平渐变，碟片无模糊（截图 `glass-off-dock.png`） |
+| 关闭开关后再进查看器 | ~~整体回到扁平渐变，碟片无模糊~~ → M5 改为「无折射 + 更重模糊」，见下 |
 
 **验收遗留**：`Flat` 机型（API 29 模拟器）未跑——手边没有可用模拟器镜像与登录态，
 只以「`tier == Flat` 不挂捕获、`GlassSurface` 走 `flatGlass`」的代码路径 + 真机强制 `Flat` 截图作为证据。
+
+### M5 — 折射看得见吗：分档参数与「关闭」的新语义
+
+**起因**：用户反馈「图标按钮的液态玻璃没有折射」。查证结论：折射没被关掉——`GlassSurface` 的效果链是
+`vibrancy → blur(16dp) → lens`，`Full` 档确实在跑（M2 逐像素 Full vs Frosted 均值差 2.39 亦可证）。
+看不见是三个因素叠加：
+
+1. **顺序**：`lens` 排在 `blur` 之后，弯的是已经被 16dp 模糊过的低频图，没有结构可弯。
+2. **几何**：`refractionHeight = 12dp` 占 44dp 直径的 27%，最大位移 `refractionAmount = 24dp` 超过半径 22dp，
+   最外缘采样越过圆心，可辨认的环被压成极薄的一圈，读起来只是柔和的提亮。
+3. **位置**：碟片基本悬在纯黑上（相册右上、设置页、查看器顶栏），黑背景没有可弯的内容。
+
+**改法**：
+
+- 新增 `GlassSurfaceStyle.Compact`：`blurRadius 5dp` / `refractionHeight 11dp` / `refractionAmount 22dp`，
+  `fill*` / `rim*` / `tint` **与 `Default` 完全一致**（边缘高光不变，单测锁住）。
+- 落位：`GlassDisc`、`GlassGroup` 用 `DayTaleGlass.compact`（44dp，11/22/5dp）；底栏胶囊单独一套
+  `DayTaleGlass.dock`（72dp，18/36/6dp）——胶囊高 72dp，套用碟片参数的位移只有其半径的 61%，
+  这也是它在真机上比碟片更「平」的直接原因；查看器等大面用 `DayTaleGlass.style`（16/32/6dp）。
+- **参数按官方比例定**（`kyant.gitbook.io/backdrop` 的 Glass Bottom Bar：64dp 高用
+  `lens(16.dp, 32.dp)` + `blur(4.dp)`，即折射带 = 高度/4、位移 = 高度/2、模糊很小）：
+  44dp 碟片 → 11 / 22 / 5dp，大面 → 16 / 32 / 6dp。第一版把折射带缩到 6dp 却留着 9dp 模糊，
+  等于「用大模糊弯小位移」，所以开关前后都看不到差别。
+- **两档遮罩**：捕获态 `glassFillAlpha 0.06`、磨砂态 `fillAlpha 0.16`。开关一眼可分：
+  开 = 透、能看到下层结构被弯；关 = 奶灰、结构被糊掉。真机同位置对比底栏区域
+  逐像素均值差 **10.75**（改之前 0.32，几乎同一张图）。
+- **填充改为纯灰单色**：`fillColor 0x8E8E93`，替掉原来的白→透明竖向渐变
+  （`fillTopAlpha / fillBottomAlpha` 已删除）。渐变是「自带顶光」，会和折射抢同一个光源；
+  边缘高光的渐变描边保留不动。`Flat` 档与无 backdrop 的兜底走同一份单色填充。
+- 「关闭液态玻璃」不再等于 `Flat`：`resolveGlassTier(enabled = false)` 在 `SDK_INT >= 31` 时返回 `Frosted`，
+  `blurRadiusOrBoosted` 把模糊放大 **1.8×**（面板 16 → 28.8dp、compact 9 → 16.2dp），
+  折射只在 `tier == Full && enabled && !agslFailed` 时才进链。
+  代价：关掉不再省整屏捕获（约 3ms/帧），换来「关掉只是不弯，不是变丑」。
+
+- **dock 留在相册时间线**：`AlbumsTab` 过去「栈深 > 1 就藏 dock」，进相册后想切 tab 得先返回。
+  改成 `stack.size == 1 || (stack.size == 2 && last is Route.Timeline)` 才保留，更深的页面（瞬间页、表单）
+  仍全屏；`TimelineScreen` 的网格补上 `LocalDockInset`。
+  这一改顺带给出了最好的观察位置：封面图从 dock 下滚过时，端帽里的颜色会弯，右端还能看到青紫色散
+  （此前所有验证都发生在深色卡片上，效果被压掉了）。
+
+**验证**：`:glass:testDebugUnitTest` 3 条新用例（开启态原值、关闭态 ×1.8、compact 只改折射与模糊不改亮边）通过；
+release 装机后开关状态跨页生效，设置页把「修改密码 / 注销账号」压到底栏下时，胶囊左端帽里能看到白字被放大、
+卡片边线在帽内弯折。
+
+**未做**：碟片悬在纯黑上时折射依旧不可见（物理事实，不是参数问题）。若还要更强的「液态」，
+下一步是把 `lens` 挪到 `blur` 之前，或给碟片加一层高对比的描边内容当下层。
 
 ## 11. 验收清单（Definition of Done）
 

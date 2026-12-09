@@ -54,11 +54,13 @@ fun GlassSurface(
                     shape = { shape },
                     effects = {
                         vibrancy()
-                        blur(style.blurRadius.toPx())
+                        // Off means "no bend, more frost": the switch trades refraction
+                        // for a heavier blur instead of dropping to the flat wash.
+                        blur(style.blurRadiusOrBoosted(GlassSettings.enabled).toPx())
                         // A driver that cannot compile AGSL may also throw on the
                         // draw path; catch it, drop refraction for the process and
                         // keep the blur instead of crashing.
-                        if (tier == GlassTier.Full && !GlassSettings.agslFailed) {
+                        if (tier == GlassTier.Full && GlassSettings.enabled && !GlassSettings.agslFailed) {
                             runCatching {
                                 lens(
                                     refractionHeight = style.refractionHeight.toPx(),
@@ -70,7 +72,11 @@ fun GlassSurface(
                     },
                     highlight = { Highlight.Default },
                     shadow = null,
-                    onDrawSurface = { drawRect(Color.White.copy(alpha = style.tintAlpha)) },
+                    // Lighter than the no-capture veil: a captured surface has to stay
+                    // see-through, otherwise the bend has nothing to bend.
+                    onDrawSurface = {
+                        drawRect(style.fillColor.copy(alpha = style.fillAlphaFor(GlassSettings.enabled)))
+                    },
                 )
             } else {
                 Modifier.flatGlass(shape, style)
@@ -82,20 +88,15 @@ fun GlassSurface(
 }
 
 /**
- * The pre-glass look: a translucent vertical wash plus a brighter rim. Kept
- * byte-for-byte compatible with the hand-written `GlassDisc` it replaces, because
- * this is what API ≤ 30 devices and the "glass off" setting actually see.
+ * The no-capture look: one flat grey wash plus the rim highlight. This is what
+ * API ≤ 30 devices see, and what a surface with no backdrop falls back to.
+ *
+ * The fill is a single colour on purpose — a vertical gradient would draw its own
+ * fake light and there is no refraction here to agree with it.
  */
 private fun Modifier.flatGlass(shape: Shape, style: GlassSurfaceStyle): Modifier = this
     .clip(shape)
-    .background(
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = style.fillTopAlpha),
-                Color.White.copy(alpha = style.fillBottomAlpha),
-            ),
-        ),
-    )
+    .background(style.fillColor.copy(alpha = style.fillAlpha))
     .border(
         width = style.rimWidth,
         brush = Brush.verticalGradient(

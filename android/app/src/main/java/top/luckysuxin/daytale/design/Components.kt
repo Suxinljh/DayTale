@@ -244,7 +244,7 @@ fun GlassDisc(
         modifier = modifier
             .size(size)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        style = DayTaleGlass.style,
+        style = DayTaleGlass.compact,
     ) {
         content()
     }
@@ -264,7 +264,7 @@ fun GlassGroup(
     GlassSurface(
         shape = CircleShape,
         modifier = modifier.height(44.dp),
-        style = DayTaleGlass.style,
+        style = DayTaleGlass.compact,
     ) {
         Row(
             modifier = Modifier.fillMaxHeight(),

@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
  */
 object GlassSettings {
 
-    /** User setting: off means every surface renders [GlassTier.Flat]. */
+    /** User setting: off drops refraction and frosts harder ([resolveGlassTier]). */
     var enabled: Boolean by mutableStateOf(true)
 
     /** Sticky runtime fallback, written by the frame-time monitor. */

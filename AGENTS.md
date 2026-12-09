@@ -173,8 +173,26 @@ cd android
   numbers live only in `DayTaleGlass` in `design/Tokens.kt`. Do not stack
   `Modifier.blur` on top of a glass surface, and never put glass inside a
   `LazyColumn` / `LazyVerticalGrid` item.
+- One preset per size, never one preset for all: `DayTaleGlass.style` (panels,
+  16/32), `compact` (44dp discs, 11/22), `dock` (the 72dp pill, 18/36). A lens
+  throw is capped by the shape's radius — past it the outer ring folds through
+  the centre — so a preset is chosen by height, not by taste. Only the bend and
+  the frost may differ between presets; fill and rim stay identical.
+- Glass fill is one flat grey, never a vertical gradient: a gradient paints its
+  own fake top light and fights the refraction. Two alphas, one meaning:
+  `glassFillAlpha` (6%) over a captured backdrop so the bend has something to
+  bend, `fillAlpha` (16%) for the no-capture frost. The rim keeps its gradient —
+  that one *is* the highlight.
+- Lens numbers follow the upstream tutorial's ratio (band = height/4, throw =
+  height/2, blur small): 44dp → 11dp/22dp, panels → 16dp/32dp. Shrinking the
+  band while keeping a heavy blur is what made the bend invisible once already.
+- Glass "off" is not `Flat`: `resolveGlassTier` returns `Frosted` and
+  `blurRadiusOrBoosted` adds 1.8× blur, so the switch trades refraction for a
+  heavier frost. Only an API ≤ 30 device falls all the way back to the wash.
 - Glass only earns its cost where content passes underneath: on pure black there
-  is nothing to bend, so a surface there should be `Flat` instead. A floating bar
+  is nothing to bend, so a surface there should be `Flat` instead. The album's
+  moment list is the case the whole effect was tuned for — covers scroll under
+  the dock and the bend plus dispersion finally read. A floating bar
   needs its content in the same `GlassBackdropHost`'s `backdropContent` and
   scrolling beneath it — which is why the tab dock floats (`LocalDockInset`) over
   the grid rather than sitting in a `Scaffold` slot.

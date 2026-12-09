@@ -55,6 +55,7 @@ import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleMenu
 import top.luckysuxin.daytale.design.DayTaleMenuDivider
+import top.luckysuxin.daytale.design.LocalDockInset
 import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
@@ -237,7 +238,9 @@ fun TimelineScreen(
                 contentPadding = PaddingValues(
                     start = DayTaleDimens.screenPadding,
                     end = DayTaleDimens.screenPadding,
-                    bottom = 28.dp,
+                    // The dock floats over this grid too, so the last row has to
+                    // clear it the same way the album wall does.
+                    bottom = 28.dp + LocalDockInset.current,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),

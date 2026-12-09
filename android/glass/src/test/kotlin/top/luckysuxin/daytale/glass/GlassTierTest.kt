@@ -24,8 +24,15 @@ class GlassTierTest {
     }
 
     @Test
-    fun `setting off wins over a capable device`() {
-        assertEquals(GlassTier.Flat, resolveGlassTier(35, enabled = false))
+    fun `setting off keeps the blur and drops only refraction`() {
+        // "Off" means no bend, more frost — not the flat wash.
+        assertEquals(GlassTier.Frosted, resolveGlassTier(35, enabled = false))
+        assertEquals(GlassTier.Frosted, resolveGlassTier(31, enabled = false))
+    }
+
+    @Test
+    fun `setting off still falls flat where nothing can blur`() {
+        assertEquals(GlassTier.Flat, resolveGlassTier(30, enabled = false))
     }
 
     @Test
