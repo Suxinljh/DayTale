@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "DayTale"
 include(":app")
+include(":glass")

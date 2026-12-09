@@ -30,8 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +39,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.luckysuxin.daytale.glass.GlassSurface
 
 /**
  * The grouped-card surface: fill, hairline rim and the shared corner radius in
@@ -216,10 +215,12 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
 }
 
 /**
- * The circular chrome the iOS app wraps around icon buttons. Android has no
- * system glass effect, so this is the documented fallback: a translucent
- * vertical gradient with a brighter top rim, which reads as glass over photos
- * the way the reference design's discs do. Never a third-party blur.
+ * The circular chrome the iOS app wraps around icon buttons.
+ *
+ * Renders through [GlassSurface], so the look is decided by the nearest
+ * [GlassBackdropHost]: `Full`/`Frosted` where a backdrop exists, the translucent
+ * gradient otherwise. Outside a host (every screen as of M1) this is exactly the
+ * gradient disc it has always been.
  */
 @Composable
 fun GlassDisc(
@@ -228,30 +229,12 @@ fun GlassDisc(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Box(
+    GlassSurface(
+        shape = CircleShape,
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.05f),
-                    ),
-                ),
-            )
-            .border(
-                width = 0.8.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.06f),
-                    ),
-                ),
-                shape = CircleShape,
-            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
+        style = DayTaleGlass.style,
     ) {
         content()
     }
@@ -268,31 +251,17 @@ fun GlassGroup(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.05f),
-                    ),
-                ),
-            )
-            .border(
-                width = 0.8.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.06f),
-                    ),
-                ),
-                shape = CircleShape,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+    GlassSurface(
+        shape = CircleShape,
+        modifier = modifier.height(44.dp),
+        style = DayTaleGlass.style,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
 }
 
 /** One tap target inside a [GlassGroup]; square so the pair stays a capsule. */

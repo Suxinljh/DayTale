@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.luckysuxin.daytale.R
+import top.luckysuxin.daytale.glass.GlassSurfaceStyle
 
 /**
  * The only place colour values are written down, ported from
@@ -46,6 +47,27 @@ object DayTaleShapes {
 
 object DayTaleDimens {
     val screenPadding = 20.dp
+}
+
+/**
+ * Glass surface parameters, shared by every tier. A device falling back from
+ * `Full` to `Flat` changes only the rendering path, never these numbers — which is
+ * why the legacy gradient alphas live here too. See
+ * `docs/prd/V2.0-Android/Glass-Plan.md` §5.2.
+ */
+object DayTaleGlass {
+    val style = GlassSurfaceStyle(
+        fillTopAlpha = 0.16f,
+        fillBottomAlpha = 0.05f,
+        rimTopAlpha = 0.20f,
+        rimBottomAlpha = 0.06f,
+        rimWidth = 0.8.dp,
+        tintAlpha = 0.06f,
+        blurRadius = 16.dp,
+        refractionHeight = 12.dp,
+        refractionAmount = 24.dp,
+        chromaticAberration = true,
+    )
 }
 
 /**

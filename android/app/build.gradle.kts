@@ -41,6 +41,11 @@ val releaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPasswo
     .mapNotNull { keystoreProperties.getProperty(it)?.takeIf(String::isNotBlank) }
     .takeIf { it.size == 4 }
 
+// PoC-only knob: `-PglassPoc` exposes the tier cycle chip and the tier log so the
+// three renders can be compared on a real device before the settings screen
+// exists. Off by default and scheduled for removal in M4 (dependency: none).
+val glassPoc = providers.gradleProperty("glassPoc").orNull?.toBoolean() ?: false
+
 ksp {
     // Keep the schema JSON in the repo: it is the input for every future
     // migration and the only proof of what a shipped version wrote to disk.
@@ -78,10 +83,12 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("String", "API_BASE_URL", "\"$debugBaseUrl\"")
+            buildConfigField("boolean", "GLASS_POC", "$glassPoc")
         }
         release {
             isMinifyEnabled = false
             buildConfigField("String", "API_BASE_URL", "\"$releaseBaseUrl\"")
+            buildConfigField("boolean", "GLASS_POC", "$glassPoc")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Null when keystore.properties is absent — the APK is then unsigned.
             signingConfig = signingConfigs.findByName("release")
@@ -110,6 +117,8 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":glass"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
