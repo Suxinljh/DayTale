@@ -52,11 +52,10 @@ fun BackupBadge(
         }
     }
 
-    // Same glass and the same 44dp disc as every other top-bar control — the badge
-    // sat on `Raised` for its first two versions, which made the one cloud on the
-    // page the only button that did not refract. The glyph runs a shade smaller than
-    // the 20dp outline icons beside it (back / add / menu): a filled cloud fills its
-    // box edge to edge, so equal dp would have read as a bigger button.
+    // Same 44dp disc and the same 20dp glyph as the 添加 disc on 我的相册: the one
+    // cloud on the page used to draw at 18dp, which made the badge read a size
+    // smaller than every other top-bar control. The badge sat on `Raised` for its
+    // first two versions, which also made it the only button that did not refract.
     GlassDisc(
         modifier = modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
         onClick = onClick,
@@ -67,15 +66,14 @@ fun BackupBadge(
             tint = DayTaleColors.Ink.copy(
                 alpha = if (mode == BackupBadgeMode.Running) pulseAlpha else 1f,
             ),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
 
 /**
  * One Phosphor cloud per answer, so the badge reads at a glance. Filled, not
- * outlined: at 18dp the hairline weight of the regular set disappeared against
- * the black page and the badge looked like a smudge.
+ * outlined: the regular set's hairline weight disappears against the black page.
  */
 private fun BackupBadgeMode.icon(): ImageVector = when (this) {
     BackupBadgeMode.Running, BackupBadgeMode.Waiting -> PhosphorIcons.CloudArrowUpFill

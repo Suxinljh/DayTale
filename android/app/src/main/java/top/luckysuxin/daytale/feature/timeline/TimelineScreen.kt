@@ -60,6 +60,8 @@ import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.EmptyState
 import top.luckysuxin.daytale.design.ErrorState
 import top.luckysuxin.daytale.design.GlassDisc
+import top.luckysuxin.daytale.design.GlassGroup
+import top.luckysuxin.daytale.design.GlassGroupAction
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.common.containerViewModel
@@ -88,6 +90,7 @@ fun TimelineScreen(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showingDrift by remember { mutableStateOf(false) }
+    var albumMenuOpen by remember { mutableStateOf(false) }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val detail by viewModel.album.collectAsStateWithLifecycle()
     val backupStatus by container.autoBackup.status.collectAsStateWithLifecycle()
@@ -155,20 +158,37 @@ fun TimelineScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            GlassDisc(onClick = onCreate) {
-                Icon(
-                    imageVector = PhosphorIcons.Plus,
-                    contentDescription = null,
-                    tint = DayTaleColors.Ink,
-                    modifier = Modifier.size(20.dp),
+            // Add and the album menu are peers, so they share one capsule — the
+            // same pair the moment page wears for its 时间线 switch and menu. Two
+            // separate discs on a bar this short read as two toolbars.
+            Box {
+                GlassGroup {
+                    GlassGroupAction(onClick = onCreate) {
+                        Icon(
+                            imageVector = PhosphorIcons.Plus,
+                            contentDescription = "添加瞬间",
+                            tint = DayTaleColors.Ink,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    GlassGroupAction(onClick = { albumMenuOpen = true }) {
+                        Icon(
+                            imageVector = PhosphorIcons.DotsThree,
+                            contentDescription = "相册操作",
+                            tint = DayTaleColors.Ink,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                AlbumMenu(
+                    expanded = albumMenuOpen,
+                    onDismiss = { albumMenuOpen = false },
+                    featured = detail.featured,
+                    onEdit = onEditAlbum,
+                    onToggleFeatured = viewModel::toggleFeatured,
+                    onDelete = viewModel::deleteAlbum,
                 )
             }
-            AlbumMenu(
-                featured = detail.featured,
-                onEdit = onEditAlbum,
-                onToggleFeatured = viewModel::toggleFeatured,
-                onDelete = viewModel::deleteAlbum,
-            )
         }
 
         actionError?.let { message ->
@@ -340,7 +360,12 @@ private fun entryKey(entry: TimelineEntry): String = when (entry) {
 /**
  * A moment tile. The cover is a stack on the paper background rather than a
  * filled card, so the grid reads as photos pinned to the page (`MomentCard` on
- * iOS). The date is the eyebrow and the primary sort key, so it sits first.
+ * iOS).
+ *
+ * Two lines under the cover: the title, then the date and the count as one meta
+ * line. The date used to be an eyebrow above the title, which made every tile
+ * three lines tall and pushed the covers apart for information the timeline is
+ * already sorted by.
  */
 @Composable
 private fun MomentCard(
@@ -377,16 +402,8 @@ private fun MomentCard(
             }
         }
         Text(
-            text = eventDate,
-            modifier = Modifier.padding(top = 11.dp),
-            fontSize = 10.sp,
-            letterSpacing = 1.4.sp,
-            color = DayTaleColors.Muted,
-            maxLines = 1,
-        )
-        Text(
             text = title,
-            modifier = Modifier.padding(top = 5.dp),
+            modifier = Modifier.padding(top = 11.dp),
             fontSize = 17.sp,
             letterSpacing = (-0.2).sp,
             fontWeight = FontWeight.Medium,
@@ -395,10 +412,13 @@ private fun MomentCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = "$photoCount 张照片",
-            modifier = Modifier.padding(top = 6.dp),
+            text = listOf(eventDate.replace("-", "."), "$photoCount 张照片")
+                .joinToString(" · "),
+            modifier = Modifier.padding(top = 5.dp),
             fontSize = 11.sp,
             color = DayTaleColors.Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -406,40 +426,31 @@ private fun MomentCard(
 /** The album's own actions, the same four the iOS toolbar menu offers. */
 @Composable
 private fun AlbumMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
     featured: Boolean,
     onEdit: () -> Unit,
     onToggleFeatured: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
 
-    Box {
-        GlassDisc(onClick = { open = true }) {
-            Icon(
-                imageVector = PhosphorIcons.DotsThree,
-                contentDescription = null,
-                tint = DayTaleColors.Ink,
-                modifier = Modifier.size(18.dp),
-            )
+    DayTaleMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DayTaleMenuItem(text = "编辑相册", icon = PhosphorIcons.PencilSimple) {
+            onDismiss()
+            onEdit()
         }
-        DayTaleMenu(expanded = open, onDismissRequest = { open = false }) {
-            DayTaleMenuItem(text = "编辑相册", icon = PhosphorIcons.PencilSimple) {
-                open = false
-                onEdit()
-            }
-            DayTaleMenuItem(
-                text = if (featured) "取消精选" else "设为精选",
-                icon = if (featured) PhosphorIcons.StarFill else PhosphorIcons.Star,
-            ) {
-                open = false
-                onToggleFeatured()
-            }
-            DayTaleMenuDivider()
-            DayTaleMenuItem(text = "删除相册", icon = PhosphorIcons.Trash, danger = true) {
-                open = false
-                confirmingDelete = true
-            }
+        DayTaleMenuItem(
+            text = if (featured) "取消精选" else "设为精选",
+            icon = if (featured) PhosphorIcons.StarFill else PhosphorIcons.Star,
+        ) {
+            onDismiss()
+            onToggleFeatured()
+        }
+        DayTaleMenuDivider()
+        DayTaleMenuItem(text = "删除相册", icon = PhosphorIcons.Trash, danger = true) {
+            onDismiss()
+            confirmingDelete = true
         }
     }
 

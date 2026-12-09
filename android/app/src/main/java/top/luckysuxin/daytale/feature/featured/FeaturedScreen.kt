@@ -428,18 +428,6 @@ private fun FeaturedScreen(
                                     height = (bandHeight - 180.dp)
                                         .coerceAtMost(stripHeight)
                                         .coerceAtLeast(140.dp),
-                                    onOpen = { strip ->
-                                        val entry = state.entries.firstOrNull {
-                                            it.id == strip.id
-                                        }
-                                        when (entry) {
-                                            is TimelineEntry.Local ->
-                                                onOpenLocal(entry.record.localId)
-                                            is TimelineEntry.Cloud ->
-                                                onOpenCloud(entry.moment)
-                                            null -> Unit
-                                        }
-                                    },
                                     insertAfterId = insertAnchorId,
                                     slotContentVisible = slotContentVisible,
                                     scrollEnabled = insertAnchorId == null,
@@ -494,7 +482,7 @@ private fun FeaturedScreen(
                                                     null -> Unit
                                                 }
                                             },
-                                        ) { EyeGlyph() }
+                                        ) { EyeGlyph(glyphSize = 20.dp) }
                                         SquareAction(
                                             label = "添加",
                                             enabled = state.activeAlbum != null,
@@ -502,7 +490,7 @@ private fun FeaturedScreen(
                                             modifier = Modifier.onGloballyPositioned {
                                                 buttonRect = it.boundsInWindow()
                                             },
-                                        ) { AddGlyph() }
+                                        ) { AddGlyph(glyphSize = 20.dp) }
                                     }
                                 }
                             }
@@ -681,6 +669,11 @@ private fun CancelAddButton(onClick: () -> Unit) {
     }
 }
 
+/**
+ * One of the two actions under the reel: a light grey tile, no rim, no glass. It
+ * is the only chrome on the page that sits on the paper rather than over a photo,
+ * so a hairline would read as a drawn box; the fill alone is enough to find it.
+ */
 @Composable
 private fun SquareAction(
     label: String,
@@ -694,7 +687,6 @@ private fun SquareAction(
             .size(46.dp)
             .clip(RoundedCornerShape(13.dp))
             .background(DayTaleColors.Raised)
-            .border(1.dp, DayTaleColors.Line, RoundedCornerShape(13.dp))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

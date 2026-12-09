@@ -1,5 +1,6 @@
 package top.luckysuxin.daytale.feature.cloud
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,17 +26,28 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import top.luckysuxin.daytale.core.model.PhotoAsset
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.RemotePhoto
+import top.luckysuxin.daytale.design.SpotlightReach
+import top.luckysuxin.daytale.design.SpotlightScrimReach
+import top.luckysuxin.daytale.design.spotlightOpacity
+import top.luckysuxin.daytale.design.spotlightScale
+import top.luckysuxin.daytale.design.spotlightScrim
 
 /** The two silhouettes of a cloud moment: masonry grid and horizontal film. */
 enum class CloudLayout { GRID, FILM }
@@ -105,6 +117,12 @@ fun CloudPhotoGrid(
  * fixed strip height, and a flick always lands a frame dead-centre instead of
  * between two. The row is centred in whatever space the header leaves, which is
  * what fixed the "one small row pinned to the top of a black page" look.
+ *
+ * The focus treatment is the featured reel's, read off the same shared curve: the
+ * centre frame is the subject, its neighbours shrink to 58 % and drop to 42 %
+ * opacity, and a black scrim with a much shorter reach darkens everything off
+ * centre. Without it the 时间线 was three equally lit photos and the row had no
+ * subject at all.
  */
 @Composable
 fun CloudPhotoFilm(
@@ -118,12 +136,26 @@ fun CloudPhotoFilm(
         contentAlignment = Alignment.Center,
     ) {
         val viewport = maxWidth
+        val density = LocalDensity.current
         val maxFrameWidth = viewport * 0.7f
         val edge = ((viewport - maxFrameWidth) / 2).coerceAtLeast(16.dp)
         val state = rememberLazyListState()
         val fling = rememberSnapFlingBehavior(
             SnapLayoutInfoProvider(state, SnapPosition.Center),
         )
+        // Distance from the middle for the visible window only, so scale, opacity
+        // and scrim take one number and cannot drift out of step.
+        val distances by remember {
+            derivedStateOf {
+                val layout = state.layoutInfo
+                val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+                layout.visibleItemsInfo.associate { info ->
+                    info.key to abs(info.offset + info.size / 2f - center)
+                }
+            }
+        }
+        val reachPx = with(density) { SpotlightReach.toPx() }
+        val scrimReachPx = with(density) { SpotlightScrimReach.toPx() }
         LazyRow(
             state = state,
             modifier = Modifier.fillMaxSize(),
@@ -136,17 +168,37 @@ fun CloudPhotoFilm(
                 val ratio = asset.aspect()
                 val width = (FilmHeight * ratio).coerceAtMost(maxFrameWidth)
                 val height = (width / ratio).coerceAtMost(FilmHeight)
-                RemotePhoto(
-                    url = asset.thumbnailUrl,
-                    width = width,
+                val distance = distances[asset.id] ?: reachPx
+                Box(
                     modifier = Modifier
                         .width(width)
                         .height(height)
+                        .graphicsLayer {
+                            val scale = spotlightScale(distance, reachPx)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = spotlightOpacity(distance, reachPx)
+                        }
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onOpen(index) },
-                    contentScale = ContentScale.Fit,
-                    background = Color.Black,
-                )
+                ) {
+                    RemotePhoto(
+                        url = asset.thumbnailUrl,
+                        width = width,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        background = Color.Black,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Color.Black.copy(
+                                    alpha = spotlightScrim(distance, scrimReachPx),
+                                ),
+                            ),
+                    )
+                }
             }
         }
     }

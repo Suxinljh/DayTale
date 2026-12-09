@@ -44,12 +44,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import kotlin.math.exp
 import top.luckysuxin.daytale.design.CoverImage
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.LocalPhoto
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.RemotePhoto
+import top.luckysuxin.daytale.design.SpotlightReach
+import top.luckysuxin.daytale.design.SpotlightScrimReach
+import top.luckysuxin.daytale.design.spotlightOpacity
+import top.luckysuxin.daytale.design.spotlightScale
+import top.luckysuxin.daytale.design.spotlightScrim
 
 /** One frame of the strip; either a local record or a cloud row. */
 data class StripMoment(
@@ -71,6 +75,10 @@ data class StripMoment(
  * always lands a frame in focus rather than between two. The insert slot is a
  * real item in the list, not an overlay, so the reel scrolls it into focus the
  * same way it scrolls a moment.
+ *
+ * The frames are a viewfinder, not a door: only the 查看 button under the reel
+ * opens the focused moment, so a scrub across the film cannot land on a page the
+ * user never asked for.
  */
 @Composable
 fun FilmStrip(
@@ -79,7 +87,6 @@ fun FilmStrip(
     onFocusChange: (String) -> Unit,
     height: Dp,
     modifier: Modifier = Modifier,
-    onOpen: (StripMoment) -> Unit = {},
     insertAfterId: String? = null,
     slotContentVisible: Boolean = false,
     scrollEnabled: Boolean = true,
@@ -144,8 +151,8 @@ fun FilmStrip(
                 }
             }
         }
-        val reachPx = with(density) { REACH.toPx() }
-        val scrimReachPx = with(density) { SCRIM_REACH.toPx() }
+        val reachPx = with(density) { SpotlightReach.toPx() }
+        val scrimReachPx = with(density) { SpotlightScrimReach.toPx() }
         val focusedKey by remember {
             derivedStateOf {
                 val nearest = layoutInfo.visibleItemsInfo.minByOrNull { info ->
@@ -236,16 +243,13 @@ fun FilmStrip(
                         .width(with(density) { width.toDp() })
                         .height(with(density) { frameHeight.toDp() })
                         .graphicsLayer {
-                            val scale = scaleAt(distance, reachPx)
+                            val scale = spotlightScale(distance, reachPx)
                             scaleX = scale
                             scaleY = scale
-                            alpha = opacityAt(distance, reachPx)
+                            alpha = spotlightOpacity(distance, reachPx)
                         }
                         .clip(RoundedCornerShape(16.dp))
-                        .background(DayTaleColors.Raised)
-                        // The frame itself is the way into the moment, as on iOS;
-                        // the 查看 button was the only route before.
-                        .clickable { onOpen(moment) },
+                        .background(DayTaleColors.Raised),
                 ) {
                     when (val cover = moment.cover) {
                         is CoverImage.Local -> LocalPhoto(
@@ -270,7 +274,7 @@ fun FilmStrip(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                Color.Black.copy(alpha = scrimAt(distance, scrimReachPx)),
+                                Color.Black.copy(alpha = spotlightScrim(distance, scrimReachPx)),
                             ),
                     )
                 }
@@ -285,10 +289,10 @@ fun FilmStrip(
                             .height(with(density) { (heightPx * 0.92f).toDp() })
                             .graphicsLayer {
                                 val distance = distances[slotKey] ?: heightPx
-                                val scale = scaleAt(distance, reachPx)
+                                val scale = spotlightScale(distance, reachPx)
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = opacityAt(distance, reachPx)
+                                alpha = spotlightOpacity(distance, reachPx)
                             }
                             .clip(RoundedCornerShape(16.dp))
                             .background(DayTaleColors.Raised.copy(alpha = 0.55f))
@@ -346,32 +350,9 @@ private suspend fun centerItem(state: LazyListState, index: Int) {
 }
 
 /**
- * The depth curve from `MomentStrip.swift`: distance decays exponentially with a
- * 700pt reach, and size and opacity stop at 58 % / 42 %. A frame therefore keeps
- * receding as it travels instead of parking one step behind the focus.
+ * The depth curve from `MomentStrip.swift` lives in [top.luckysuxin.daytale.design.SpotlightReach]:
+ * the reel and the moment's 时间线 read the same numbers.
  */
-private val REACH = 700.dp
-private val SCRIM_REACH = 60.dp
-private const val MIN_SCALE = 0.58f
-private const val MIN_OPACITY = 0.42f
-private const val SCRIM_MAX = 0.82f
-
-private fun near(distance: Float, reach: Float): Float = exp(-distance / reach)
-
-private fun scaleAt(distance: Float, reach: Float): Float =
-    MIN_SCALE + (1f - MIN_SCALE) * near(distance, reach)
-
-private fun opacityAt(distance: Float, reach: Float): Float =
-    MIN_OPACITY + (1f - MIN_OPACITY) * near(distance, reach)
-
-/**
- * The spotlight's black scrim, on the same distance but a much shorter reach than
- * the falloff, so the neighbour right beside the focus is already deep behind the
- * light rather than merely one step back.
- */
-private fun scrimAt(distance: Float, reach: Float): Float =
-    if (distance <= 0f) 0f else SCRIM_MAX * (1f - exp(-distance / reach))
-
 private fun StripMoment.ratio(): Float =
     if (coverWidth != null && coverHeight != null && coverHeight > 0) {
         (coverWidth.toFloat() / coverHeight).coerceIn(0.45f, 2.4f)
@@ -388,22 +369,22 @@ private fun frameWidth(moment: StripMoment, viewport: Float, heightPx: Float): F
     }.coerceAtLeast(heightPx * 0.42f)
 }
 
-/** The 添加 plus, filled like the rest of the icon set — no hairline outline. */
+/** The 添加 plus, in the outline set like every other top-bar and action glyph. */
 @Composable
 fun AddGlyph(modifier: Modifier = Modifier, glyphSize: Dp = 18.dp, color: Color = DayTaleColors.Ink) {
     Icon(
-        imageVector = PhosphorIcons.PlusFill,
+        imageVector = PhosphorIcons.Plus,
         contentDescription = null,
         tint = color,
         modifier = modifier.size(glyphSize),
     )
 }
 
-/** The 查看 eye, filled: the outlined eye read as a drawn ring, not a glyph. */
+/** The 查看 eye, outlined: the page's actions are drawn, not filled. */
 @Composable
 fun EyeGlyph(modifier: Modifier = Modifier, glyphSize: Dp = 20.dp, color: Color = DayTaleColors.Ink) {
     Icon(
-        imageVector = PhosphorIcons.EyeFill,
+        imageVector = PhosphorIcons.Eye,
         contentDescription = null,
         tint = color,
         modifier = modifier.size(glyphSize),
