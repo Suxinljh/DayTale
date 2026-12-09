@@ -75,6 +75,9 @@ run("pnpm", [
   `${BUCKET}/${objectKey}`,
   `--file=${APK}`,
   "--content-type=application/vnd.android.package-archive",
+  // Wrangler 4 writes to the local R2 simulator unless told otherwise — which
+  // would "publish" a build that no deployed Worker can ever read.
+  "--remote",
 ]);
 
 const sql = `
