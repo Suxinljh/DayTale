@@ -8,24 +8,34 @@ import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import top.luckysuxin.daytale.glass.GlassPatchRegistry
 import top.luckysuxin.daytale.glass.backdrop.internal.recordLayer
 
-fun Modifier.layerBackdrop(backdrop: LayerBackdrop): Modifier =
-    this then LayerBackdropElement(backdrop)
+/**
+ * Records the host's content into [backdrop] and puts the frost on that layer.
+ *
+ * The `RenderEffect` has to be attached here, right after the record, rather than by
+ * whoever replays the layer: mutations made to a layer after it was recorded are
+ * dropped by this renderer, so a blur set at replay time never reaches the screen.
+ */
+fun Modifier.layerBackdrop(
+    backdrop: LayerBackdrop,
+    patches: GlassPatchRegistry? = null,
+): Modifier = this then LayerBackdropElement(backdrop, patches)
 
 private class LayerBackdropElement(
-    val backdrop: LayerBackdrop
+    val backdrop: LayerBackdrop,
+    val patches: GlassPatchRegistry?,
 ) : ModifierNodeElement<LayerBackdropNode>() {
 
-    override fun create(): LayerBackdropNode {
-        return LayerBackdropNode(backdrop)
-    }
+    override fun create(): LayerBackdropNode = LayerBackdropNode(backdrop, patches)
 
     override fun update(node: LayerBackdropNode) {
         if (node.backdrop != backdrop) {
             node.backdrop.layerCoordinates = null
             node.backdrop = backdrop
         }
+        node.patches = patches
         node.invalidateDraw()
     }
 
@@ -37,24 +47,25 @@ private class LayerBackdropElement(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is LayerBackdropElement) return false
-
         if (backdrop != other.backdrop) return false
-
+        if (patches !== other.patches) return false
         return true
     }
 
-    override fun hashCode(): Int {
-        return backdrop.hashCode()
-    }
+    override fun hashCode(): Int = 31 * backdrop.hashCode() + (patches?.hashCode() ?: 0)
 }
 
 private class LayerBackdropNode(
-    var backdrop: LayerBackdrop
+    var backdrop: LayerBackdrop,
+    var patches: GlassPatchRegistry?,
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        recordLayer(this@LayerBackdropNode, backdrop.graphicsLayer) { backdrop.onDraw(this@draw) }
+        val layer = backdrop.graphicsLayer
+        recordLayer(this@LayerBackdropNode, layer) {
+            backdrop.onDraw(this@draw)
+        }
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {

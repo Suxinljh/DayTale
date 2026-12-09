@@ -10,8 +10,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import top.luckysuxin.daytale.glass.backdrop.Backdrop
@@ -55,6 +60,22 @@ fun GlassBackdropHost(
     }
 
     val backdrop = rememberLayerBackdrop()
+    val patches = remember { GlassPatchRegistry() }
+
+    // The frost lives on the capture itself, not on the replay: this renderer drops a
+    // `RenderEffect` attached to a layer after it was recorded, so it has to be in
+    // place before every record — set here, on the layer that outlives the frame.
+    val patchDensity = LocalDensity.current
+    SideEffect {
+        val radius = with(patchDensity) {
+            GlassSurfaceStyle.Dock.blurRadiusOrBoosted(GlassSettings.enabled).toPx()
+        }
+        backdrop.graphicsLayer.renderEffect = if (tier == GlassTier.Flat || radius <= 0f) {
+            null
+        } else {
+            BlurEffect(radius, radius, TileMode.Clamp)
+        }
+    }
     Box(modifier) {
         // At Flat nothing can consume the capture, so don't pay for it: the capture
         // is a full-screen layer record on every frame, which is exactly the cost a
@@ -62,15 +83,22 @@ fun GlassBackdropHost(
         Box(
             Modifier
                 .matchParentSize()
-                .then(if (tier == GlassTier.Flat) Modifier else Modifier.layerBackdrop(backdrop)),
+                .then(
+                    if (tier == GlassTier.Flat) {
+                        Modifier
+                    } else {
+                        Modifier.layerBackdrop(backdrop, patches)
+                    },
+                ),
         ) {
             backdropContent()
         }
         CompositionLocalProvider(
             LocalGlassBackdrop provides backdrop,
+            LocalGlassPatches provides patches,
             LocalGlassTier provides tier,
         ) {
-            Box(Modifier.matchParentSize()) {
+            Box(Modifier.matchParentSize().glassPatches(patches, backdrop)) {
                 content()
             }
         }

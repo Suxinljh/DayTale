@@ -178,6 +178,13 @@ cd android
   throw is capped by the shape's radius — past it the outer ring folds through
   the centre — so a preset is chosen by height, not by taste. Only the bend and
   the frost may differ between presets; fill and rim stay identical.
+- The frost is a single host capture with the `RenderEffect` attached to the layer in
+  `GlassBackdropHost`'s `SideEffect`, before each frame's record. This renderer drops a
+  `RenderEffect` (and a `translate`) applied at replay time, so a surface never blurs its
+  own slice: it registers geometry (`GlassPatch`), and `Modifier.glassPatches` clips the
+  capture to each shape in host coordinates before the chrome draws. Recording must go
+  through the vendored `recordLayer`; a direct `GraphicsLayer.record` does not paint
+  `drawContent()` into the layer.
 - Glass fill is one flat grey, never a vertical gradient: a gradient paints its
   own fake top light and fights the refraction. Two alphas, one meaning:
   `glassFillAlpha` (6%) over a captured backdrop so the bend has something to
