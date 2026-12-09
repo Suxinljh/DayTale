@@ -65,19 +65,24 @@ struct SettingsView: View {
 
     // MARK: - Sections
 
-    /// Identity in one line: who you are on the left, how you sign in on the right.
+    /// Identity in one card: the drawn avatar, then who you are over how you
+    /// sign in. The avatar is generated from the account id, so it is the same
+    /// picture on Android and here, and it never changes between launches.
     private var profileCard: some View {
         HStack(spacing: 12) {
-            Text(displayName)
-                .font(.text(.subheadline).weight(.medium))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
+            DayTaleAvatar(seed: currentUser?.id ?? "", size: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(displayName)
+                    .font(.text(.subheadline).weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Text(currentUser?.email ?? "—")
+                    .font(.text(.caption))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             Spacer(minLength: 8)
-            Text(currentUser?.email ?? "—")
-                .font(.text(.caption))
-                .foregroundStyle(Theme.muted)
-                .lineLimit(1)
-                .truncationMode(.middle)
         }
         .padding(16)
         .background(Theme.raised)
@@ -334,12 +339,14 @@ struct SettingsView: View {
         return nil
     }
 
-    /// Accounts registered by email code get the local part as their name, so
-    /// the fallback keeps the left side from rendering an empty label.
+    /// Accounts registered by email code arrive with no name, so the card shows
+    /// a nickname built from the account id — stable per account, and the same
+    /// one the Android client shows — instead of the email's local part, which
+    /// is already the line underneath.
     private var displayName: String {
         if let name = currentUser?.name, !name.isEmpty { return name }
-        let email = currentUser?.email ?? ""
-        return email.split(separator: "@").first.map(String.init) ?? "—"
+        guard let id = currentUser?.id, !id.isEmpty else { return "—" }
+        return Nickname.of(id)
     }
 
     private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
