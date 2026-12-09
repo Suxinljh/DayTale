@@ -494,7 +494,10 @@ fun LinkRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                // Row titles are Regular, matching the 液态玻璃 switch row they sit
+                // next to. `titleMedium` carries Medium, and a settings list where
+                // one title is a step heavier reads as a different component.
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
                 color = when {
                     !enabled -> DayTaleColors.Muted
                     danger -> DayTaleColors.Danger
