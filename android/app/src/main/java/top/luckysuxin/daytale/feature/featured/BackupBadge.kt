@@ -46,9 +46,18 @@ fun BackupBadge(
     )
     val bounce = remember { Animatable(1f) }
     LaunchedEffect(mode) {
-        if (mode == BackupBadgeMode.Success || mode == BackupBadgeMode.Failure) {
-            bounce.snapTo(1.32f)
-            bounce.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+        when (mode) {
+            // A finished or failed run bounces once.
+            BackupBadgeMode.Success, BackupBadgeMode.Failure -> {
+                bounce.snapTo(1.32f)
+                bounce.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+            }
+            // Everything else rests at the disc's real size. Without this branch a
+            // bounce that is interrupted — the first frame of a launch reports
+            // Success before the saved settings load, then flips to Off — leaves
+            // the Animatable frozen at 1.32, and the badge draws a third larger
+            // than every other 44dp disc on the page, permanently.
+            else -> bounce.snapTo(1f)
         }
     }
 
