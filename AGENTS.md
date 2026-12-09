@@ -76,6 +76,7 @@ Success `{ data, meta? }`; failure `{ error: { code, message, details } }`.
 - Error codes come from the fixed table in Technical-Spec §9 — do not invent new ones.
 - **`userId` comes only from the verified session** written by the `requireUser` middleware (`c.get("user").id`). Never read a user identifier from body or query.
 - Missing, soft-deleted, or not-owned resources all return **404**, not 403 — 403 would leak existence.
+- **`/app/*` is the only public area**: `worker/routes/releases.ts` serves the Android update manifest and streams the APK out of the private R2 bucket. It sits outside `/api` (no session, no `requireUser`), and an APK is reachable only through a published `app_releases` row — never by naming an object key.
 - Error responses and logs must never contain R2 secrets, full presigned URLs or internal stack traces. Log structured JSON: `console.error(JSON.stringify({ event, requestId, ... }))`.
 
 ## 6. Data and Storage
@@ -189,7 +190,7 @@ cd android
   own fake top light and fights the refraction. Two alphas, one meaning:
   `glassFillAlpha` (6%) over a captured backdrop so the bend has something to
   bend, `fillAlpha` (16%) for the no-capture frost. The rim keeps its gradient —
-  that one *is* the highlight.
+  that one _is_ the highlight.
 - Lens numbers follow the upstream tutorial's ratio (band = height/4, throw =
   height/2, blur small): 44dp → 11dp/22dp, panels → 16dp/32dp. Shrinking the
   band while keeping a heavy blur is what made the bend invisible once already.
@@ -218,3 +219,11 @@ cd android
   staging files under `filesDir/staging` are the retry source — never delete
   them on failure. Room v2 adds `PhotoRef.failureReason` via `MIGRATION_1_2`;
   local rows are the user's only copy until publish succeeds.
+- Side-load updates: `core/update/` checks `GET /app/latest`, downloads into
+  `externalFilesDir/updates` (never `cacheDir` — the system may evict it between
+  download and install), verifies the manifest SHA-256, then hands the file to
+  the system installer via FileProvider. Publishing is
+  `node scripts/publish-android.mjs "说明"` (APK → R2, row → `app_releases`);
+  it needs `pnpm deploy` for `/app/*` to exist and `versionCode` bumped by hand.
+  A different signing key makes the update install fail with
+  `INSTALL_FAILED_UPDATE_INCOMPATIBLE` — uninstall first, and back up to cloud.

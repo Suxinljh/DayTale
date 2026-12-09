@@ -91,6 +91,7 @@ fun SettingsTab(
     var stack by remember { mutableStateOf<List<SettingsRoute>>(listOf(SettingsRoute.Page)) }
     var showSignOut by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
+    var showUpdate by remember { mutableStateOf(false) }
 
     // Device-local, so it is read here rather than from the account settings payload.
     val glassEnabled by container.glassPrefs.enabled.collectAsStateWithLifecycle(initialValue = true)
@@ -130,6 +131,7 @@ fun SettingsTab(
             onOpenCache = { push(SettingsRoute.Cache) },
             onOpenTrash = { push(SettingsRoute.Trash) },
             onOpenPassword = { showPassword = true },
+            onOpenUpdate = { showUpdate = true },
             onOpenDeletion = { push(SettingsRoute.Deletion) },
             onSignOut = { showSignOut = true },
             modifier = modifier,
@@ -138,6 +140,10 @@ fun SettingsTab(
         SettingsRoute.Cache -> CacheScreen(onBack = ::pop, modifier = modifier)
         SettingsRoute.Trash -> TrashScreen(onBack = ::pop, modifier = modifier)
         SettingsRoute.Deletion -> AccountDeletionScreen(onBack = ::pop, modifier = modifier)
+    }
+
+    if (showUpdate) {
+        UpdateSheet(onDismiss = { showUpdate = false })
     }
 
     if (showPassword) {
@@ -195,6 +201,7 @@ private fun SettingsHome(
     onOpenCache: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenPassword: () -> Unit,
+    onOpenUpdate: () -> Unit,
     onOpenDeletion: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
@@ -204,6 +211,8 @@ private fun SettingsHome(
     val autoEnabled by container.backupSettings.autoBackupEnabled
         .collectAsStateWithLifecycle(initialValue = true)
     var cacheBytes by remember { mutableLongStateOf(0L) }
+    // Filled by the one silent check MainScreen runs at launch; null until then.
+    val pendingUpdate by container.updateCenter.latest.collectAsStateWithLifecycle()
 
     // Runs again whenever the hub re-enters composition — i.e. on every return
     // from cache or trash — so the figures are never a stale snapshot.
@@ -449,6 +458,20 @@ private fun SettingsHome(
                 style = MaterialTheme.typography.labelSmall,
                 color = DayTaleColors.Danger,
                 modifier = Modifier.clickable { vm.clearError() },
+            )
+        }
+
+        SectionHeader(title = "关于", modifier = Modifier.padding(top = 10.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cardSurface(edge = false),
+        ) {
+            LinkRow(
+                title = "检查更新",
+                trailing = pendingUpdate?.let { "可更新 ${it.versionName}" }
+                    ?: "v${BuildConfig.VERSION_NAME}",
+                onClick = onOpenUpdate,
             )
         }
 

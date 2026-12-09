@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,6 +48,7 @@ import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.albums.AlbumsTab
 import top.luckysuxin.daytale.feature.featured.FeaturedTab
 import top.luckysuxin.daytale.feature.settings.SettingsTab
+import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.glass.GlassBackdropHost
 import top.luckysuxin.daytale.glass.GlassSettings
 import top.luckysuxin.daytale.glass.GlassSurface
@@ -98,6 +100,14 @@ fun MainScreen(
     // A pushed page reports `chromeHidden` and may run a host of its own, so the
     // capture stops there rather than being paid twice.
     val chromeTier = if (dockVisible) GlassSettings.resolve() else GlassTier.Flat
+
+    // One quiet check per process, so the settings row can say 可更新 without the
+    // page asking again. A failure here is not worth a banner: the user can ask
+    // explicitly from 设置 → 检查更新, and that path does show the error.
+    val container = appContainer()
+    LaunchedEffect(Unit) {
+        runCatching { container.updateCenter.refresh() }
+    }
 
     CompositionLocalProvider(LocalDockInset provides dockInset) {
         GlassBackdropHost(

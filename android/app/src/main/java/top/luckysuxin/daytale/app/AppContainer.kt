@@ -24,6 +24,9 @@ import top.luckysuxin.daytale.core.backup.ImageNormalizer
 import top.luckysuxin.daytale.core.networking.ApiClient
 import top.luckysuxin.daytale.core.support.GlassPreferences
 import top.luckysuxin.daytale.core.support.OfflineCache
+import top.luckysuxin.daytale.core.update.ApkDownloader
+import top.luckysuxin.daytale.core.update.UpdateCenter
+import top.luckysuxin.daytale.core.update.UpdateService
 
 /**
  * Manual dependency container, the counterpart of `AppModel`'s `init`.
@@ -50,6 +53,17 @@ class AppContainer(context: Context) {
 
     /** Signed `/img` URLs; set at sign-in, cleared with the session. */
     val accessUrls = AccessUrlStore(client)
+
+    /**
+     * Side-load updates. The manifest is public, so this needs no session; the
+     * APK lands in external files, which is what the FileProvider exposes.
+     */
+    val updateCenter = UpdateCenter(UpdateService(client))
+
+    val updateDownloads = ApkDownloader(
+        http = client.http,
+        directory = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates"),
+    )
 
     val images = ImagePipeline(
         client = client.http,

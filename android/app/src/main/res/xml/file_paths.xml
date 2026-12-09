@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shared photos only: the cache subdirectory the export helper writes into. -->
+<!-- The two directories DayTale lends to other apps: exported photos (cache)
+     and downloaded update APKs handed to the system installer. -->
 <paths>
     <cache-path name="share" path="DayTaleShare/" />
+    <!-- Downloaded update APKs, handed to the system installer one at a time. -->
+    <external-files-path name="updates" path="updates/" />
+    <files-path name="updates_internal" path="updates/" />
 </paths>

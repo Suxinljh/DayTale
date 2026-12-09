@@ -250,3 +250,37 @@ export type AssetRow = typeof assets.$inferSelect;
 export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;
 
 export type DeploymentRow = typeof deployments.$inferSelect;
+
+/**
+ * Published native builds. One row per build; the Worker answers `/app/latest`
+ * from the newest published row and streams the APK out of R2.
+ *
+ * Rows are written by `scripts/publish-android.mjs` after a release APK is
+ * built — never by the app, which only reads. `revokedAt` is the escape hatch
+ * for a bad upload: the row stays for history, but stops being offered.
+ */
+export const appReleases = sqliteTable(
+  "app_releases",
+  {
+    /** `android-<versionCode>`, so a re-publish of the same build overwrites. */
+    id: text("id").primaryKey(),
+    platform: text("platform").notNull().default("android"),
+    channel: text("channel").notNull().default("stable"),
+    versionCode: integer("version_code").notNull(),
+    versionName: text("version_name").notNull(),
+    /** R2 key of the signed APK; the bucket itself stays private. */
+    objectKey: text("object_key").notNull(),
+    size: integer("size").notNull(),
+    sha256: text("sha256").notNull(),
+    /** Changelog shown in the update sheet; plain text, newline separated. */
+    notes: text("notes"),
+    revokedAt: integer("revoked_at"),
+    publishedAt: integer("published_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_app_releases_lookup").on(table.platform, table.channel, table.versionCode),
+  ],
+);
+
+export type AppReleaseRow = typeof appReleases.$inferSelect;

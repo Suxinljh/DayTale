@@ -13,6 +13,7 @@ import { albumRoutes } from "@worker/routes/albums";
 import { assetRoutes } from "@worker/routes/assets";
 import { imageHandler } from "@worker/routes/images";
 import { momentRoutes } from "@worker/routes/moments";
+import { releaseRoutes } from "@worker/routes/releases";
 import { settingsRoutes } from "@worker/routes/settings";
 import { trashRoutes } from "@worker/routes/trash";
 import type { AppEnv, Env } from "@worker/types";
@@ -129,6 +130,9 @@ app.route("/api/moments", momentRoutes);
 app.route("/api/assets", assetRoutes);
 app.route("/api/settings", settingsRoutes);
 app.route("/api/trash", trashRoutes);
+
+/** Public side-load channel: version manifest + APK stream, no session. */
+app.route("/app", releaseRoutes);
 
 /** Private image gateway — signed URLs only, never a public bucket. */
 app.on(["GET", "HEAD"], "/img/*", imageHandler);

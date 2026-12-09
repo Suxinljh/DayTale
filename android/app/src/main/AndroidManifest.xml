@@ -13,6 +13,10 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- Side-load updates: the downloaded APK is installed through the system
+         installer, which requires this grant (and a per-app toggle in Settings). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:name=".DayTaleApplication"
         android:allowBackup="true"
