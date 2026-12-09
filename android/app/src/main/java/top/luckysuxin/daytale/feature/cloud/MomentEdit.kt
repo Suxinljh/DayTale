@@ -1,41 +1,38 @@
 package top.luckysuxin.daytale.feature.cloud
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.core.support.DayFormat
 import top.luckysuxin.daytale.design.DayTaleColors
+import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleField
 import top.luckysuxin.daytale.design.DayTaleMenu
 import top.luckysuxin.daytale.design.DayTaleMenuDivider
 import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.EventDateRow
+import top.luckysuxin.daytale.design.FormSheetHeader
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.common.appContainer
 
@@ -73,109 +70,97 @@ fun MomentMenu(
 }
 
 /**
- * Title, event date and description — the update schema's three text fields.
- * The date is edited as a calendar day because `eventDate` is a `YYYY-MM-DD`
- * string, not a timestamp (`Technical-Spec §7.1`).
+ * Title, note and event date — the update schema's three text fields, as a half
+ * sheet over the moment. The date is edited as a calendar day because
+ * `eventDate` is a `YYYY-MM-DD` string, not a timestamp (`Technical-Spec §7.1`).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditMomentDialog(
+fun EditMomentSheet(
     moment: MomentSummary,
     onDismiss: () -> Unit,
     onSaved: (MomentSummary) -> Unit,
 ) {
     val container = appContainer()
     val scope = rememberCoroutineScope()
-    var title by remember { mutableStateOf(moment.title) }
-    var description by remember { mutableStateOf(moment.description.orEmpty()) }
-    var eventDate by remember { mutableStateOf(moment.eventDate) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by remember(moment.id) { mutableStateOf(moment.title) }
+    var description by remember(moment.id) { mutableStateOf(moment.description.orEmpty()) }
+    var eventDate by remember(moment.id) { mutableStateOf(moment.eventDate) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val canSave = title.isNotBlank() && !saving
 
-    Dialog(onDismissRequest = onDismiss) {
+    fun save() {
+        if (!canSave) return
+        saving = true
+        error = null
+        scope.launch {
+            runCatching {
+                container.library.updateMoment(
+                    momentId = moment.id,
+                    title = title.trim(),
+                    eventDate = eventDate,
+                    description = description.trim().ifEmpty { null },
+                )
+            }.onSuccess {
+                saving = false
+                onSaved(it)
+            }.onFailure {
+                saving = false
+                error = it.message ?: "保存失败，请重试。"
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = DayTaleColors.Paper,
+        contentColor = DayTaleColors.Ink,
+        scrimColor = Color.Black.copy(alpha = 0.6f),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = DayTaleColors.Muted) },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(DayTaleColors.Raised)
-                .padding(20.dp),
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = DayTaleDimens.screenPadding)
+                .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "编辑瞬间",
-                style = MaterialTheme.typography.titleLarge,
-                color = DayTaleColors.Ink,
+            FormSheetHeader(
+                title = "编辑瞬间",
+                confirmLabel = if (saving) "保存中…" else "保存",
+                confirmEnabled = canSave,
+                onCancel = onDismiss,
+                onConfirm = ::save,
             )
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                DayTaleField(
-                    value = title,
-                    onValueChange = { title = it },
-                    placeholder = "瞬间名称",
-                )
-                EventDateRow(
-                    dateText = eventDate,
-                    selectedMillis = DayFormat.toMillis(eventDate),
-                    onPick = { eventDate = DayFormat.of(it) },
-                    label = "发生日期",
-                )
-                DayTaleField(
-                    value = description,
-                    onValueChange = { description = it },
-                    placeholder = "描述（可选）",
-                    singleLine = false,
-                )
-                error?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Danger)
-                }
+            DayTaleField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "瞬间名称",
+                rim = false,
+            )
+            DayTaleField(
+                value = description,
+                onValueChange = { description = it },
+                placeholder = "描述（可选）",
+                singleLine = false,
+                rim = false,
+            )
+            error?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Danger)
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                androidx.compose.foundation.layout.Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("取消", color = DayTaleColors.Muted)
-                    }
-                    TextButton(
-                        onClick = {
-                            if (!canSave) return@TextButton
-                            saving = true
-                            error = null
-                            scope.launch {
-                                runCatching {
-                                    container.library.updateMoment(
-                                        momentId = moment.id,
-                                        title = title.trim(),
-                                        eventDate = eventDate,
-                                        description = description.trim().ifEmpty { null },
-                                    )
-                                }.onSuccess {
-                                    saving = false
-                                    onSaved(it)
-                                }.onFailure {
-                                    saving = false
-                                    error = it.message ?: "保存失败，请重试。"
-                                }
-                            }
-                        },
-                    ) {
-                        Text(
-                            text = if (saving) "保存中…" else "保存",
-                            color = if (canSave) DayTaleColors.Accent else DayTaleColors.Muted,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
+            EventDateRow(
+                dateText = eventDate,
+                selectedMillis = DayFormat.toMillis(eventDate),
+                onPick = { eventDate = DayFormat.of(it) },
+                label = "发生日期",
+                rim = false,
+            )
         }
     }
 }

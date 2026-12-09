@@ -35,55 +35,55 @@ private val Scheme = darkColorScheme(
 /**
  * One family for the whole ramp: Montserrat for Latin and digits over MiSans
  * for Chinese, mirroring Montserrat over PingFang on iOS. Sizes and tracking
- * still come from the iOS ramp; headings sit at SemiBold because a large sans
- * title set in regular weight reads weak next to a photo.
+ * still come from the iOS ramp, and nothing goes past Medium: on this dark, photo
+ * heavy page a semibold heading shouts over the pictures, which are the loud part.
  */
 private fun typography(family: FontFamily) = Typography(
     displayLarge = TextStyle(
         fontFamily = family,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 34.sp,
         lineHeight = 42.sp,
         letterSpacing = (-0.4).sp,
     ),
     displayMedium = TextStyle(
         fontFamily = family,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 30.sp,
         lineHeight = 38.sp,
         letterSpacing = (-0.3).sp,
     ),
     displaySmall = TextStyle(
         fontFamily = family,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 28.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.3).sp,
     ),
     headlineLarge = TextStyle(
         fontFamily = family,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 26.sp,
         lineHeight = 34.sp,
         letterSpacing = (-0.2).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = family,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 22.sp,
         lineHeight = 30.sp,
         letterSpacing = (-0.2).sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = family,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 20.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.1).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = family,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 17.sp,
         lineHeight = 23.sp,
     ),

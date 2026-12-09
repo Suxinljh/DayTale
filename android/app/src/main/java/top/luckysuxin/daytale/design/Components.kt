@@ -31,6 +31,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,7 @@ fun DayTaleField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean = true,
     enabled: Boolean = true,
+    rim: Boolean = true,
 ) {
     BasicTextField(
         value = value,
@@ -90,7 +92,10 @@ fun DayTaleField(
                     .fillMaxWidth()
                     .clip(DayTaleShapes.control)
                     .background(DayTaleColors.Raised)
-                    .border(1.dp, DayTaleColors.Line, DayTaleShapes.control)
+                    .then(
+                        if (rim) Modifier.border(1.dp, DayTaleColors.Line, DayTaleShapes.control)
+                        else Modifier,
+                    )
                     .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
                 if (value.isEmpty()) {
@@ -105,6 +110,146 @@ fun DayTaleField(
         },
     )
 }
+
+/**
+ * A field-shaped row for a value the user does not type: label on the left, the
+ * current choice on the right, tap opens whatever picks it (date, photos). Shares
+ * [DayTaleField]'s fill, radius and padding, so a form reads as one column of
+ * capsules instead of one column plus a stray button.
+ */
+@Composable
+fun DayTaleRowField(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    rim: Boolean = true,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(DayTaleShapes.control)
+            .background(DayTaleColors.Raised)
+            .then(
+                if (rim) Modifier.border(1.dp, DayTaleColors.Line, DayTaleShapes.control)
+                else Modifier,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = DayTaleColors.Muted,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) DayTaleColors.Ink else DayTaleColors.Muted,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * The bar of a half sheet: 取消 on the left, the commit on the right, both grey
+ * text buttons, the title centred on the sheet rather than between them. A form
+ * that fills the screen needs a full-width bar; a sheet does not, and three
+ * centred words say more than a 34sp heading over two fields.
+ */
+@Composable
+fun FormSheetHeader(
+    title: String,
+    confirmLabel: String,
+    confirmEnabled: Boolean,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    cancelLabel: String = "取消",
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        GreyTextButton(
+            text = cancelLabel,
+            onClick = onCancel,
+            color = DayTaleColors.Muted,
+            modifier = Modifier.align(Alignment.CenterStart),
+        )
+        Text(
+            text = title,
+            modifier = Modifier.align(Alignment.Center),
+            style = MaterialTheme.typography.titleMedium,
+            color = DayTaleColors.Ink,
+        )
+        GreyTextButton(
+            text = confirmLabel,
+            onClick = onConfirm,
+            enabled = confirmEnabled,
+            color = if (confirmEnabled) DayTaleColors.Accent else DayTaleColors.Muted,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+    }
+}
+
+/** A text button on a grey pill: the sheet bars' own control, no rim, no accent fill. */
+@Composable
+fun GreyTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = DayTaleColors.Ink,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .clip(DayTaleShapes.control)
+            .background(
+                if (enabled) DayTaleColors.Raised else DayTaleColors.Raised.copy(alpha = 0.5f),
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Text on the page, no surface of its own — for the one action that should be
+ * findable but not dressed as part of a card (signing out).
+ */
+@Composable
+fun GhostButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = DayTaleColors.Ink,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(DayTaleShapes.control)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) color else DayTaleColors.Muted,
+        )
+    }
+}
+
 
 @Composable
 fun FilledButton(
@@ -137,7 +282,7 @@ fun FilledButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = DayTaleColors.Ink,
             )
         }

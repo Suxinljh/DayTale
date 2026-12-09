@@ -398,7 +398,7 @@ fun CloudMomentScreen(
     )
 
     if (editing) {
-        EditMomentDialog(
+        EditMomentSheet(
             moment = detail,
             onDismiss = { editing = false },
             onSaved = { updated ->

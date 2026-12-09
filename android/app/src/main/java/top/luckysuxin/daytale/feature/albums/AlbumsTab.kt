@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.feature.cloud.CloudMomentScreen
-import top.luckysuxin.daytale.feature.imports.ImportScreen
+import top.luckysuxin.daytale.feature.imports.AddMomentSheet
 import top.luckysuxin.daytale.feature.moment.LocalMomentScreen
 import top.luckysuxin.daytale.feature.timeline.TimelineScreen
 
@@ -26,8 +26,6 @@ private sealed interface Route {
     data class Timeline(val album: AlbumSummary) : Route
     data class LocalMoment(val localId: String) : Route
     data class CloudMoment(val moment: MomentSummary) : Route
-    data class Create(val album: AlbumSummary) : Route
-    data class AlbumForm(val album: AlbumSummary?) : Route
 }
 
 @Composable
@@ -36,6 +34,14 @@ fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Uni
     // Bumped whenever a write lands elsewhere, so the wall and the timeline
     // refetch instead of showing the snapshot they were opened with.
     var reloadKey by remember { mutableStateOf(0) }
+    // The album form is a half sheet over whatever is showing, so it no longer
+    // owns a route: creating from the wall and renaming inside an album land on
+    // the same overlay.
+    var formOpen by remember { mutableStateOf(false) }
+    var formAlbum by remember { mutableStateOf<AlbumSummary?>(null) }
+    // The add-moment form is the same kind of overlay, holding the album it will
+    // write into.
+    var addMomentFor by remember { mutableStateOf<String?>(null) }
 
     fun push(route: Route) {
         stack = stack + route
@@ -58,17 +64,11 @@ fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Uni
     when (val route = stack.last()) {
         Route.Albums -> AlbumsScreen(
             onOpenAlbum = { push(Route.Timeline(it)) },
-            onCreateAlbum = { push(Route.AlbumForm(null)) },
-            reloadKey = reloadKey,
-            modifier = modifier,
-        )
-        is Route.AlbumForm -> AlbumFormScreen(
-            album = route.album,
-            onCancel = ::pop,
-            onSaved = {
-                reloadKey++
-                stack = listOf(Route.Albums)
+            onCreateAlbum = {
+                formAlbum = null
+                formOpen = true
             },
+            reloadKey = reloadKey,
             modifier = modifier,
         )
         is Route.Timeline -> TimelineScreen(
@@ -77,8 +77,11 @@ fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Uni
             onBack = ::pop,
             onOpenLocal = { push(Route.LocalMoment(it)) },
             onOpenCloud = { push(Route.CloudMoment(it)) },
-            onCreate = { push(Route.Create(route.album)) },
-            onEditAlbum = { push(Route.AlbumForm(route.album)) },
+            onCreate = { addMomentFor = route.album.id },
+            onEditAlbum = {
+                formAlbum = route.album
+                formOpen = true
+            },
             onAlbumDeleted = {
                 reloadKey++
                 stack = listOf(Route.Albums)
@@ -101,16 +104,30 @@ fun AlbumsTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Uni
             },
             modifier = modifier,
         )
-        is Route.Create -> ImportScreen(
-            albumId = route.album.id,
-            onCancel = ::pop,
+    }
+
+    if (formOpen) {
+        AlbumFormSheet(
+            album = formAlbum,
+            onDismiss = { formOpen = false },
+            onSaved = {
+                formOpen = false
+                reloadKey++
+            },
+        )
+    }
+
+    addMomentFor?.let { albumId ->
+        AddMomentSheet(
+            albumId = albumId,
+            onDismiss = { addMomentFor = null },
             onCreated = {
                 // The new moment is already in Room, so the timeline below shows
                 // it as soon as we pop back.
-                pop()
+                addMomentFor = null
+                reloadKey++
                 push(Route.LocalMoment(it))
             },
-            modifier = modifier,
         )
     }
 }

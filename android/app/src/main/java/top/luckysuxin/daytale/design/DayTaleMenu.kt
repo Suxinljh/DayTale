@@ -73,8 +73,9 @@ fun DayTaleMenu(
 @Composable
 fun DayTaleMenuItem(
     text: String,
-    icon: ImageVector,
+    icon: ImageVector? = null,
     danger: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val tint = if (danger) DayTaleColors.Danger else DayTaleColors.Ink
@@ -86,13 +87,25 @@ fun DayTaleMenuItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = tint,
         )
-        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = tint)
+        // The current choice keeps a mark, so a dropdown that opens over the row
+        // it changes still says which value is live.
+        if (selected) {
+            Text(text = "✓", style = MaterialTheme.typography.bodyMedium, color = DayTaleColors.Accent)
+        }
     }
 }
 

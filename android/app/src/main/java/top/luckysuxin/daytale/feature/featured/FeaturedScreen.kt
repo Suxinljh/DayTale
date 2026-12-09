@@ -82,16 +82,15 @@ import top.luckysuxin.daytale.design.FilledButton
 import top.luckysuxin.daytale.design.OfflineBanner
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.feature.cloud.CloudMomentScreen
+import top.luckysuxin.daytale.feature.imports.AddMomentSheet
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.feature.common.containerViewModel
-import top.luckysuxin.daytale.feature.imports.ImportScreen
 import top.luckysuxin.daytale.feature.moment.LocalMomentScreen
 
 private sealed interface FeaturedRoute {
     data object Page : FeaturedRoute
     data class LocalMoment(val localId: String) : FeaturedRoute
     data class CloudMoment(val moment: MomentSummary) : FeaturedRoute
-    data class Import(val albumId: String) : FeaturedRoute
 }
 
 /**
@@ -102,6 +101,9 @@ private sealed interface FeaturedRoute {
 @Composable
 fun FeaturedTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> Unit = {}) {
     var stack by remember { mutableStateOf<List<FeaturedRoute>>(listOf(FeaturedRoute.Page)) }
+    // Adding a moment is a half sheet over the reel, not a page: the sheet holds
+    // the album it writes into, so the tab keeps its stack.
+    var addMomentFor by remember { mutableStateOf<String?>(null) }
 
     fun push(route: FeaturedRoute) {
         stack = stack + route
@@ -119,7 +121,7 @@ fun FeaturedTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> U
         FeaturedRoute.Page -> FeaturedScreen(
             onOpenLocal = { push(FeaturedRoute.LocalMoment(it)) },
             onOpenCloud = { push(FeaturedRoute.CloudMoment(it)) },
-            onImport = { push(FeaturedRoute.Import(it)) },
+            onImport = { addMomentFor = it },
             modifier = modifier,
         )
         is FeaturedRoute.LocalMoment -> LocalMomentScreen(
@@ -135,14 +137,16 @@ fun FeaturedTab(modifier: Modifier = Modifier, onImmersiveChange: (Boolean) -> U
             onDeleted = ::pop,
             modifier = modifier,
         )
-        is FeaturedRoute.Import -> ImportScreen(
-            albumId = route.albumId,
-            onCancel = ::pop,
+    }
+
+    addMomentFor?.let { albumId ->
+        AddMomentSheet(
+            albumId = albumId,
+            onDismiss = { addMomentFor = null },
             onCreated = {
-                pop()
+                addMomentFor = null
                 push(FeaturedRoute.LocalMoment(it))
             },
-            modifier = modifier,
         )
     }
 }

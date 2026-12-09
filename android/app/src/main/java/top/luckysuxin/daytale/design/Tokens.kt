@@ -137,8 +137,8 @@ private class ChainFont(
     }
 }
 
-/** Montserrat SemiBold, kept for figures so counts and sizes stay on-brand. */
-val FigureFontFamily = FontFamily(Font(R.font.montserrat_semibold, FontWeight.SemiBold))
+/** Montserrat Medium, kept for figures so counts and sizes stay on-brand. */
+val FigureFontFamily = FontFamily(Font(R.font.montserrat_medium, FontWeight.Medium))
 
 /** Brand wordmark, shipped as the same Montserrat-Bold file the iOS app bundles. */
 val BrandFontFamily = FontFamily(Font(R.font.montserrat_bold, FontWeight.Bold))

@@ -180,7 +180,7 @@ fun AccountDeletionScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Text(
                         text = "永久注销账号",
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = DayTaleColors.Ink,
                     )
                 }

@@ -166,7 +166,7 @@ fun AddPhotosScreen(
                 Text(
                     text = if (saving) "保存中…" else "加入",
                     color = if (canSave) DayTaleColors.Accent else DayTaleColors.Muted,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }

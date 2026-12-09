@@ -19,9 +19,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,15 +32,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.core.library.MediaLibrary
@@ -64,9 +67,12 @@ import top.luckysuxin.daytale.core.support.DayFormat
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleField
+import top.luckysuxin.daytale.design.DayTaleRowField
 import top.luckysuxin.daytale.design.DayTaleShapes
 import top.luckysuxin.daytale.design.EmptyState
+import top.luckysuxin.daytale.design.EventDateRow
 import top.luckysuxin.daytale.design.FilledButton
+import top.luckysuxin.daytale.design.FormSheetHeader
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LocalPhoto
 import top.luckysuxin.daytale.design.PhosphorIcons
@@ -76,19 +82,19 @@ import top.luckysuxin.daytale.glass.GlassBackdropHost
 import top.luckysuxin.daytale.glass.GlassSettings
 
 /**
- * The create-moment flow (`ImportSheet.swift`): title, date, note, photos.
+ * The add-moment form (`ImportSheet.swift`): title, note, photos, then the date.
  *
- * Picking has two paths on purpose. With gallery access the grid reads
- * MediaStore and stores a URI per photo, so a moment costs no bytes. Without it
- * the system Photo Picker returns a transient grant, and those bytes are copied
- * into `DayTaleLibrary/` — the only case where creating a moment duplicates
- * photos (`PRD §3.4-5`).
+ * A half sheet over the page that will receive the moment. Picking has two paths
+ * on purpose: with gallery access the grid reads MediaStore and stores a URI per
+ * photo, so a moment costs no bytes; without it the system Photo Picker returns a
+ * transient grant, and those bytes are copied into `DayTaleLibrary/` — the only
+ * case where creating a moment duplicates photos (`PRD §3.4-5`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportScreen(
+fun AddMomentSheet(
     albumId: String,
-    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
     onCreated: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -96,6 +102,7 @@ fun ImportScreen(
     val container = appContainer()
     val media = container.media
     val scope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var title by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
@@ -103,7 +110,6 @@ fun ImportScreen(
     var picks by remember { mutableStateOf<List<MomentStore.PickedAsset>>(emptyList()) }
     var access by remember { mutableStateOf(media.access()) }
     var picking by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -158,118 +164,123 @@ fun ImportScreen(
 
     val canSave = title.isNotBlank() && picks.isNotEmpty() && !saving
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = DayTaleDimens.screenPadding)
-                .padding(top = 10.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    fun save() {
+        if (!canSave) return
+        saving = true
+        error = null
+        scope.launch {
+            runCatching {
+                container.moments.create(
+                    albumId = albumId,
+                    title = title.trim(),
+                    eventDateMillis = eventDate,
+                    details = details.trim().ifEmpty { null },
+                    picks = picks,
+                )
+            }.onSuccess { record ->
+                saving = false
+                onCreated(record.localId)
+            }.onFailure {
+                saving = false
+                error = "保存失败，请重试。"
+            }
+        }
+    }
+
+    // The gallery is its own window, not a page inside the sheet: it needs the
+    // whole screen and must cover the tab bar the sheet floats above, while the
+    // form keeps every pick in another window below.
+    if (picking) {
+        Dialog(
+            onDismissRequest = { picking = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
         ) {
-            TextButton(onClick = onCancel) { Text("取消", color = DayTaleColors.Muted) }
-            Text(
-                text = "新建瞬间",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineSmall,
-                color = DayTaleColors.Ink,
-            )
-            TextButton(onClick = {
-                if (!canSave) return@TextButton
-                saving = true
-                error = null
-                scope.launch {
-                    runCatching {
-                        container.moments.create(
-                            albumId = albumId,
-                            title = title.trim(),
-                            eventDateMillis = eventDate,
-                            details = details.trim().ifEmpty { null },
-                            picks = picks,
-                        )
-                    }.onSuccess { record ->
-                        saving = false
-                        onCreated(record.localId)
-                    }.onFailure {
-                        saving = false
-                        error = "保存失败，请重试。"
-                    }
-                }
-            }) {
-                Text(
-                    text = if (saving) "保存中…" else "保存",
-                    color = if (canSave) DayTaleColors.Accent else DayTaleColors.Muted,
-                    fontWeight = FontWeight.SemiBold,
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DayTaleColors.Paper)
+                    .systemBarsPadding(),
+            ) {
+                LibraryPickerScreen(
+                    onDismiss = { picking = false },
+                    onConfirm = { selected ->
+                        picks = picks + selected.map {
+                            MomentStore.PickedAsset(
+                                uri = it.uri.toString(),
+                                copiedFileName = null,
+                                filename = it.name,
+                                width = it.width,
+                                height = it.height,
+                                capturedAt = it.capturedAt,
+                            )
+                        }
+                        picking = false
+                    },
                 )
             }
         }
+    }
 
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        sheetState = sheetState,
+        containerColor = DayTaleColors.Paper,
+        contentColor = DayTaleColors.Ink,
+        scrimColor = Color.Black.copy(alpha = 0.6f),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = DayTaleColors.Muted) },
+    ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = DayTaleDimens.screenPadding),
+                .padding(horizontal = DayTaleDimens.screenPadding)
+                .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            FormSheetHeader(
+                title = "添加瞬间",
+                confirmLabel = if (saving) "保存中…" else "保存",
+                confirmEnabled = canSave,
+                onCancel = onDismiss,
+                onConfirm = ::save,
+            )
             DayTaleField(
                 value = title,
                 onValueChange = { title = it },
                 placeholder = "给这段故事起个名字",
+                rim = false,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(DayTaleShapes.control)
-                    .background(DayTaleColors.Raised)
-                    .border(1.dp, DayTaleColors.Line, DayTaleShapes.control)
-                    .clickable { showDatePicker = true }
-                    .padding(horizontal = 14.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "日期",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = DayTaleColors.Muted,
-                )
-                Text(
-                    text = DayFormat.of(eventDate),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = DayTaleColors.Ink,
-                )
-            }
             DayTaleField(
                 value = details,
                 onValueChange = { details = it },
                 placeholder = "写点什么（可选）",
                 singleLine = false,
+                rim = false,
+            )
+            // The picker wears the field's own capsule: the form stays one column
+            // of shapes, and the photos are chosen where the note ends.
+            DayTaleRowField(
+                label = "照片",
+                value = if (picks.isEmpty()) "选择照片" else "已选 ${picks.size} 张",
+                onClick = ::choosePhotos,
+                rim = false,
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (picks.isEmpty()) "照片" else "照片 · ${picks.size} 张",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = DayTaleColors.Ink,
-                )
-                TextLink(text = "选择照片", onClick = ::choosePhotos)
-            }
-
-            if (picks.isEmpty()) {
-                EmptyState(
-                    title = "还没有照片",
-                    message = "从相册选几张，它们会成为这个瞬间的封面与胶片。",
-                )
-            } else {
+            if (picks.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(picks) { pick ->
                         Box {
                             LocalPhoto(
                                 uri = pick.uri,
                                 localFile = pick.copiedFileName,
-                                width = 92.dp,
+                                width = 84.dp,
                                 modifier = Modifier
-                                    .size(92.dp)
+                                    .size(84.dp)
                                     .clip(DayTaleShapes.frame),
                             )
                             Box(
@@ -307,57 +318,15 @@ fun ImportScreen(
             error?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = DayTaleColors.Danger)
             }
-            Box(modifier = Modifier.height(24.dp))
-        }
-    }
-
-    if (showDatePicker) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = eventDate)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { eventDate = it }
-                    showDatePicker = false
-                }) { Text("确定", color = DayTaleColors.Accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("取消", color = DayTaleColors.Muted)
-                }
-            },
-        ) {
-            DatePicker(
-                state = pickerState,
-                colors = androidx.compose.material3.DatePickerDefaults.colors(
-                    containerColor = DayTaleColors.Raised,
-                    titleContentColor = DayTaleColors.Ink,
-                    headlineContentColor = DayTaleColors.Ink,
-                    weekdayContentColor = DayTaleColors.Muted,
-                    dayContentColor = DayTaleColors.Ink,
-                    selectedDayContainerColor = DayTaleColors.Accent,
-                ),
+            // The date is the last question: it is the one field with a sane
+            // default, so the form asks for the story before it asks for a day.
+            EventDateRow(
+                dateText = DayFormat.of(eventDate),
+                selectedMillis = eventDate,
+                onPick = { eventDate = it },
+                rim = false,
             )
         }
-    }
-
-    if (picking) {
-        LibraryPickerScreen(
-            onDismiss = { picking = false },
-            onConfirm = { selected ->
-                picks = picks + selected.map {
-                    MomentStore.PickedAsset(
-                        uri = it.uri.toString(),
-                        copiedFileName = null,
-                        filename = it.name,
-                        width = it.width,
-                        height = it.height,
-                        capturedAt = it.capturedAt,
-                    )
-                }
-                picking = false
-            },
-        )
     }
 }
 
@@ -445,7 +414,7 @@ fun LibraryPickerScreen(
                                             text = "${index + 1}",
                                             fontSize = 11.sp,
                                             color = DayTaleColors.Ink,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Medium,
                                         )
                                     }
                                 }

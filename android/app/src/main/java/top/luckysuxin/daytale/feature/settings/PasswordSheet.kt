@@ -203,7 +203,7 @@ private fun ButtonBlock(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = DayTaleColors.Ink,
             )
         }

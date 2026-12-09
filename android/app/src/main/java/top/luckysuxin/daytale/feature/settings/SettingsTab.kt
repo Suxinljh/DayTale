@@ -18,12 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,8 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,7 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.luckysuxin.daytale.BuildConfig
 import top.luckysuxin.daytale.core.auth.SessionManager
-import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.AuthUser
 import top.luckysuxin.daytale.core.support.Format
@@ -56,7 +52,9 @@ import top.luckysuxin.daytale.design.cardSurface
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.LocalDockInset
-import top.luckysuxin.daytale.design.DayTaleShapes
+import top.luckysuxin.daytale.design.DayTaleMenu
+import top.luckysuxin.daytale.design.DayTaleMenuItem
+import top.luckysuxin.daytale.design.GhostButton
 import top.luckysuxin.daytale.design.LinkRow
 import top.luckysuxin.daytale.design.RowDivider
 import top.luckysuxin.daytale.design.SectionHeader
@@ -203,13 +201,9 @@ private fun SettingsHome(
 ) {
     val container = appContainer()
     val state by vm.state.collectAsStateWithLifecycle()
-    val summary by container.moments.backupSummary
-        .collectAsStateWithLifecycle(initialValue = MomentStore.BackupSummary(0, 0, 0))
     val autoEnabled by container.backupSettings.autoBackupEnabled
         .collectAsStateWithLifecycle(initialValue = true)
     var cacheBytes by remember { mutableLongStateOf(0L) }
-    var showFeaturedPicker by remember { mutableStateOf(false) }
-    var showLayoutPicker by remember { mutableStateOf(false) }
 
     // Runs again whenever the hub re-enters composition — i.e. on every return
     // from cache or trash — so the figures are never a stale snapshot.
@@ -219,7 +213,6 @@ private fun SettingsHome(
     }
 
     val storage = state.settings?.storage
-    val pendingMoments = summary.pendingMoments
 
     Column(
         modifier = modifier
@@ -290,11 +283,7 @@ private fun SettingsHome(
             var debugOverlay by remember { mutableStateOf(GlassSettings.debugOverlay) }
             BackupSwitchRow(
                 title = "液态玻璃",
-                subtitle = if (debugOverlay) {
-                    "档位调试标记已开启"
-                } else {
-                    "图标与底栏折射下层内容"
-                },
+                subtitle = if (debugOverlay) "档位调试标记已开启" else null,
                 checked = glassEnabled,
                 onChange = onToggleGlass,
                 modifier = Modifier.combinedClickable(
@@ -306,19 +295,28 @@ private fun SettingsHome(
                 ),
             )
             RowDivider()
-            LinkRow(
+            // The two preference rows are the same component: same row, same
+            // in-place dropdown, so neither opens a sheet or a dialog over the page
+            // just to answer a one-of-two question.
+            ChoiceRow(
                 title = "精选相册",
-                subtitle = "精选页只展示一个相册",
-                trailing = featuredAlbumTitle(state.settings?.featuredAlbumId, state.albums),
+                current = featuredAlbumTitle(state.settings?.featuredAlbumId, state.albums),
+                choices = buildList {
+                    add(Choice("最新", null))
+                    state.albums.forEach { add(Choice(it.title, it.id)) }
+                },
+                selectedValue = state.settings?.featuredAlbumId,
                 enabled = !state.saving && state.albums.isNotEmpty(),
-                onClick = { showFeaturedPicker = true },
+                onSelect = { vm.chooseFeaturedAlbum(it) },
             )
             RowDivider()
-            LinkRow(
+            ChoiceRow(
                 title = "照片布局",
-                trailing = if (state.settings?.photoLayout == "timeline") "时间线" else "宫格",
+                current = if (state.settings?.photoLayout == "timeline") "时间线" else "宫格",
+                choices = listOf(Choice("宫格", "grid"), Choice("时间线", "timeline")),
+                selectedValue = state.settings?.photoLayout ?: "grid",
                 enabled = !state.saving,
-                onClick = { showLayoutPicker = true },
+                onSelect = { vm.setPhotoLayout(it ?: "grid") },
             )
         }
         Text(
@@ -373,11 +371,6 @@ private fun SettingsHome(
         ) {
             LinkRow(
                 title = "备份设置",
-                subtitle = if (pendingMoments > 0) {
-                    "还有 $pendingMoments 个瞬间未备份 · ${summary.pendingPhotos} 张待传"
-                } else {
-                    null
-                },
                 trailing = if (autoEnabled) "自动" else "手动",
                 onClick = onOpenBackup,
             )
@@ -429,15 +422,24 @@ private fun SettingsHome(
                 enabled = passwordSet == true,
                 onClick = onOpenDeletion,
             )
-            val canSignOut = passwordSet == true
-            RowDivider()
-            LinkRow(
-                title = "退出登录",
-                subtitle = if (!canSignOut) "先设置密码，才能退出登录与注销账号" else null,
-                enabled = canSignOut,
-                chevron = false,
-                danger = true,
-                onClick = onSignOut,
+        }
+
+        // Leaving is not one more row of the account card: it is the action that
+        // ends the session, so it stands alone as text with no surface behind it.
+        GhostButton(
+            text = "退出登录",
+            onClick = onSignOut,
+            color = DayTaleColors.Danger,
+            enabled = passwordSet == true,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        if (passwordSet != true) {
+            Text(
+                text = "先设置密码，才能退出登录与注销账号",
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.labelSmall,
+                color = DayTaleColors.Muted,
+                textAlign = TextAlign.Center,
             )
         }
 
@@ -454,118 +456,58 @@ private fun SettingsHome(
             text = "DayTale ${BuildConfig.VERSION_NAME}",
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp),
+                .padding(top = 18.dp),
             style = MaterialTheme.typography.labelSmall,
             color = DayTaleColors.Muted,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(10.dp))
     }
 
-    if (showFeaturedPicker) {
-        FeaturedAlbumPicker(
-            albums = state.albums,
-            selectedId = state.settings?.featuredAlbumId,
-            onSelect = {
-                vm.chooseFeaturedAlbum(it)
-                showFeaturedPicker = false
-            },
-            onDismiss = { showFeaturedPicker = false },
-        )
-    }
-
-    if (showLayoutPicker) {
-        AlertDialog(
-            onDismissRequest = { showLayoutPicker = false },
-            containerColor = DayTaleColors.Raised,
-            title = {
-                Text("照片布局", style = MaterialTheme.typography.titleLarge, color = DayTaleColors.Ink)
-            },
-            text = {
-                Text(
-                    "打开瞬间时的默认排列。宫格适合快速翻看，时间线按拍摄顺序铺开。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DayTaleColors.Muted,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.setPhotoLayout("grid")
-                    showLayoutPicker = false
-                }) { Text("宫格", color = DayTaleColors.Ink) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    vm.setPhotoLayout("timeline")
-                    showLayoutPicker = false
-                }) { Text("时间线", color = DayTaleColors.Ink) }
-            },
-        )
-    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** One value a [ChoiceRow] can take; `value` null means "no explicit choice". */
+private data class Choice(val title: String, val value: String?)
+
+/**
+ * A settings row whose value is picked from a short list, opened as a dropdown
+ * under the row itself. 精选相册 and 照片布局 are the same question — which one of
+ * a few — so they are the same row, and answering one never covers the page with
+ * a sheet or a dialog.
+ */
 @Composable
-private fun FeaturedAlbumPicker(
-    albums: List<AlbumSummary>,
-    selectedId: String?,
+private fun ChoiceRow(
+    title: String,
+    current: String,
+    choices: List<Choice>,
+    selectedValue: String?,
+    enabled: Boolean = true,
     onSelect: (String?) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = DayTaleColors.Paper,
-        contentColor = DayTaleColors.Ink,
-        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(color = DayTaleColors.Muted) },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+    var open by remember { mutableStateOf(false) }
+    Box {
+        LinkRow(
+            title = title,
+            trailing = current,
+            enabled = enabled,
+            onClick = { open = true },
+        )
+        DayTaleMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            width = 220.dp,
         ) {
-            Text(
-                "精选相册",
-                style = MaterialTheme.typography.headlineSmall,
-                color = DayTaleColors.Ink,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            PickRow(
-                title = "最新",
-                subtitle = "跟随最近更新的相册",
-                selected = selectedId == null,
-                onClick = { onSelect(null) },
-            )
-            albums.forEach { album ->
-                PickRow(
-                    title = album.title,
-                    subtitle = "${album.momentCount} 个瞬间",
-                    selected = album.id == selectedId,
-                    onClick = { onSelect(album.id) },
+            choices.forEach { choice ->
+                DayTaleMenuItem(
+                    text = choice.title,
+                    selected = choice.value == selectedValue,
+                    onClick = {
+                        open = false
+                        onSelect(choice.value)
+                    },
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun PickRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(DayTaleShapes.control)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = DayTaleColors.Ink)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = DayTaleColors.Muted)
-        }
-        if (selected) Text("✓", color = DayTaleColors.Accent, fontSize = 16.sp)
     }
 }
 

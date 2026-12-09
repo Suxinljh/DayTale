@@ -71,7 +71,7 @@ fun BackupSheet(
                 Text(
                     "备份",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onDismiss) {
