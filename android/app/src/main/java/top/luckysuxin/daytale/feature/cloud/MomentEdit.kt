@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.core.support.DayFormat
+import top.luckysuxin.daytale.core.support.TextLimit
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleField
@@ -147,13 +148,17 @@ fun EditMomentSheet(
             )
             DayTaleField(
                 value = title,
-                onValueChange = { title = it },
+                // `updateMomentSchema` enforces the same 16 units; clipping here
+                // turns a rejected PATCH into a field that simply stops growing.
+                onValueChange = { title = TextLimit.truncate(it, TextLimit.titleUnits) },
                 placeholder = "瞬间名称",
                 rim = false,
             )
             DayTaleField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = {
+                    description = TextLimit.truncate(it, TextLimit.descriptionUnits)
+                },
                 placeholder = "描述（可选）",
                 singleLine = false,
                 rim = false,

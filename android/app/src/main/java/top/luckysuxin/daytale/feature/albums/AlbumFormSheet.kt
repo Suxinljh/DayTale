@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.core.model.AlbumSummary
+import top.luckysuxin.daytale.core.support.TextLimit
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleField
@@ -112,13 +113,16 @@ fun AlbumFormSheet(
             )
             DayTaleField(
                 value = title,
-                onValueChange = { title = it },
+                // Clipped as it is typed, matching `albumTitleSchema`.
+                onValueChange = { title = TextLimit.truncate(it, TextLimit.titleUnits) },
                 placeholder = "相册名称",
                 rim = false,
             )
             DayTaleField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = {
+                    description = TextLimit.truncate(it, TextLimit.descriptionUnits)
+                },
                 placeholder = "描述（可选）",
                 singleLine = false,
                 rim = false,

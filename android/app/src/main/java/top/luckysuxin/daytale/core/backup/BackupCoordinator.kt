@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import top.luckysuxin.daytale.core.db.BackupState
 import top.luckysuxin.daytale.core.db.MomentDao
+import top.luckysuxin.daytale.core.db.MomentRecord
 import top.luckysuxin.daytale.core.db.PhotoRef
+import top.luckysuxin.daytale.core.support.DayFormat
+import top.luckysuxin.daytale.core.support.TextLimit
 
 /**
  * One moment's backup, start to finish (`Technical-Spec §9.2`): draft, prepare,
@@ -44,7 +47,21 @@ class BackupCoordinator(
         if (remoteId == null) {
             _progress.value = Progress(localId, 0, 0, Progress.Phase.PREPARING)
             remoteId = runCatching {
-                service.createDraft(record.albumId, record.title, record.eventDate, record.details)
+                // The server validates the draft against 16 / 200 display units
+                // and a real `YYYY-MM-DD`. A record made before the forms clipped
+                // their fields can be over budget, and a rejected draft fails the
+                // same way on every retry — 请检查填写的内容。 forever — so the
+                // payload is brought inside the schema here instead of stranding
+                // that moment.
+                service.createDraft(
+                    record.albumId,
+                    draftTitle(record),
+                    draftEventDate(record),
+                    record.details
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { TextLimit.truncate(it, TextLimit.descriptionUnits) },
+                )
             }.getOrElse { error ->
                 _lastError.value = error.message ?: "无法创建云端草稿"
                 _progress.value = null
@@ -184,7 +201,23 @@ class BackupCoordinator(
         return if (published.isFailure) failed.coerceAtLeast(1) else failed
     }
 
+    /** `momentTitleSchema` trims, refuses blank and caps at 16 units. */
+    private fun draftTitle(record: MomentRecord): String =
+        TextLimit.truncate(record.title.trim(), TextLimit.titleUnits)
+            .ifEmpty { UNTITLED }
+
+    /** `eventDateSchema` wants a real calendar day, not just the shape of one. */
+    private fun draftEventDate(record: MomentRecord): String {
+        val day = record.eventDate
+        val millis = DayFormat.toMillis(day)
+        return if (millis != null && DayFormat.of(millis) == day) day
+        else DayFormat.of(record.createdAt)
+    }
+
     private companion object {
         const val MAX_FILES_PER_INTENT = 30
+
+        /** A draft needs a name; an old blank record still deserves a backup. */
+        const val UNTITLED = "未命名瞬间"
     }
 }

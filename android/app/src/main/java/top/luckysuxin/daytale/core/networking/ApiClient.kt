@@ -214,7 +214,13 @@ class ApiClient(private val baseUrl: String) {
         return ApiException.Server(
             status = status,
             code = envelope?.error?.code ?: "INTERNAL_ERROR",
-            message = envelope?.error?.message ?: "请求失败（$status）。",
+            // A 400 from `parseBody` only says "请检查填写的内容。", which names no
+            // field. Local deployments echo the zod issues; when one carries a
+            // written message it is the one sentence that explains the failure.
+            // Production sends an empty list on purpose, so the copy falls back.
+            message = envelope?.error?.firstIssueMessage()
+                ?: envelope?.error?.message
+                ?: "请求失败（$status）。",
         )
     }
 
@@ -245,4 +251,18 @@ private data class ErrorEnvelope(val error: ErrorBody)
 private data class ErrorBody(
     val code: String,
     val message: String,
-)
+    /** Zod issues from `parseBody`; the default English ones are not shown. */
+    val details: List<ValidationIssue> = emptyList(),
+) {
+    /**
+     * Only an issue whose message was written for a user qualifies — a bare
+     * zod message ("Too small: expected string to have >=1 characters") would
+     * be worse copy than the generic sentence it replaces.
+     */
+    fun firstIssueMessage(): String? = details.firstNotNullOfOrNull { issue ->
+        issue.message?.takeIf { text -> text.any { it in '\u4e00'..'\u9fff' } }
+    }
+}
+
+@kotlinx.serialization.Serializable
+private data class ValidationIssue(val message: String? = null)

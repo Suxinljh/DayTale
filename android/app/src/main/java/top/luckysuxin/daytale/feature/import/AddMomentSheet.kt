@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.core.library.MediaLibrary
 import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.support.DayFormat
+import top.luckysuxin.daytale.core.support.TextLimit
 import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.DayTaleField
@@ -240,13 +241,18 @@ fun AddMomentSheet(
             )
             DayTaleField(
                 value = title,
-                onValueChange = { title = it },
+                // Same budget as `momentTitleSchema`, clipped as it is typed: a
+                // longer title cannot be saved locally and then fail the cloud
+                // draft for every backup attempt after that.
+                onValueChange = { title = TextLimit.truncate(it, TextLimit.titleUnits) },
                 placeholder = "给这段故事起个名字",
                 rim = false,
             )
             DayTaleField(
                 value = details,
-                onValueChange = { details = it },
+                onValueChange = {
+                    details = TextLimit.truncate(it, TextLimit.descriptionUnits)
+                },
                 placeholder = "写点什么（可选）",
                 singleLine = false,
                 rim = false,
