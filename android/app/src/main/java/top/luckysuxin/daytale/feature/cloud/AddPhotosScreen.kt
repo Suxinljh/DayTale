@@ -1,7 +1,5 @@
 package top.luckysuxin.daytale.feature.cloud
 
-import android.Manifest
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.core.library.MomentStore
 import top.luckysuxin.daytale.core.library.MediaLibrary
@@ -48,6 +46,8 @@ import top.luckysuxin.daytale.design.LocalPhoto
 import top.luckysuxin.daytale.design.PhosphorIcons
 import top.luckysuxin.daytale.design.TextLink
 import top.luckysuxin.daytale.feature.common.appContainer
+import top.luckysuxin.daytale.feature.common.MediaAccessNotice
+import top.luckysuxin.daytale.feature.common.rememberMediaAccessState
 import top.luckysuxin.daytale.feature.imports.LibraryPickerScreen
 
 /**
@@ -69,22 +69,14 @@ fun AddPhotosScreen(
     val scope = rememberCoroutineScope()
 
     var picks by remember { mutableStateOf<List<MomentStore.PickedAsset>>(emptyList()) }
-    var access by remember { mutableStateOf(media.access()) }
+    val permission = rememberMediaAccessState(media)
     var picking by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LifecycleResumeEffect(Unit) {
-        access = media.access()
-        onPauseOrDispose { }
-    }
-
-    val permission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        media.markAsked()
-        access = media.access()
-        if (granted) picking = true
+    // Permission comes before the photos anywhere the gallery is the next step.
+    LaunchedEffect(Unit) {
+        if (permission.access == MediaLibrary.Access.NOT_DETERMINED) permission.request()
     }
 
     val systemPicker = rememberLauncherForActivityResult(
@@ -109,15 +101,10 @@ fun AddPhotosScreen(
     }
 
     fun choosePhotos() {
-        when {
-            access.canRead -> picking = true
-            access == MediaLibrary.Access.NOT_DETERMINED -> {
-                val permissionName =
-                    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
-                    else Manifest.permission.READ_EXTERNAL_STORAGE
-                permission.launch(permissionName)
-            }
-            else -> systemPicker.launch(
+        when (permission.access) {
+            MediaLibrary.Access.FULL, MediaLibrary.Access.PARTIAL -> picking = true
+            MediaLibrary.Access.NOT_DETERMINED -> permission.request()
+            MediaLibrary.Access.DENIED -> systemPicker.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
         }
@@ -191,6 +178,7 @@ fun AddPhotosScreen(
                 )
                 TextLink(text = "选择照片", onClick = ::choosePhotos)
             }
+            MediaAccessNotice(state = permission)
 
             if (picks.isEmpty()) {
                 EmptyState(

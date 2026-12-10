@@ -1,10 +1,5 @@
 package top.luckysuxin.daytale.feature.imports
 
-import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,13 +48,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.luckysuxin.daytale.core.library.MediaLibrary
 import top.luckysuxin.daytale.core.library.MomentStore
@@ -76,8 +70,9 @@ import top.luckysuxin.daytale.design.FormSheetHeader
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LocalPhoto
 import top.luckysuxin.daytale.design.PhosphorIcons
-import top.luckysuxin.daytale.design.TextLink
 import top.luckysuxin.daytale.feature.common.appContainer
+import top.luckysuxin.daytale.feature.common.MediaAccessNotice
+import top.luckysuxin.daytale.feature.common.rememberMediaAccessState
 import top.luckysuxin.daytale.glass.GlassBackdropHost
 import top.luckysuxin.daytale.glass.GlassSettings
 
@@ -98,7 +93,6 @@ fun AddMomentSheet(
     onCreated: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val container = appContainer()
     val media = container.media
     val scope = rememberCoroutineScope()
@@ -108,22 +102,19 @@ fun AddMomentSheet(
     var details by remember { mutableStateOf("") }
     var eventDate by remember { mutableStateOf(System.currentTimeMillis()) }
     var picks by remember { mutableStateOf<List<MomentStore.PickedAsset>>(emptyList()) }
-    var access by remember { mutableStateOf(media.access()) }
+    val permission = rememberMediaAccessState(media)
     var picking by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LifecycleResumeEffect(Unit) {
-        access = media.access()
-        onPauseOrDispose { }
-    }
-
-    val permission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        media.markAsked()
-        access = media.access()
-        if (granted) picking = true
+    // Permission is step one of using the gallery, not a fallback after a failed
+    // tap: a first visit asks straight away, and a refusal is never re-asked.
+    // The beat keeps the system dialog from landing on top of a moving sheet.
+    LaunchedEffect(Unit) {
+        if (permission.access == MediaLibrary.Access.NOT_DETERMINED) {
+            delay(420)
+            permission.request()
+        }
     }
 
     val systemPicker = rememberLauncherForActivityResult(
@@ -148,15 +139,13 @@ fun AddMomentSheet(
     }
 
     fun choosePhotos() {
-        when {
-            access.canRead -> picking = true
-            access == MediaLibrary.Access.NOT_DETERMINED -> {
-                val permissionName =
-                    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
-                    else Manifest.permission.READ_EXTERNAL_STORAGE
-                permission.launch(permissionName)
-            }
-            else -> systemPicker.launch(
+        when (permission.access) {
+            MediaLibrary.Access.FULL, MediaLibrary.Access.PARTIAL -> picking = true
+            MediaLibrary.Access.NOT_DETERMINED -> permission.request()
+            // A refusal still has a way in: the system picker needs no grant and
+            // its bytes are copied into DayTale, which is the documented
+            // downgrade path rather than a dead end.
+            MediaLibrary.Access.DENIED -> systemPicker.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
         }
@@ -270,6 +259,7 @@ fun AddMomentSheet(
                 onClick = ::choosePhotos,
                 rim = false,
             )
+            MediaAccessNotice(state = permission)
 
             if (picks.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -308,9 +298,9 @@ fun AddMomentSheet(
                 }
             }
 
-            if (!access.canRead) {
+            if (!permission.canRead) {
                 Text(
-                    text = "未获得相册权限，选照片时会使用系统选择器；选中的照片会复制一份到 DayTale。",
+                    text = "没有相册权限时会改用系统选择器，选中的照片会复制一份到 DayTale。",
                     style = MaterialTheme.typography.labelSmall,
                     color = DayTaleColors.Muted,
                 )
@@ -344,7 +334,11 @@ fun LibraryPickerScreen(
     var loading by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<List<MediaLibrary.MediaImage>>(emptyList()) }
 
-    LaunchedEffect(Unit) {
+    val permission = rememberMediaAccessState(container.media)
+
+    // Reload after a grant: the grid was built from a permission that has just
+    // changed, and the user expects the photos to appear without reopening it.
+    LaunchedEffect(permission.access) {
         images = container.media.images()
         loading = false
     }
@@ -364,10 +358,23 @@ fun LibraryPickerScreen(
                     loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = DayTaleColors.Muted, strokeWidth = 2.dp)
                     }
-                    images.isEmpty() -> EmptyState(
-                        title = "相册里没有照片",
-                        message = "允许访问照片后，这里会显示系统相册。",
-                    )
+                    images.isEmpty() -> Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        EmptyState(
+                            title = if (permission.canRead) "相册里没有照片" else "还不能读取相册",
+                            message = if (permission.canRead) {
+                                "系统相册里暂时没有可显示的照片。"
+                            } else {
+                                "允许访问照片后，这里会显示系统相册。"
+                            },
+                        )
+                        if (!permission.canRead) {
+                            FilledButton(text = "允许访问照片", onClick = permission::request)
+                        }
+                    }
                     else -> LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
                         contentPadding = PaddingValues(3.dp),
@@ -455,37 +462,18 @@ fun LibraryPickerScreen(
                     )
                 }
             }
+            // The grid is the screen where a partial grant hurts most: it silently
+            // shows a subset of the album. Remind here, in the same breath as the
+            // photos, and never send the user to Settings to find it.
+            if (!permission.isFull) {
+                MediaAccessNotice(
+                    state = permission,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = DayTaleDimens.screenPadding)
+                        .padding(bottom = 16.dp),
+                )
+            }
         },
     )
-}
-
-/** Opened from settings when the gallery grant is missing or partial. */
-@Composable
-fun PermissionGuide(onDone: () -> Unit) {
-    val context = LocalContext.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(DayTaleDimens.screenPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(
-            text = "照片访问",
-            style = MaterialTheme.typography.displaySmall,
-            color = DayTaleColors.Ink,
-        )
-        Text(
-            text = "DayTale 只读取你选中的照片，不会修改或删除系统相册里的内容。没有权限时，仍然可以用系统选择器创建瞬间。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = DayTaleColors.Muted,
-        )
-        FilledButton(text = "去系统设置开启", onClick = {
-            val intent = Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", context.packageName, null),
-            )
-            context.startActivity(intent)
-        })
-        TextLink(text = "返回", onClick = onDone)
-    }
 }

@@ -280,20 +280,41 @@ covered = 本地记录中非空 remoteMomentId 集合
 ### 8.1 权限状态机
 
 ```
-NOT_DETERMINED → 引导页 → 请求
-  API 33+: READ_MEDIA_IMAGES（34+ 同时申报 VISUAL_USER_SELECTED）
+NOT_DETERMINED → 首次进入用图页面自动弹系统对话框
+  API 34+: READ_MEDIA_IMAGES + READ_MEDIA_VISUAL_USER_SELECTED（必须同一次请求，
+           否则系统只给「允许 / 不允许」，没有「选择照片」这一档）
+  API 33:  READ_MEDIA_IMAGES
   API 29–32: READ_EXTERNAL_STORAGE
   ├─ 全授 → FULL
-  ├─ 仅 VISUAL_USER_SELECTED → PARTIAL（「选择更多照片」）
-  └─ 拒绝 → DENIED（Photo Picker 降级 + 系统设置恢复入口）
+  ├─ 仅 VISUAL_USER_SELECTED → PARTIAL（「允许全部」重新弹窗）
+  └─ 拒绝 → DENIED（Photo Picker 降级 + 应用详情页恢复）
 运行期撤销 → 查询失败转 DENIED；Room 记录不动，UI 占位「不可访问」
 ```
+
+`NOT_DETERMINED` 由 `daytale.permissions/media_asked` 判断，**与 API 级别无关**：
+只有「从未弹过」才自动请求，一次拒绝之后不再自动弹，避免每次进页面都糊脸。
+
+权限提示不放在设置页，而是跟着用图的页面走（`MediaAccessNotice`，一行淡色提示 +
+文字链接）：新建瞬间、云端瞬间加照片、图库选择器各一处；FULL 时整行隐藏。
+文案与动作：
+
+| 状态 | 文案 | 动作 |
+| --- | --- | --- |
+| NOT_DETERMINED | 浏览相册需要照片权限。 | 允许（弹系统对话框） |
+| PARTIAL | 只允许访问部分照片，拍摄时间等信息可能不完整。 | 允许全部（重新弹窗；本页已弹过一次则转应用详情页） |
+| DENIED | 未授权访问相册，只能从系统选择器取照片。 | 去开启（应用详情页） |
+
+「照片」行的行为保持不变：FULL/PARTIAL 打开自建网格；DENIED 落 Photo Picker 并把
+选中照片复制进 `DayTaleLibrary`。
 
 ### 8.2 查询与缩略图
 
 - `MediaStore.Images`，最小投影列，`DATE_TAKEN DESC`（缺失回退 DATE_ADDED），
   选择器初始 limit 3000（对位 fetchLimit）。
 - 缩略图 `loadThumbnail`；预览降采样长边 2048；原图 `openInputStream` 读字节。
+- 权限缺失时部分 ROM（小米 / HyperOS 等）连 `DATE_TAKEN` 和 EXIF 都不返回，
+  拍摄时间退化成 `DATE_ADDED`、备份里的机型与位置也丢失——这是要「全授」而不是
+  只依赖 Photo Picker 的原因。
 - `ContentObserver` 增量刷新；刷新时丢弃已失效选中项。
 - 不申请 ACCESS_MEDIA_LOCATION（备份读原始字节含 EXIF；展示不需解密位置）。
 

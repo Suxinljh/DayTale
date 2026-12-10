@@ -59,9 +59,10 @@ class MediaLibrary(private val context: Context) {
             ) == PackageManager.PERMISSION_GRANTED
             if (selected) return Access.PARTIAL
         }
-        // A pre-33 install that never asked is indistinguishable from a refusal
-        // until the dialog has been shown once, which the guide screen owns.
-        return if (Build.VERSION.SDK_INT < 33 && neverAsked()) Access.NOT_DETERMINED else Access.DENIED
+        // "Never asked" has to be knowable on every API level, not just pre-33:
+        // the screens auto-request the dialog on first open, and a refusal must
+        // not trigger it again. The flag is written when the dialog closes.
+        return if (neverAsked()) Access.NOT_DETERMINED else Access.DENIED
     }
 
     /**
