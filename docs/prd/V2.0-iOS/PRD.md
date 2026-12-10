@@ -236,7 +236,7 @@ V1.0 与 Rev.1 的顺序是「先建云端草稿 → 上传 → 发布」。V2.0
   → 收集该瞬间全部 backupState == .none 的引用
   → 逐张：读取原始数据 → (HEIC 才转码) → 生成缩略图 → 写暂存
   → 一次批量上传意图（POST /api/moments/:momentId/assets/upload-intents）
-  → 直传 R2（原图 + 缩略图）→ complete
+  → 直传 R2（原图 + 缩略图；失败则回落 Worker 中转）→ complete
   → 全部 complete 后 publish（增量备份同样走 publish，幂等）
 ```
 
@@ -254,11 +254,14 @@ V1.0 与 Rev.1 的顺序是「先建云端草稿 → 上传 → 发布」。V2.0
 | 创建云端 moment | `POST /api/albums/:albumId/moments/drafts`（首次备份时调用）                   |
 | 批量上传意图    | `POST /api/moments/:momentId/assets/upload-intents`                 |
 | 直传 R2     | 预签名 PUT（原图 + 缩略图），Method 与 Headers 严格按签发值发送                         |
+| 中转回落      | `PUT /api/assets/:assetId/content?variant=original\|thumbnail`（带 Bearer，直传失败时使用） |
 | 确认完成      | `POST /api/assets/:assetId/complete`                                |
 | 失败重签      | `POST /api/assets/:assetId/retry-upload`                            |
 | 发布        | `POST /api/moments/:momentId/publish`（服务端校验至少一张 ready）                 |
 
 原生请求无浏览器 CORS 约束；签名绑定的 Header（如 Content-Type）仍必须逐一匹配。
+
+预签名 PUT 直连 `*.r2.cloudflarestorage.com`，该端点在部分网络（如中国大陆）TLS 握手即失败——此时改用中转接口，同一份字节走 API 域名，仍用后台上传会话；之后照常 `complete`，签名与类型校验不因中转而放宽。
 
 ## 5.3 格式转换（P0）
 

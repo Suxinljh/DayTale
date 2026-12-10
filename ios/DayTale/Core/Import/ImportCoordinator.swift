@@ -398,12 +398,12 @@ final class ImportCoordinator {
     }
 
     private func uploadFiles(for record: ImportRecord) async throws {
-        guard let originalURL = record.uploadURL.flatMap(URL.init(string:)) else {
-            throw APIError.invalidURL
-        }
-        try await client.upload(
+        guard let assetId = record.assetId else { throw APIError.invalidURL }
+        try await client.uploadAsset(
+            assetId: assetId,
+            variant: "original",
+            presignedURL: record.uploadURL.flatMap(URL.init(string:)),
             fileURL: record.originalURL,
-            to: originalURL,
             contentType: apiMimeType(record.mimeType)
         ) { [weak record] value in
             Task { @MainActor in
@@ -413,11 +413,12 @@ final class ImportCoordinator {
         }
         log.notice("original put ok \(record.filename, privacy: .public)")
 
-        if let thumbURL = record.thumbnailUploadURL.flatMap(URL.init(string:)),
-           let thumbFile = record.thumbnailURL {
-            try await client.upload(
+        if record.thumbnailUploadURL != nil, let thumbFile = record.thumbnailURL {
+            try await client.uploadAsset(
+                assetId: assetId,
+                variant: "thumbnail",
+                presignedURL: record.thumbnailUploadURL.flatMap(URL.init(string:)),
                 fileURL: thumbFile,
-                to: thumbURL,
                 contentType: "image/jpeg"
             ) { [weak record] value in
                 Task { @MainActor in

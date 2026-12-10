@@ -49,7 +49,16 @@ final class BackgroundUploader: NSObject, URLSessionDataDelegate, @unchecked Sen
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        return try await upload(request: request, fileURL: fileURL, onProgress: onProgress)
+    }
 
+    /// The caller owns the request so the Worker relay can carry the bearer
+    /// token; the transfer itself is identical to the presigned PUT.
+    func upload(
+        request: URLRequest,
+        fileURL: URL,
+        onProgress: @escaping @Sendable (Double) -> Void
+    ) async throws -> HTTPURLResponse {
         return try await withCheckedThrowingContinuation { continuation in
             let task = session.uploadTask(with: request, fromFile: fileURL)
             lock.lock()

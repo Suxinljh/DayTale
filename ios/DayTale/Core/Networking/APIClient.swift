@@ -106,10 +106,93 @@ final class APIClient {
         }
     }
 
+    /// Uploads one asset's bytes, direct first.
+    ///
+    /// The presigned URL points at `*.r2.cloudflarestorage.com`, which mainland
+    /// China networks refuse at the TLS handshake — there the direct PUT can
+    /// never succeed. A failure of any kind (unreachable, expired signature,
+    /// 5xx) takes the Worker relay instead: same bytes, on the API hostname, one
+    /// extra request and nothing lost.
+    func uploadAsset(
+        assetId: String,
+        variant: String,
+        presignedURL: URL?,
+        fileURL: URL,
+        contentType: String,
+        onProgress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws {
+        if let presignedURL {
+            do {
+                try await upload(
+                    fileURL: fileURL,
+                    to: presignedURL,
+                    contentType: contentType,
+                    onProgress: onProgress
+                )
+                return
+            } catch {
+                // The relay below turns this into either a success or the error
+                // the caller actually needs to see.
+            }
+        }
+
+        try await uploadViaWorker(
+            assetId: assetId,
+            variant: variant,
+            fileURL: fileURL,
+            contentType: contentType,
+            onProgress: onProgress
+        )
+    }
+
+    /// `PUT /api/assets/:id/content` — the byte path that does not touch R2's S3
+    /// endpoint. Still a background upload, so it survives backgrounding like
+    /// the direct one.
+    private func uploadViaWorker(
+        assetId: String,
+        variant: String,
+        fileURL: URL,
+        contentType: String,
+        onProgress: @escaping @Sendable (Double) -> Void
+    ) async throws {
+        var request = try makeRequest(
+            "/api/assets/\(assetId)/content",
+            method: "PUT",
+            query: [URLQueryItem(name: "variant", value: variant)],
+            body: nil
+        )
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+
+        // URLSession sends an empty body instead of failing when the file is
+        // unreadable, which would store a 0-byte object and only break later at
+        // `complete`. Fail here, where the message is actionable.
+        guard FileManager.default.isReadableFile(atPath: fileURL.path) else {
+            throw APIError.missingFile
+        }
+
+        do {
+            let http = try await BackgroundUploader.shared.upload(
+                request: request,
+                fileURL: fileURL,
+                onProgress: onProgress
+            )
+            guard (200..<300).contains(http.statusCode) else {
+                throw APIError.server(
+                    status: http.statusCode,
+                    code: "UPLOAD_FAILED",
+                    message: "上传失败（\(http.statusCode)）。"
+                )
+            }
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.transport(error)
+        }
+    }
+
     /// Used by `AuthService`: Better Auth endpoints do not use the envelope and
     /// the session token arrives in a response header.
-    func performRaw(
-        _ path: String,
+    func performRaw(        _ path: String,
         method: String = "GET",
         query: [URLQueryItem] = [],
         body: Data? = nil

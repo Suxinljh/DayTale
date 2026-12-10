@@ -220,23 +220,20 @@ final class BackupCoordinator {
         try? context.save()
 
         do {
-            guard let originalURL = URL(string: intent.originalUploadUrl) else {
-                throw APIError.invalidURL
-            }
-            try await Uploader.put(
-                client: client,
-                file: item.originalFile,
-                to: originalURL,
+            try await client.uploadAsset(
+                assetId: intent.assetId,
+                variant: "original",
+                presignedURL: URL(string: intent.originalUploadUrl),
+                fileURL: item.originalFile,
                 contentType: utiMime(item.mimeType)
             )
 
-            if let thumbnailFile = item.thumbnailFile,
-               let raw = intent.thumbnailUploadUrl,
-               let thumbnailURL = URL(string: raw) {
-                try await Uploader.put(
-                    client: client,
-                    file: thumbnailFile,
-                    to: thumbnailURL,
+            if let thumbnailFile = item.thumbnailFile {
+                try await client.uploadAsset(
+                    assetId: intent.assetId,
+                    variant: "thumbnail",
+                    presignedURL: intent.thumbnailUploadUrl.flatMap(URL.init(string:)),
+                    fileURL: thumbnailFile,
                     contentType: "image/jpeg"
                 )
             }
@@ -285,18 +282,5 @@ final class BackupCoordinator {
     /// on the way out repairs them instead of leaving a retry loop that cannot win.
     private func utiMime(_ raw: String) -> String {
         UTType(raw)?.preferredMIMEType ?? raw
-    }
-}
-
-/// Small wrapper so the retry policy lives in one place instead of being copied
-/// into every call site.
-enum Uploader {
-    static func put(
-        client: APIClient,
-        file: URL,
-        to url: URL,
-        contentType: String
-    ) async throws {
-        try await client.upload(fileURL: file, to: url, contentType: contentType) { _ in }
     }
 }
