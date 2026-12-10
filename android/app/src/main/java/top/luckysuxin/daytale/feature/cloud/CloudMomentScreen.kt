@@ -108,7 +108,11 @@ fun CloudMomentScreen(
     var showingInfo by remember { mutableStateOf(false) }
     var deletingAsset by remember { mutableStateOf<PhotoAsset?>(null) }
     var addingPhotos by remember { mutableStateOf(false) }
-    var layout by rememberSaveable(moment.id) { mutableStateOf(PhotoLayout.GRID) }
+    var layout by rememberSaveable(moment.id) { mutableStateOf(container.photoLayout.known()) }
+    val shape = layout ?: PhotoLayout.GRID
+    LaunchedEffect(moment.id) {
+        if (layout == null) layout = container.photoLayout.current()
+    }
     var refreshing by remember { mutableStateOf(false) }
     // Multi-select removal (`MomentView.swift`): the same flow the local page
     // runs, so the two detail pages behave like one.
@@ -315,11 +319,11 @@ fun CloudMomentScreen(
                             message = "云端记录还在，但照片可能已被清理。",
                         )
                     }
-                    layout == PhotoLayout.GRID -> LazyVerticalStaggeredGrid(
+                    shape == PhotoLayout.GRID -> LazyVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier
                             .fillMaxSize()
-                            .layoutPinch(layout) { next -> switchLayout(next) },
+                            .layoutPinch(shape) { next -> switchLayout(next) },
                         // 76dp clears the floating bar; the hero scrolls under it,
                         // exactly like the local page and the iOS header.
                         contentPadding = PaddingValues(
@@ -374,7 +378,7 @@ fun CloudMomentScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .layoutPinch(layout) { next -> switchLayout(next) },
+                                .layoutPinch(shape) { next -> switchLayout(next) },
                             contentAlignment = Alignment.Center,
                         ) {
                             CloudPhotoFilm(
@@ -452,7 +456,7 @@ fun CloudMomentScreen(
                         GlassGroupAction(
                             onClick = {
                                 switchLayout(
-                                    if (layout == PhotoLayout.GRID) {
+                                    if (shape == PhotoLayout.GRID) {
                                         PhotoLayout.FILM
                                     } else {
                                         PhotoLayout.GRID
@@ -461,7 +465,7 @@ fun CloudMomentScreen(
                             },
                         ) {
                             Icon(
-                                imageVector = if (layout == PhotoLayout.FILM) {
+                                imageVector = if (shape == PhotoLayout.FILM) {
                                     PhosphorIcons.SquaresFour
                                 } else {
                                     PhosphorIcons.Slideshow

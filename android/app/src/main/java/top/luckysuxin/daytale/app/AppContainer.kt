@@ -25,6 +25,7 @@ import top.luckysuxin.daytale.core.backup.ImageNormalizer
 import top.luckysuxin.daytale.core.networking.ApiClient
 import top.luckysuxin.daytale.core.support.GlassPreferences
 import top.luckysuxin.daytale.core.support.OfflineCache
+import top.luckysuxin.daytale.core.support.PhotoLayoutPreference
 import top.luckysuxin.daytale.core.update.ApkDownloader
 import top.luckysuxin.daytale.core.update.UpdateCenter
 import top.luckysuxin.daytale.core.update.UpdateService
@@ -51,6 +52,12 @@ class AppContainer(context: Context) {
     val moments = MomentStore(database, media)
 
     val library = LibraryService(client)
+
+    /**
+     * The account's default photo layout. Cached for the session so opening a
+     * moment never waits on `/api/settings`.
+     */
+    val photoLayout = PhotoLayoutPreference { auth.photoLayout() }
 
     /** Signed `/img` URLs; set at sign-in, cleared with the session. */
     val accessUrls = AccessUrlStore(client)

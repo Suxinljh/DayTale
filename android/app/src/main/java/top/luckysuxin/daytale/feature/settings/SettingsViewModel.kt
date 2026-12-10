@@ -12,6 +12,7 @@ import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.SettingsPayload
 import top.luckysuxin.daytale.core.networking.ApiException
 import top.luckysuxin.daytale.core.support.OfflineCache
+import top.luckysuxin.daytale.core.support.PhotoLayoutPreference
 
 /**
  * Account-level preferences and the cloud storage figures (`SettingsView.swift`).
@@ -21,6 +22,7 @@ import top.luckysuxin.daytale.core.support.OfflineCache
 class SettingsViewModel(
     private val library: LibraryService,
     private val offline: OfflineCache,
+    private val photoLayout: PhotoLayoutPreference,
 ) : ViewModel() {
 
     data class State(
@@ -74,6 +76,14 @@ class SettingsViewModel(
             runCatching { library.updateSettings(featuredAlbumId = albumId) }
                 .onSuccess { payload ->
                     offline.save(CACHE_KEY, payload, SettingsPayload.serializer())
+                    // The moment pages read this instead of calling again.
+                    photoLayout.remember(
+                        if (payload.photoLayout == "timeline") {
+                            top.luckysuxin.daytale.design.PhotoLayout.FILM
+                        } else {
+                            top.luckysuxin.daytale.design.PhotoLayout.GRID
+                        },
+                    )
                     _state.update { it.copy(settings = payload, saving = false, error = null) }
                 }
                 .onFailure { error ->
@@ -89,6 +99,14 @@ class SettingsViewModel(
             runCatching { library.updateSettings(photoLayout = layout) }
                 .onSuccess { payload ->
                     offline.save(CACHE_KEY, payload, SettingsPayload.serializer())
+                    // The moment pages read this instead of calling again.
+                    photoLayout.remember(
+                        if (payload.photoLayout == "timeline") {
+                            top.luckysuxin.daytale.design.PhotoLayout.FILM
+                        } else {
+                            top.luckysuxin.daytale.design.PhotoLayout.GRID
+                        },
+                    )
                     _state.update { it.copy(settings = payload, saving = false, error = null) }
                 }
                 .onFailure { error ->

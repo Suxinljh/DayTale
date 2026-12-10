@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -89,9 +90,14 @@ fun LocalMomentScreen(
     var viewing by remember { mutableStateOf<Int?>(null) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    // Same two silhouettes as the cloud page, remembered per moment: the phone's
-    // grid was a fixed three columns, which cropped every photo to a square.
-    var layout by rememberSaveable(localId) { mutableStateOf(PhotoLayout.GRID) }
+    // Same two silhouettes as the cloud page, remembered per moment. The account's
+    // 照片布局 setting seeds a freshly opened page; a switch inside the page is a
+    // look, not a preference, so it is never written back.
+    var layout by rememberSaveable(localId) { mutableStateOf(container.photoLayout.known()) }
+    val shape = layout ?: PhotoLayout.GRID
+    LaunchedEffect(localId) {
+        if (layout == null) layout = container.photoLayout.current()
+    }
     var backingUp by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -170,7 +176,7 @@ fun LocalMomentScreen(
                         message = "在时间线里为它添加照片。",
                     )
                 }
-            } else if (layout == PhotoLayout.FILM) {
+            } else if (shape == PhotoLayout.FILM) {
                 // 胶片: the hero stays pinned, the row takes the rest and snaps.
                 Column(modifier = Modifier.fillMaxSize()) {
                     Spacer(modifier = Modifier.height(72.dp))
@@ -187,7 +193,7 @@ fun LocalMomentScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .layoutPinch(layout) { next -> layout = next },
+                            .layoutPinch(shape) { next -> layout = next },
                     ) {
                         PhotoFilmStrip(
                             count = refs.size,
@@ -233,7 +239,7 @@ fun LocalMomentScreen(
                     ),
                     horizontalSpacing = 8.dp,
                     verticalSpacing = 8.dp,
-                    modifier = Modifier.layoutPinch(layout) { next -> layout = next },
+                    modifier = Modifier.layoutPinch(shape) { next -> layout = next },
                     header = {
                         LocalMomentHero(
                             record = record,
@@ -326,7 +332,7 @@ fun LocalMomentScreen(
                         // 胶片 ⇄ 宫格, and the pinch does it too.
                         GlassDisc(
                             onClick = {
-                                layout = if (layout == PhotoLayout.GRID) {
+                                layout = if (shape == PhotoLayout.GRID) {
                                     PhotoLayout.FILM
                                 } else {
                                     PhotoLayout.GRID
@@ -334,12 +340,12 @@ fun LocalMomentScreen(
                             },
                         ) {
                             Icon(
-                                imageVector = if (layout == PhotoLayout.FILM) {
+                                imageVector = if (shape == PhotoLayout.FILM) {
                                     PhosphorIcons.SquaresFour
                                 } else {
                                     PhosphorIcons.Slideshow
                                 },
-                                contentDescription = if (layout == PhotoLayout.FILM) {
+                                contentDescription = if (shape == PhotoLayout.FILM) {
                                     "宫格"
                                 } else {
                                     "胶片"

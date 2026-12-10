@@ -84,7 +84,7 @@ fun SettingsTab(
     onImmersiveChange: (Boolean) -> Unit = {},
 ) {
     val container = appContainer()
-    val vm = containerViewModel<SettingsViewModel> { SettingsViewModel(it.library, it.offline) }
+    val vm = containerViewModel<SettingsViewModel> { SettingsViewModel(it.library, it.offline, it.photoLayout) }
     val scope = rememberCoroutineScope()
     var stack by remember { mutableStateOf<List<SettingsRoute>>(listOf(SettingsRoute.Page)) }
     var showSignOut by remember { mutableStateOf(false) }
