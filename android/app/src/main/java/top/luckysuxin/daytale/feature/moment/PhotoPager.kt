@@ -58,6 +58,7 @@ import top.luckysuxin.daytale.design.DayTaleColors
 import top.luckysuxin.daytale.design.DayTaleDimens
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.PhosphorIcons
+import top.luckysuxin.daytale.design.rememberWindowNavigationBarInset
 import kotlinx.coroutines.delay
 import top.luckysuxin.daytale.glass.GlassBackdropHost
 import top.luckysuxin.daytale.glass.GlassMonitor
@@ -207,14 +208,17 @@ fun PhotoPager(
                             modifier = Modifier.align(Alignment.BottomCenter),
                         ) {
                             // A dialog is its own window and does not always get the
-                            // navigation-bar inset dispatched to it — on the devices
-                            // where it reports zero, the rail landed on the gesture
-                            // bar. Use the reported inset when there is one, and a
-                            // fixed clearance when there is not.
-                            val navInset = WindowInsets.navigationBars
+                            // navigation-bar inset dispatched to it — on those devices
+                            // the rail landed on the gesture pill. Prefer the activity's
+                            // inset (always correct), fall back to the dialog's, and keep
+                            // 20dp of air on top so the discs clear the pill itself rather
+                            // than merely clearing its inset.
+                            val dialogInset = WindowInsets.navigationBars
                                 .asPaddingValues()
                                 .calculateBottomPadding()
-                            val clearance = if (navInset > 0.dp) navInset + 16.dp else 32.dp
+                            val windowInset = rememberWindowNavigationBarInset()
+                            val inset = if (windowInset > dialogInset) windowInset else dialogInset
+                            val clearance = if (inset > 0.dp) inset + 20.dp else 56.dp
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
