@@ -38,6 +38,8 @@ class BackupCoordinator(
         val record = dao.moment(localId) ?: return 0
         _lastError.value = null
 
+        val pending = dao.refsOfOnce(localId).filter { it.backupState != BackupState.DONE }
+
         var remoteId = record.remoteMomentId
         if (remoteId == null) {
             _progress.value = Progress(localId, 0, 0, Progress.Phase.PREPARING)
@@ -46,16 +48,19 @@ class BackupCoordinator(
             }.getOrElse { error ->
                 _lastError.value = error.message ?: "无法创建云端草稿"
                 _progress.value = null
-                return 0
+                // A draft that never opens is a failure, not a no-op. Reporting
+                // zero made the pump treat the moment as finished and re-enter it
+                // immediately — 正在备份 flickering over a bar that never moved.
+                return pending.size.coerceAtLeast(1)
             }
             dao.setRemoteMomentId(localId, remoteId)
         }
 
-        val pending = dao.refsOfOnce(localId).filter { it.backupState != BackupState.DONE }
         if (pending.isEmpty()) {
-            runCatching { service.publish(remoteId) }
+            val published = runCatching { service.publish(remoteId) }
+            published.onFailure { _lastError.value = it.message ?: "发布失败" }
             _progress.value = null
-            return 0
+            return if (published.isSuccess) 0 else 1
         }
 
         _progress.value = Progress(localId, 0, pending.size, Progress.Phase.PREPARING)
@@ -171,10 +176,12 @@ class BackupCoordinator(
         }
 
         _progress.value = Progress(localId, pending.size, pending.size, Progress.Phase.PUBLISHING)
-        runCatching { service.publish(remoteId) }
-            .onFailure { _lastError.value = it.message ?: "发布失败" }
+        val published = runCatching { service.publish(remoteId) }
+        published.onFailure { _lastError.value = it.message ?: "发布失败" }
         _progress.value = null
-        return failed
+        // Photos may all be up while publish still failed: that is a failed run
+        // too, otherwise the moment stays pending and the pump keeps at it.
+        return if (published.isFailure) failed.coerceAtLeast(1) else failed
     }
 
     private companion object {

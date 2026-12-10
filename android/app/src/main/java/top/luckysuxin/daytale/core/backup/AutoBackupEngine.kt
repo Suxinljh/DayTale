@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -73,53 +74,74 @@ class AutoBackupEngine(
      * `manual` bypasses the 300 s per-moment backoff but never the Wi-Fi gate:
      * the user pressing "立即备份" on mobile data should still see why nothing
      * started.
+     *
+     * The queue is drained in one coroutine rather than by re-entering [pump]:
+     * a moment that leaves nothing behind would otherwise be picked up again the
+     * instant the mutex was released, and the status flip-flopped between
+     * 正在备份 and idle fast enough to read as a broken progress bar.
      */
     fun pump(manual: Boolean = false) {
         scope.launch {
             if (!mutex.tryLock()) return@launch
+            var firstPass = manual
             try {
-                val enabled = settings.autoBackupEnabled.first()
-                if (!enabled && !manual) {
-                    _status.value = Status.Waiting("自动备份已关闭")
-                    return@launch
-                }
-                val wifiOnly = settings.wifiOnly.first()
-                if (!networkReady(wifiOnly)) {
-                    _status.value = Status.Waiting(
-                        if (wifiOnly) "等待 Wi-Fi" else "等待网络",
-                    )
-                    return@launch
-                }
+                while (true) {
+                    val enabled = settings.autoBackupEnabled.first()
+                    if (!enabled && !firstPass) {
+                        _status.value = Status.Waiting("自动备份已关闭")
+                        return@launch
+                    }
+                    val wifiOnly = settings.wifiOnly.first()
+                    if (!networkReady(wifiOnly)) {
+                        _status.value = Status.Waiting(
+                            if (wifiOnly) "等待 Wi-Fi" else "等待网络",
+                        )
+                        return@launch
+                    }
 
-                val moments = dao.momentsWithPendingRefs()
-                if (moments.isEmpty()) {
+                    val moments = dao.momentsWithPendingRefs()
+                    if (moments.isEmpty()) {
+                        _status.value = Status.Idle
+                        return@launch
+                    }
+
+                    val now = System.currentTimeMillis()
+                    val next = moments.firstOrNull { record ->
+                        firstPass || (retryAfter[record.localId] ?: 0L) <= now
+                    }
+                    if (next == null) {
+                        _status.value = Status.Waiting("稍后重试")
+                        return@launch
+                    }
+                    firstPass = false
+
+                    _status.value = Status.Running(next.localId, 0, 0)
+                    val failed = coordinator.backup(next.localId)
+
+                    // A moment is done only when it has stopped being pending *and*
+                    // the run reported no failures. Anything else gets the backoff,
+                    // even a run that failed before touching a single photo.
+                    val stillPending = dao.momentsWithPendingRefs()
+                        .any { it.localId == next.localId }
+                    if (failed > 0 || stillPending) {
+                        retryAfter[next.localId] = System.currentTimeMillis() + BACKOFF_MILLIS
+                        _lastError.value = coordinator.lastError.value
+                            ?: if (failed > 0) {
+                                "有 $failed 张照片上传失败"
+                            } else {
+                                "这个瞬间还没备份成功，稍后重试"
+                            }
+                    } else {
+                        retryAfter.remove(next.localId)
+                        settings.recordBackupSuccess()
+                        _lastError.value = null
+                    }
                     _status.value = Status.Idle
-                    return@launch
-                }
 
-                val now = System.currentTimeMillis()
-                val next = moments.firstOrNull { record ->
-                    manual || (retryAfter[record.localId] ?: 0L) <= now
+                    // One breath between moments, so the next attempt is never a
+                    // continuation of the previous one on a single frame.
+                    delay(400)
                 }
-                if (next == null) {
-                    _status.value = Status.Waiting("稍后重试")
-                    return@launch
-                }
-
-                _status.value = Status.Running(next.localId, 0, 0)
-                val failed = coordinator.backup(next.localId)
-                if (failed > 0) {
-                    retryAfter[next.localId] = System.currentTimeMillis() + BACKOFF_MILLIS
-                    _lastError.value = coordinator.lastError.value
-                        ?: "有 $failed 张照片上传失败"
-                } else {
-                    retryAfter.remove(next.localId)
-                    settings.recordBackupSuccess()
-                    _lastError.value = null
-                }
-                _status.value = Status.Idle
-                // Keep draining the queue: the next moment starts immediately.
-                if (dao.momentsWithPendingRefs().isNotEmpty()) pump()
             } finally {
                 mutex.unlock()
             }

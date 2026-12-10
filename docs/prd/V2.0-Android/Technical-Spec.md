@@ -378,6 +378,10 @@ publishing 0.97。
 
 ### 9.4 自动备份泵（对位 `AutoBackupEngine`）
 
+- **一个协程排空队列**：`pump()` 用 `while` 连续取下一个可备份的瞬间，不再在 `finally` 里重新 `pump()`；每次尝试之间 `delay(400)`。此前「无进展但返回 0」的瞬间会被立刻重新进入，状态在 `Running` / `Idle` 之间抖动（界面表现为「正在备份」与「还有 N 个瞬间等待备份」闪烁）。
+- **「做完了」的判定**：`failed == 0` 且该瞬间已不再出现在 `momentsWithPendingRefs()` 里，才算成功；否则一律进 300s 退避并写 `lastError`。草稿创建失败、发布失败也计入失败（`BackupCoordinator` 不再返回 0）。
+
+
 ```
 pump() 触发：启动/登录、MomentStore.onPersist、网络 onAvailable、
             进入精选页、进入备份设置页
