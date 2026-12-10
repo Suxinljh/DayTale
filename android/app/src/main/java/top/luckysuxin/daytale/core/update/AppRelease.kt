@@ -19,6 +19,8 @@ data class AppRelease(
     val sha256: String,
     val url: String,
     val publishedAt: Long = 0L,
+    /** What to call the file on disk; old servers do not send one (see [ApkDownloader.apk]). */
+    val fileName: String? = null,
     /** Set by [UpdateCenter] when this build came off the beta channel; not on the wire. */
     @Transient val isBeta: Boolean = false,
 )

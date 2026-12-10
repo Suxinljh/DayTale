@@ -119,7 +119,7 @@ class UpdateViewModel(
         }
     }
 
-    fun apk(release: AppRelease): File = downloads.apk(release.versionCode)
+    fun apk(release: AppRelease): File = downloads.apk(release)
 
     private fun Throwable.message(): String =
         message?.takeIf { it.isNotBlank() } ?: "检查更新失败，请稍后重试。"

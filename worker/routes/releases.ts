@@ -3,6 +3,7 @@ import { Hono } from "hono";
 
 import { createDb } from "@db/client";
 import { appReleases } from "@db/schema";
+import { apkFileName } from "@worker/lib/apk-name";
 import { parseByteRange } from "@worker/lib/byte-range";
 import { notFound } from "@worker/lib/errors";
 import type { AppEnv } from "@worker/types";
@@ -46,6 +47,9 @@ releaseRoutes.get("/latest", async (c) => {
       notes: row.notes,
       size: row.size,
       sha256: row.sha256,
+      // The name the client saves the download under, so the file the installer
+      // opens is the same file the browser would have downloaded.
+      fileName: apkFileName(row.versionName),
       // Versioned path: the URL for one build never points at another, so the
       // client may cache it and a resumed range request can't straddle two APKs.
       url: `${c.env.APP_BASE_URL.replace(/\/$/, "")}/app/download/${row.versionCode}`,
@@ -99,6 +103,12 @@ releaseRoutes.get("/download/:versionCode", async (c) => {
   // The client hashes the bytes it received anyway; this lets a mirror or a
   // download manager check the whole file without reading our JSON first.
   headers.set("X-Content-SHA256", row.sha256);
+  // A 27 MB APK opened inline in a browser tab is a broken page; save it under
+  // the product name and version instead of the `/download/20020` path tail.
+  headers.set(
+    "Content-Disposition",
+    `attachment; filename="${apkFileName(row.versionName)}"`,
+  );
 
   if (requested) {
     headers.set(

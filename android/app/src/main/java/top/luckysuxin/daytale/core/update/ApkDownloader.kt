@@ -26,11 +26,25 @@ class ApkDownloader(
     private val directory: File,
 ) {
 
-    fun apk(versionCode: Int): File = File(directory, "daytale-$versionCode.apk")
+    /**
+     * The download, under the same name the browser would save it as.
+     *
+     * The server names it (`DayTale-Android-release-2.0.20.apk`); the fallback
+     * keeps an install talking to an older Worker working. The name is treated
+     * as untrusted: one path segment, nothing a filesystem would reinterpret.
+     */
+    fun apk(release: AppRelease): File = File(directory, apkName(release))
+
+    private fun apkName(release: AppRelease): String {
+        val offered = release.fileName?.substringAfterLast('/')?.takeIf { name ->
+            name.endsWith(".apk") && name.all { it.isLetterOrDigit() || it in "._-" }
+        }
+        return offered ?: "DayTale-Android-release-${release.versionName}.apk"
+    }
 
     /** A fully downloaded and verified build from an earlier session, if it survived. */
     fun cached(release: AppRelease): File? {
-        val file = apk(release.versionCode)
+        val file = apk(release)
         if (!file.isFile || file.length() != release.size) return null
         return file.takeIf { sha256(it).equals(release.sha256, ignoreCase = true) }
     }
@@ -38,7 +52,7 @@ class ApkDownloader(
     suspend fun download(release: AppRelease, onProgress: (Long, Long) -> Unit): File =
         withContext(Dispatchers.IO) {
             directory.mkdirs()
-            val target = apk(release.versionCode)
+            val target = apk(release)
             val part = File(directory, "${target.name}.part")
 
             fun commit(): File {
