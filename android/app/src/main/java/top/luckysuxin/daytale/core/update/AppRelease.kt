@@ -1,6 +1,7 @@
 package top.luckysuxin.daytale.core.update
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * One published build, as `GET /app/latest` reports it (`worker/routes/releases.ts`).
@@ -18,6 +19,8 @@ data class AppRelease(
     val sha256: String,
     val url: String,
     val publishedAt: Long = 0L,
+    /** Set by [UpdateCenter] when this build came off the beta channel; not on the wire. */
+    @Transient val isBeta: Boolean = false,
 )
 
 /** A failure the user can act on (retry, or allow installs); never a stack trace. */

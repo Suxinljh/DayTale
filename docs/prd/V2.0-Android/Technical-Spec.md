@@ -159,6 +159,12 @@ Compose Screen（渲染 State + 发 Intent，无业务逻辑）
 | 设置 | `GET/PATCH /api/settings`（返回 `{ featuredAlbumId, photoLayout, storage }`，storage 内联）、`GET /api/settings/security`（`{ passwordSet }`） |
 | 回收站 | `GET /api/trash`、`POST /api/trash/:type/:id/restore`、`DELETE /api/trash/:type/:id`、`POST /api/trash/empty`（循环至 remaining=0） |
 | 注销 | `POST /api/account/delete`（confirmation:"注销账号" + password） |
+| 更新 | `GET /app/latest?channel=stable|beta`、`GET /app/download/:versionCode`（**公开，无会话**；`/app/*` 不在 `/api` 下） |
+
+> 侧载更新（`core/update/`）：`UpdateCenter` 一次同时问 stable 与 beta 两条渠道，取 `versionCode` 最大的一个，
+> 且 beta 仅在本机 `VERSION_CODE` 高于 stable 时参与比较 —— 手动装过 beta 的机器能继续跟进 beta，stable 用户不会被推测试版；
+> 命中 beta 的构建打 `isBeta` 标记（`@Transient`，不走网络），设置行与更新弹窗显示「测试版」。
+> beta 请求失败只当该渠道无包，不打断整体检查；stable 失败照常抛给界面。
 
 ### 5.5 DTO（对位 `Models.swift`）
 

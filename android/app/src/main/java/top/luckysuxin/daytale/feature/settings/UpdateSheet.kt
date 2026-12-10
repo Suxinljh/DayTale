@@ -193,7 +193,11 @@ fun UpdateSheet(onDismiss: () -> Unit) {
 
                 release != null -> {
                     Text(
-                        text = "${release.versionName}（${release.versionCode}） · ${Format.bytes(release.size)}",
+                        text = buildString {
+                            append("${release.versionName}（${release.versionCode}）")
+                            if (release.isBeta) append(" · 测试版")
+                            append(" · ${Format.bytes(release.size)}")
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = DayTaleColors.Ink,
                     )

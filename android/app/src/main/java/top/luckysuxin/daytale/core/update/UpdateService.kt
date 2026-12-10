@@ -8,10 +8,17 @@ import kotlinx.coroutines.sync.withLock
 import top.luckysuxin.daytale.BuildConfig
 import top.luckysuxin.daytale.core.networking.ApiClient
 
-/** `GET /app/latest`; nullable because the server answers `{ data: null }` when nothing is published. */
+/**
+ * `GET /app/latest`; nullable because the server answers `{ data: null }` when
+ * nothing is published on that channel.
+ */
 class UpdateService(private val client: ApiClient) {
-    suspend fun latest(): AppRelease? = client.get<AppRelease?>("/app/latest")
+    suspend fun latest(channel: String = STABLE_CHANNEL): AppRelease? =
+        client.get<AppRelease?>("/app/latest?channel=$channel")
 }
+
+const val STABLE_CHANNEL = "stable"
+const val BETA_CHANNEL = "beta"
 
 /**
  * The one place that knows whether a newer build exists.
@@ -28,9 +35,32 @@ class UpdateCenter(private val service: UpdateService) {
     private val _latest = MutableStateFlow<AppRelease?>(null)
     val latest: StateFlow<AppRelease?> = _latest.asStateFlow()
 
-    /** Throws whatever the request threw; callers decide whether to show it. */
+    /**
+     * Asks both channels and keeps the newest build this APK may take.
+     *
+     * Beta is included only while this install is already ahead of stable: a
+     * side-loaded beta would otherwise be a build that can never be updated —
+     * the stable feed stays pinned to the last stable version code, so every
+     * beta release is invisible to it. The reverse can't happen: a stable
+     * install never sees a beta, because stable is still the newest thing it
+     * was promised.
+     *
+     * Throws whatever the stable request threw; a beta that fails to answer is
+     * simply not part of the comparison, so a bad channel can't break the check.
+     */
     suspend fun refresh(): AppRelease? = mutex.withLock {
-        val release = service.latest()?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }
+        val stable = service.latest(STABLE_CHANNEL)
+        val beta = runCatching { service.latest(BETA_CHANNEL) }.getOrNull()
+        val onBetaLane = stable == null || BuildConfig.VERSION_CODE > stable.versionCode
+
+        // Stable first, so a build published to both channels is not badged beta.
+        val release = listOfNotNull(
+            stable?.let { it to false },
+            beta.takeIf { onBetaLane }?.let { it to true },
+        )
+            .filter { (candidate, _) -> candidate.versionCode > BuildConfig.VERSION_CODE }
+            .maxByOrNull { (candidate, _) -> candidate.versionCode }
+            ?.let { (candidate, fromBeta) -> if (fromBeta) candidate.copy(isBeta = true) else candidate }
         _latest.value = release
         release
     }

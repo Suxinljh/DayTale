@@ -111,7 +111,7 @@ V1.0 已交付响应式 Web；V2.0-iOS Rev.2 已交付「本地图库优先，�
 | 照片信息   | EXIF 面板：文件名 / 格式 / 尺寸 / 拍摄时间 / 设备 / 镜头 / 位置                       | `PhotoInfoSheet`（iOS 已实现，非 P1）                      |
 | 分享     | 系统分享面板，分享原图文件（原图不可得时回退缩略图）                                        | `PhotoActions` / `ShareSheet`                       |
 | 回收站    | 删除根列表 / 恢复 / 永久删除 / 清空（均二次确认）                                     | `TrashView`                                         |
-| 设置     | 资料卡、偏好（精选相册 / 照片布局）、云端存储统计、备份设置页、回收站、本地缓存管理、账号（密码 / 退出 / 注销）      | `SettingsView` / `BackupSettingsView` / `CacheView` |
+| 设置     | 资料卡、偏好（精选相册 / 照片布局）、云端存储统计、备份设置页、回收站、本地缓存管理、检查更新（stable + beta 双渠道）、账号（密码 / 退出 / 注销） | `SettingsView` / `BackupSettingsView` / `CacheView` |
 | 注销     | App 内注销：范围告知 + 输入「注销账号」+ 密码 + 滚动到底解锁                              | `AccountDeletionView`                               |
 | 云端图缓存  | 签名无关缓存键、分级 LRU、账户隔离、删除失效                                          | `ImagePipeline` / `AccessURLStore`                  |
 | 跨端一致性  | 本地 + 云端四元组归并、云端删除对账（仅 404 判定）                                     | `TimelineEntry.merge` / `DriftAuditor`              |

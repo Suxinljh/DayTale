@@ -414,7 +414,9 @@ private fun SettingsHome(
         ) {
             LinkRow(
                 title = "检查更新",
-                trailing = pendingUpdate?.let { "可更新 ${it.versionName}" }
+                trailing = pendingUpdate?.let {
+                    "可更新 ${it.versionName}" + if (it.isBeta) " 测试版" else ""
+                }
                     ?: "v${BuildConfig.VERSION_NAME}",
                 onClick = onOpenUpdate,
             )
