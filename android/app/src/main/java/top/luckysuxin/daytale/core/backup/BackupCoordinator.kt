@@ -125,11 +125,22 @@ class BackupCoordinator(
                 _progress.value = Progress(localId, done, pending.size, Progress.Phase.UPLOADING)
                 val uploaded = runCatching {
                     withContext(Dispatchers.IO) {
-                        service.put(intent.originalUploadUrl, file.bytes.readBytes(), file.mimeType)
+                        service.put(
+                            intent.assetId,
+                            "original",
+                            intent.originalUploadUrl,
+                            file.bytes,
+                            file.mimeType,
+                        )
                         val thumb = file.thumbnail
-                        val thumbUrl = intent.thumbnailUploadUrl
-                        if (thumb != null && thumbUrl != null) {
-                            service.put(thumbUrl, thumb.readBytes(), "image/jpeg")
+                        if (thumb != null) {
+                            service.put(
+                                intent.assetId,
+                                "thumbnail",
+                                intent.thumbnailUploadUrl,
+                                thumb,
+                                "image/jpeg",
+                            )
                         }
                         service.complete(intent.assetId)
                     }

@@ -4,11 +4,14 @@ import kotlinx.serialization.Serializable
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.core.model.MomentSummary
 import top.luckysuxin.daytale.core.networking.ApiClient
+import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 
 @Serializable
 data class DraftBody(val title: String, val eventDate: String, val description: String? = null)
@@ -81,16 +84,45 @@ class BackupService(private val client: ApiClient) {
         )
 
     /** Presigned PUT — no auth header, so it uses the plain client. */
-    fun put(url: String, bytes: ByteArray, mimeType: String) {
+    private fun putDirect(url: String, file: File, mimeType: String) {
         val request = Request.Builder()
             .url(url)
-            .put(bytes.toRequestBody(mimeType.toMediaType()))
+            .put(file.asRequestBody(mimeType.toMediaType()))
             .build()
         putClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 error("上传失败（HTTP ${response.code}）")
             }
         }
+    }
+
+    /**
+     * Uploads one asset's bytes, direct first.
+     *
+     * The presigned URL points at `*.r2.cloudflarestorage.com`, which mainland
+     * China networks refuse at the TLS handshake — there the direct PUT can
+     * never succeed, so a failure falls back to the Worker relay on the API
+     * hostname. Every other failure (expired signature, 5xx) is retried the
+     * same way, which costs one request and cannot make things worse.
+     */
+    suspend fun put(
+        assetId: String,
+        variant: String,
+        url: String?,
+        file: File,
+        mimeType: String,
+    ) {
+        val direct = url?.takeIf { it.isNotEmpty() }?.let { target ->
+            runCatching { withContext(Dispatchers.IO) { putDirect(target, file, mimeType) } }
+        }
+        if (direct?.isSuccess == true) return
+
+        client.putFile(
+            "/api/assets/$assetId/content",
+            file,
+            mimeType,
+            listOf("variant" to variant),
+        )
     }
 
     suspend fun complete(assetId: String): AssetResult =

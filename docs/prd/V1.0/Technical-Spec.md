@@ -367,6 +367,7 @@ Timeline 查询建议支持 `limit` 和 `cursor`。默认排序与 Database-Sche
 | Method | Endpoint | 用途 |
 |---|---|---|
 | `POST` | `/api/moments/:momentId/assets/upload-intents` | 为多张照片创建上传意图 |
+| `PUT` | `/api/assets/:assetId/content` | 经 Worker 中转写入文件字节（`?variant=original\|thumbnail`） |
 | `POST` | `/api/assets/:assetId/complete` | 确认单张照片上传完成 |
 | `POST` | `/api/assets/:assetId/retry-upload` | 为失败照片重新签发上传地址 |
 | `GET` | `/api/moments/:momentId/assets` | 获取 Moment 照片列表 |
@@ -397,6 +398,13 @@ Timeline 查询建议支持 `limit` 和 `cursor`。默认排序与 Database-Sche
 响应应逐文件返回：`assetId`、`originalUploadUrl`、`thumbnailUploadUrl`（如有）、需要浏览器发送的 headers、URL expiration。客户端必须使用签发时要求的 HTTP Method 和 Headers。
 
 注意：服务端从可信文件签名/对象检查确认类型与大小；不能仅相信客户端声称的 MIME、尺寸和文件名。
+
+`PUT /api/assets/:assetId/content` 是中转通道，**只作回落**：预签名 PUT 直连 `*.r2.cloudflarestorage.com`，该端点在部分网络（如中国大陆）TLS 握手即失败，此时客户端改用本接口，body 为原始字节、由 Worker 流式写入绑定。约束：
+
+- 需要 `Authorization`，`Content-Length` 必填（缺失 400 `VALIDATION_ERROR`）；原图上限 `MAX_UPLOAD_BYTES`，缩略图 8 MB（超出 413 `FILE_TOO_LARGE`）。
+- `variant` 只能是 `original` / `thumbnail`；资产需处于 `pending` / `uploading` / `failed`，`ready` 返回 409 `CONFLICT`（与 `retry-upload` 一致）。
+- 存储类型取自对象键扩展名，忽略客户端 `Content-Type`；写入后按实际大小复核。
+- 之后仍需调用 `complete`，签名与类型校验不因中转而放宽。
 
 ### 10.5 Settings
 

@@ -331,6 +331,9 @@ NOT_DETERMINED → 引导页 → 请求
 5. phase = uploading(done, total)；串行逐张：
    PUT 原图 → PUT 缩略图 → backupState = COMPLETING → POST complete（幂等）
    → DONE → 删暂存；单张失败 → FAILED（记原因），继续下一张
+   每次 PUT 先走签名直传，**失败即回落** `PUT /api/assets/:assetId/content`
+   （`?variant=thumbnail` 传缩略图）：R2 S3 端点在部分网络下 TLS 握手即失败，
+   而 API 域名可达；回落路径带 Bearer，body 从暂存文件流式上传。
 6. phase = publishing → POST publish（部分成功也发布；全失败时 409 → lastError）
 7. 成功 → lastSuccessAt；有失败 → lastError 汇总
 ```

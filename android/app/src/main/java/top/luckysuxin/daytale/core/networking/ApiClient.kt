@@ -1,5 +1,6 @@
 package top.luckysuxin.daytale.core.networking
 
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
@@ -48,6 +50,19 @@ class ApiClient(private val baseUrl: String) {
         .retryOnConnectionFailure(false)
         .build()
 
+    /**
+     * Byte uploads ride a wider write window than JSON calls: a 50 MB photo over
+     * mobile data can take far longer than 30 s, and the relay path is the one
+     * used precisely when the network is bad.
+     */
+    private val uploadHttp: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(180, TimeUnit.SECONDS)
+        .callTimeout(600, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .build()
+
     // MARK: - Envelope helpers
 
     suspend inline fun <reified T> get(
@@ -79,6 +94,47 @@ class ApiClient(private val baseUrl: String) {
         path: String,
         body: String? = null,
     ): RawResponse = execute(method, path, emptyList(), body)
+
+    /**
+     * Uploads a file to the Worker itself, for networks where the R2 S3 endpoint
+     * the presigned PUT targets is unreachable (mainland China kills its TLS
+     * handshake). The body streams from disk and carries the bearer token.
+     */
+    suspend fun putFile(
+        path: String,
+        file: File,
+        contentType: String,
+        query: List<Pair<String, String>> = emptyList(),
+    ) = withContext(Dispatchers.IO) {
+        val url = run {
+            val absolute = baseUrl.trimEnd('/') + (if (path.startsWith("/")) path else "/$path")
+            val parsed = absolute.toHttpUrlOrNull() ?: throw ApiException.InvalidUrl()
+            parsed.newBuilder()
+                .apply { query.forEach { (name, value) -> addQueryParameter(name, value) } }
+                .build()
+        }
+
+        val builder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .put(file.asRequestBody(contentType.toMediaType()))
+
+        token?.takeIf { it.isNotEmpty() }?.let { builder.header("Authorization", "Bearer $it") }
+
+        val response = try {
+            uploadHttp.newCall(builder.build()).execute()
+        } catch (error: IOException) {
+            throw ApiException.Transport(error)
+        }
+
+        response.use { result ->
+            if (!result.isSuccessful) {
+                throw serverError(result.body?.string().orEmpty(), result.code)
+            }
+            result.body?.close()
+            RawResponse(body = "", status = result.code, headers = result.headers)
+        }
+    }
 
     // MARK: - Internals
 

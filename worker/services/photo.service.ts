@@ -329,6 +329,106 @@ export async function completeAssetUpload(
   return toAssetView(asset, original.size);
 }
 
+/** Ceiling for a thumbnail relayed through the Worker; far above any encoder output. */
+const MAX_THUMBNAIL_BYTES = 8 * 1024 * 1024;
+
+export type AssetContentVariant = "original" | "thumbnail";
+
+export interface AssetContentInput {
+  /** The request body, streamed into R2 without buffering it in the isolate. */
+  body: ReadableStream<Uint8Array> | null;
+  declaredSize: number | null;
+}
+
+/**
+ * Byte path that does not touch the R2 S3 endpoint.
+ *
+ * A presigned PUT goes straight to `*.r2.cloudflarestorage.com`, which mainland
+ * China networks routinely kill at the TLS handshake — the intent succeeds (it
+ * rides the API hostname) and every photo then fails, forever. Relaying the body
+ * through the binding keeps the whole backup on the API hostname, and it is a
+ * fallback rather than a replacement so the direct path stays free of Worker
+ * CPU-time and duration limits.
+ */
+export async function uploadAssetContent(
+  env: Env,
+  db: Database,
+  userId: string,
+  assetId: string,
+  variant: AssetContentVariant,
+  input: AssetContentInput,
+): Promise<{ assetId: string; variant: AssetContentVariant; size: number }> {
+  const { asset } = await getOwnedAsset(db, userId, assetId);
+
+  if (!UPLOADABLE_STATUSES.has(asset.status)) {
+    throw new ApiError(409, "CONFLICT", "照片已上传完成，不能重新上传。");
+  }
+
+  const key = variant === "thumbnail" ? asset.thumbnailKey : asset.originalKey;
+  if (!key) throw new ApiError(409, "CONFLICT", "这张照片没有缩略图。");
+
+  if (!input.body) throw new ApiError(400, "VALIDATION_ERROR", "请求缺少文件内容。");
+
+  // Without a declared length an oversized body would be stored before anyone
+  // could object — `complete` would reject it, but only after paying for it.
+  if (input.declaredSize === null) {
+    throw new ApiError(400, "VALIDATION_ERROR", "上传必须带 Content-Length。");
+  }
+
+  const maxBytes =
+    variant === "thumbnail"
+      ? MAX_THUMBNAIL_BYTES
+      : numberFromEnv(env.MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
+
+  if (input.declaredSize <= 0) {
+    throw new ApiError(400, "VALIDATION_ERROR", "文件内容为空。");
+  }
+  if (input.declaredSize > maxBytes) {
+    throw new ApiError(
+      413,
+      "FILE_TOO_LARGE",
+      `${variant === "thumbnail" ? "缩略图" : "照片"}超过 ${Math.round(maxBytes / 1024 / 1024)} MB 上限。`,
+    );
+  }
+
+  // The key extension is what the server promised to store, so it decides the
+  // stored content type — never the client's header.
+  const contentType = imageMimeTypeForKey(key) ?? asset.mimeType;
+
+  let stored: R2Object;
+  try {
+    stored = await env.ALBUM_ASSETS.put(key, input.body, {
+      httpMetadata: { contentType },
+    });
+  } catch (error) {
+    // Structured, and without the body or the key's owner: this log runs on
+    // every failed fallback and must not become a data leak.
+    console.error(
+      JSON.stringify({
+        event: "storage.relay_failed",
+        assetId,
+        variant,
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    throw new ApiError(503, "STORAGE_UNAVAILABLE", "存储暂时不可用，请稍后重试。");
+  }
+
+  // A streamed body carries no size on the way in, so check what landed. The
+  // original retires the asset (it is the photo the moment cannot do without);
+  // a bad thumbnail is dropped on its own.
+  if (stored.size > maxBytes) {
+    if (variant === "thumbnail") {
+      await env.ALBUM_ASSETS.delete(key);
+      throw new ApiError(413, "FILE_TOO_LARGE", "缩略图超过上限，请重新上传。");
+    }
+    await rejectUpload(db, asset, `too_large:${stored.size}`);
+    throw new ApiError(413, "FILE_TOO_LARGE", "照片超过上限。");
+  }
+
+  return { assetId, variant, size: stored.size };
+}
+
 export interface AssetPage {
   items: AssetView[];
   nextCursor: string | null;
