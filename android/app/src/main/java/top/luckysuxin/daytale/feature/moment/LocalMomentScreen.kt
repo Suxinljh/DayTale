@@ -194,6 +194,9 @@ fun LocalMomentScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .layoutPinch(shape) { next -> layout = next },
+                        // The row sits on the middle line of the space under the
+                        // head, as on the cloud page — not hanging from its top.
+                        contentAlignment = Alignment.Center,
                     ) {
                         PhotoFilmStrip(
                             count = refs.size,
