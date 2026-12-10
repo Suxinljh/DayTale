@@ -211,14 +211,16 @@ fun PhotoPager(
                             // navigation-bar inset dispatched to it — on those devices
                             // the rail landed on the gesture pill. Prefer the activity's
                             // inset (always correct), fall back to the dialog's, and keep
-                            // 20dp of air on top so the discs clear the pill itself rather
-                            // than merely clearing its inset.
+                            // 32dp of air on top so the discs clear the pill itself rather
+                            // than merely clearing its inset (`PhotoViewerView.swift`:
+                            // safe area + 24). When nothing reports a number, the fallback
+                            // is a plain 64dp margin off the bottom edge.
                             val dialogInset = WindowInsets.navigationBars
                                 .asPaddingValues()
                                 .calculateBottomPadding()
                             val windowInset = rememberWindowNavigationBarInset()
                             val inset = if (windowInset > dialogInset) windowInset else dialogInset
-                            val clearance = if (inset > 0.dp) inset + 20.dp else 56.dp
+                            val clearance = if (inset > 0.dp) inset + 32.dp else 64.dp
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

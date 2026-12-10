@@ -55,8 +55,8 @@ android {
         applicationId = "top.luckysuxin.daytale"
         minSdk = 29
         targetSdk = 35
-        versionCode = 20011
-        versionName = "2.0.11"
+        versionCode = 20012
+        versionName = "2.0.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
