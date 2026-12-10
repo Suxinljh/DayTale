@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Background layer of the adaptive icon, taken from artwork/icon/android-logo-bg-1024.svg.
+     A dark gradient that lifts towards the top, so the mark sits on something with a
+     light source instead of a flat fill. Drawn as a vector because the layer is only
+     ever a 108dp square: at every density this is exact, with no 1920px bitmap. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <!-- y=108 is the bottom of the SVG, where the darker stop sits. -->
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="108"
+                android:endX="54"
+                android:endY="0"
+                android:startColor="#FF131313"
+                android:endColor="#FF212121" />
+        </aapt:attr>
+    </path>
+</vector>
