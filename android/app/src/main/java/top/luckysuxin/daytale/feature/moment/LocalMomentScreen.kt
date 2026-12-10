@@ -57,6 +57,7 @@ import top.luckysuxin.daytale.design.DayTaleMenuItem
 import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.LocalPhoto
 import top.luckysuxin.daytale.design.PhosphorIcons
+import top.luckysuxin.daytale.design.PhotoSelectionMark
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.glass.GlassBackdropHost
 
@@ -89,7 +90,38 @@ fun LocalMomentScreen(
     var infoLoading by remember { mutableStateOf(false) }
     var showingInfo by remember { mutableStateOf(false) }
     var removingRef by remember { mutableStateOf<PhotoRef?>(null) }
+    // Multi-select removal, the same flow as the cloud page and iOS: the menu
+    // starts it, the grid becomes a set of checkable tiles, one confirm ends it.
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmingBulkRemoval by remember { mutableStateOf(false) }
+    var bulkRemoving by remember { mutableStateOf(false) }
     val progress by container.backup.progress.collectAsStateWithLifecycle()
+
+    fun endSelection() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    fun toggle(refId: String) {
+        selected = if (selected.contains(refId)) selected - refId else selected + refId
+    }
+
+    fun removeSelected() {
+        val ids = selected
+        if (ids.isEmpty() || bulkRemoving) return
+        bulkRemoving = true
+        scope.launch {
+            var failed = 0
+            refs.filter { ids.contains(it.refId) }.forEach { ref ->
+                runCatching { container.moments.removeRef(ref) }
+                    .onFailure { failed += 1 }
+            }
+            bulkRemoving = false
+            endSelection()
+            if (failed > 0) actionMessage = "有 $failed 张没有移除成功，请稍后再试。"
+        }
+    }
 
     // The photo grid is the thing the bar bends; the bar never refracts itself.
     GlassBackdropHost(
@@ -196,16 +228,28 @@ fun LocalMomentScreen(
                     }
                 } else {
                     itemsIndexed(refs, key = { _, ref -> ref.refId }) { index, ref ->
-                        LocalPhoto(
-                            uri = ref.mediaUri,
-                            localFile = ref.localFile,
-                            width = 120.dp,
+                        Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable { viewing = index },
-                            contentScale = ContentScale.Crop,
-                        )
+                                .clickable {
+                                    if (selecting) toggle(ref.refId) else viewing = index
+                                },
+                        ) {
+                            LocalPhoto(
+                                uri = ref.mediaUri,
+                                localFile = ref.localFile,
+                                width = 120.dp,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                            if (selecting) {
+                                PhotoSelectionMark(
+                                    picked = selected.contains(ref.refId),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -233,7 +277,34 @@ fun LocalMomentScreen(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                Box {
+                // Selecting replaces the menu with the two verbs that end the
+                // mode: cancel, or remove what the grid has marked.
+                if (selecting) {
+                    TextButton(onClick = { if (!bulkRemoving) endSelection() }) {
+                        Text("取消", color = DayTaleColors.Muted)
+                    }
+                    TextButton(
+                        onClick = {
+                            if (!bulkRemoving && selected.isNotEmpty()) {
+                                confirmingBulkRemoval = true
+                            }
+                        },
+                        enabled = selected.isNotEmpty() && !bulkRemoving,
+                    ) {
+                        Text(
+                            text = when {
+                                bulkRemoving -> "移除中…"
+                                selected.isEmpty() -> "移除"
+                                else -> "移除 ${selected.size}"
+                            },
+                            color = if (bulkRemoving || selected.isEmpty()) {
+                                DayTaleColors.Muted
+                            } else {
+                                DayTaleColors.Danger
+                            },
+                        )
+                    }
+                } else Box {
                     GlassDisc(onClick = { menuOpen = true }) {
                         Icon(
                             imageVector = PhosphorIcons.DotsThree,
@@ -254,6 +325,11 @@ fun LocalMomentScreen(
                                 runCatching { container.backup.backup(localId) }
                                 backingUp = false
                             }
+                        }
+                        DayTaleMenuItem(text = "多选移除", icon = PhosphorIcons.CheckCircleFill) {
+                            menuOpen = false
+                            selecting = true
+                            selected = emptySet()
                         }
                         DayTaleMenuDivider()
                         DayTaleMenuItem(text = "删除瞬间", icon = PhosphorIcons.Trash, danger = true) {
@@ -391,6 +467,38 @@ fun LocalMomentScreen(
             },
             dismissButton = {
                 TextButton(onClick = { removingRef = null }) {
+                    Text("取消", color = DayTaleColors.Muted)
+                }
+            },
+        )
+    }
+
+    if (confirmingBulkRemoval) {
+        AlertDialog(
+            onDismissRequest = { confirmingBulkRemoval = false },
+            containerColor = DayTaleColors.Raised,
+            title = {
+                Text(
+                    "移除这 ${selected.size} 张照片？",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DayTaleColors.Ink,
+                )
+            },
+            text = {
+                Text(
+                    "只从瞬间里移出，系统相册里的照片会保留。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DayTaleColors.Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingBulkRemoval = false
+                    removeSelected()
+                }) { Text("移除", color = DayTaleColors.Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingBulkRemoval = false }) {
                     Text("取消", color = DayTaleColors.Muted)
                 }
             },

@@ -104,8 +104,8 @@ V1.0 已交付响应式 Web；V2.0-iOS Rev.2 已交付「本地图库优先，�
 | 精选     | 瞬间胶片条（横滑吸附、居中标题跟随）、查看 / 添加双按钮、插入飞入动效、备份状态徽标（五态）、设置精选              | `FeaturedView` / `MomentStrip` / `BackupBadge`      |
 | 相册     | 2 列宫格（堆叠封面）、创建 / 编辑 / 删除、统计行、设为精选                                 | `AlbumsView` / `AlbumFormView` / `TimelineView`     |
 | 时间线    | 相册内瞬间 2 列宫格、标题随滚动交接、描述截断展开、本地瞬间混排、云端删除对账提示                        | `TimelineView` / `TimelineEntry` / `DriftSheet`     |
-| 瞬间（本地） | 本地创建 / 编辑 / 删除、eventDate 选择与 EXIF 预填、3 列照片网格、从瞬间移除、备份按钮与进度        | `LocalMomentView` / `ImportSheet` / `MomentStore`   |
-| 瞬间（云端） | 宫格（2 列瀑布流）/ 胶片双布局、捏合与按钮切换、编辑（标题 / 日期 / 描述 / 封面）、添加照片（本地孪生）、删除入回收站 | `MomentView` / `EditMomentSheet`                    |
+| 瞬间（本地） | 本地创建 / 编辑 / 删除、eventDate 选择与 EXIF 预填、3 列照片网格、从瞬间移除 / 多选移除、备份按钮与进度        | `LocalMomentView` / `ImportSheet` / `MomentStore`   |
+| 瞬间（云端） | 宫格（2 列瀑布流）/ 胶片双布局、捏合与按钮切换、编辑（标题 / 日期 / 描述 / 封面）、添加照片（本地孪生）、多选移除、删除入回收站 | `MomentView` / `EditMomentSheet`                    |
 | 备份     | 单瞬间备份、自动备份（默认开、仅 Wi-Fi）、串行队列、失败退避、部分成功也发布                         | `BackupCoordinator` / `AutoBackupEngine`            |
 | 照片浏览   | 本地查看器（翻页 / 缩放 / 下拉关闭，无操作栏）；云端查看器（分享 / 保存到相册 / 信息 / 删除）            | `LocalPhotoViewer` / `PhotoViewerView`              |
 | 照片信息   | EXIF 面板：文件名 / 格式 / 尺寸 / 拍摄时间 / 设备 / 镜头 / 位置                       | `PhotoInfoSheet`（iOS 已实现，非 P1）                      |
@@ -364,6 +364,7 @@ PhotoRef {
 | ------- | ------------------------ | ------------------------------------------------------------------------------------------- |
 | 删除本地瞬间  | `LocalMomentView` 菜单     | **仅删本地记录 + 引用 + 沙盒文件**，不调任何云端 API；确认文案「只删除这里的记录，系统相册里的照片不会被删掉。」已备份的云端副本不受影响（云端行会继续出现在归并列表里） |
 | 从瞬间移除照片 | `LocalMomentView` 照片长按   | **仅删本地引用**（`removeRef`），不调云端 DELETE；系统相册照片保留；已备份照片的云端资产也保留                                  |
+| 批量移除照片  | 两个瞬间详情页右上「更多」→ 多选移除 | 进入选择态：取消 + 移除 N（空选禁用）；点选照片打勾、再点取消；确认「移除这 N 张照片？」。本地逐条 `removeRef`（仅删引用），云端逐条 `DELETE /api/assets/:id` → 回收站 7 天并失效缓存；部分失败提示「有 N 张没有移除成功」，已成功的不回滚 |
 | 删除云端瞬间  | `MomentView` 菜单          | `DELETE /api/moments/:id` → 回收站 7 天；确认「瞬间和里面的 N 张照片会进入回收站，保留 7 天。」                          |
 | 删除云端照片  | `PhotoViewerView`（云端瞬间内） | `DELETE /api/assets/:id` → 回收站 7 天 + 失效图片缓存；确认「照片会进入回收站，保留 7 天。」                            |
 | 删除相册    | `TimelineView` 菜单        | `DELETE /api/albums/:id` → 回收站；确认含瞬间数与照片数                                                   |
@@ -779,8 +780,8 @@ Android 不新增端点 / 错误码 / Schema / CORS。发现契约缺口先记�
 | Featured                 | `FeaturedView`                                 | 字标 + 徽标、焦点标题、胶片条、查看 / 添加、插入动效、提醒弹窗                     |
 | Albums                   | `AlbumsView`                                   | 「我的相册」衬线大标题 + 玻璃圆加号、统计行、2 列卡片、加载更多                     |
 | AlbumTimeline            | `TimelineView`                                 | 标题交接、描述截断展开、对账提示条、菜单（添加 / 编辑 / 精选 / 删除）、2 列混排卡片        |
-| Moment（云端）               | `MomentView`                                   | 瀑布流宫格 / 横向胶片双布局、捏合 + 按钮切换、编辑 / 添加 / 删除菜单               |
-| Moment（本地）               | `LocalMomentView`                              | 3 列方格、仅本机 / 已备份胶囊、备份按钮 + 进度、移除照片长按菜单                   |
+| Moment（云端）               | `MomentView`                                   | 瀑布流宫格 / 横向胶片双布局、捏合 + 按钮切换、编辑 / 添加 / 多选移除 / 删除菜单        |
+| Moment（本地）               | `LocalMomentView`                              | 3 列方格、仅本机 / 已备份胶囊、备份按钮 + 进度、移除照片长按菜单、多选移除             |
 | NewMoment / Append       | `ImportSheet`                                  | 双选择器、4 列预览、标题 + 日期（新建时）、保存即本地落库                        |
 | EditMoment               | `EditMomentSheet`                              | 标题 / 日期 / 描述 / 封面选择（「自动」+ 缩略图横排），PATCH 全量字段            |
 | PhotoViewer（云端）          | `PhotoViewerView`                              | 翻页 / 缩放 / 下拉关闭、左上关闭、右上 N/M 计数、底部四操作（分享 / 保存 / 信息 / 删除） |
@@ -788,7 +789,7 @@ Android 不新增端点 / 错误码 / Schema / CORS。发现契约缺口先记�
 | PhotoInfo                | `PhotoInfoSheet`                               | EXIF 面板（读原图字节）                                         |
 | BackupSheet              | `BackupSheetView`                              | 状态 + 进度 + 双开关 + 立即备份                                   |
 | BackupSettings           | `BackupSettingsView`                           | 三统计卡 + 双开关 + 立即备份 + 边界说明                               |
-| PermissionGuide / Denied | `PermissionGuideView` / `PermissionDeniedView` | 引导三要点 / 拒绝恢复路径                                         |
+| MediaAccessNotice        | —（iOS 为系统弹窗 + 设置入口）                            | 用图页面内一行提示 + 动作：允许 / 允许全部 / 去开启；不进设置页              |
 | LibraryPicker            | `LibraryPickerView`                            | 四列序号多选                                                 |
 | Trash                    | `TrashView`                                    | 删除根列表、恢复 / 永久删除 / 清空                                   |
 | Settings                 | `SettingsView`                                 | 资料卡、偏好、云端存储、备份、回收站、缓存、账号、版本号                           |

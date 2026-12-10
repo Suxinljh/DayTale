@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import top.luckysuxin.daytale.core.model.PhotoAsset
 import top.luckysuxin.daytale.design.DayTaleColors
+import top.luckysuxin.daytale.design.PhotoSelectionMark
 import top.luckysuxin.daytale.design.RemotePhoto
 import top.luckysuxin.daytale.design.SpotlightReach
 import top.luckysuxin.daytale.design.SpotlightScrimReach
@@ -127,6 +128,8 @@ fun CloudPhotoGrid(
 @Composable
 fun CloudPhotoFilm(
     assets: List<PhotoAsset>,
+    selecting: Boolean = false,
+    selected: Set<String> = emptySet(),
     onOpen: (Int) -> Unit,
 ) {
     BoxWithConstraints(
@@ -198,6 +201,12 @@ fun CloudPhotoFilm(
                                 ),
                             ),
                     )
+                    if (selecting) {
+                        PhotoSelectionMark(
+                            picked = selected.contains(asset.id),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }

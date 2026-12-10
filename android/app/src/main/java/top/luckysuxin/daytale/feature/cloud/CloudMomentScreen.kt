@@ -59,6 +59,7 @@ import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.GlassGroup
 import top.luckysuxin.daytale.design.GlassGroupAction
 import top.luckysuxin.daytale.design.PhosphorIcons
+import top.luckysuxin.daytale.design.PhotoSelectionMark
 import top.luckysuxin.daytale.design.RemotePhoto
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.glass.GlassBackdropHost
@@ -107,6 +108,12 @@ fun CloudMomentScreen(
     var addingPhotos by remember { mutableStateOf(false) }
     var layout by rememberSaveable(moment.id) { mutableStateOf(CloudLayout.GRID) }
     var refreshing by remember { mutableStateOf(false) }
+    // Multi-select removal (`MomentView.swift`): the same flow the local page
+    // runs, so the two detail pages behave like one.
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmingBulkRemoval by remember { mutableStateOf(false) }
+    var bulkRemoving by remember { mutableStateOf(false) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     var twinId by remember { mutableStateOf<String?>(null) }
     val assets = result?.getOrNull()?.items.orEmpty()
@@ -225,6 +232,43 @@ fun CloudMomentScreen(
         }
     }
 
+    fun endSelection() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    fun toggle(assetId: String) {
+        selected = if (selected.contains(assetId)) selected - assetId else selected + assetId
+    }
+
+    fun removeSelected() {
+        val ids = selected
+        if (ids.isEmpty() || bulkRemoving) return
+        bulkRemoving = true
+        scope.launch {
+            var failed = 0
+            for (id in ids) {
+                runCatching { container.library.deleteAsset(id) }
+                    .onSuccess { container.images.invalidate(id) }
+                    .onFailure { failed += 1 }
+            }
+            // One cover invalidation for the whole batch: every delete makes the
+            // moment's covers stale, and none of them are worth a request each.
+            container.images.invalidate(detail.id)
+            if (failed < ids.size) {
+                val removed = ids.size - failed
+                detail = detail.copy(
+                    photoCount = (detail.photoCount - removed).coerceAtLeast(0),
+                )
+                reload++
+                onChanged()
+            }
+            bulkRemoving = false
+            endSelection()
+            if (failed > 0) actionMessage = "有 $failed 张没有移除成功，请稍后再试。"
+        }
+    }
+
     fun switchLayout(next: CloudLayout) {
         if (next == layout) return
         layout = next
@@ -297,16 +341,28 @@ fun CloudMomentScreen(
                             )
                         }
                         itemsIndexed(assets, key = { _, asset -> asset.id }) { index, asset ->
-                            RemotePhoto(
-                                url = asset.thumbnailUrl,
-                                width = 160.dp,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(asset.aspect())
                                     .clip(RoundedCornerShape(4.dp))
-                                    .clickable { viewing = index },
-                                contentScale = ContentScale.Crop,
-                            )
+                                    .clickable {
+                                        if (selecting) toggle(asset.id) else viewing = index
+                                    },
+                            ) {
+                                RemotePhoto(
+                                    url = asset.thumbnailUrl,
+                                    width = 160.dp,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                if (selecting) {
+                                    PhotoSelectionMark(
+                                        picked = selected.contains(asset.id),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
                         }
                     }
                     else -> Column(modifier = Modifier.fillMaxSize()) {
@@ -319,7 +375,19 @@ fun CloudMomentScreen(
                                 .layoutPinch(layout) { next -> switchLayout(next) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            CloudPhotoFilm(assets) { viewing = it }
+                            CloudPhotoFilm(
+                                assets = assets,
+                                selecting = selecting,
+                                selected = selected,
+                                onOpen = { index ->
+                                    val asset = assets.getOrNull(index)
+                                    if (selecting) {
+                                        asset?.let { toggle(it.id) }
+                                    } else {
+                                        viewing = index
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -350,9 +418,34 @@ fun CloudMomentScreen(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                // Layout switch and the menu are peers, so they share one capsule:
-                // two separate discs read as two unrelated toolbars.
-                Box {
+                if (selecting) {
+                    TextButton(onClick = { if (!bulkRemoving) endSelection() }) {
+                        Text("取消", color = DayTaleColors.Muted)
+                    }
+                    TextButton(
+                        onClick = {
+                            if (!bulkRemoving && selected.isNotEmpty()) {
+                                confirmingBulkRemoval = true
+                            }
+                        },
+                        enabled = selected.isNotEmpty() && !bulkRemoving,
+                    ) {
+                        Text(
+                            text = when {
+                                bulkRemoving -> "移除中…"
+                                selected.isEmpty() -> "移除"
+                                else -> "移除 ${selected.size}"
+                            },
+                            color = if (bulkRemoving || selected.isEmpty()) {
+                                DayTaleColors.Muted
+                            } else {
+                                DayTaleColors.Danger
+                            },
+                        )
+                    }
+                } else Box {
+                    // Layout switch and the menu are peers, so they share one
+                    // capsule: two separate discs read as two unrelated toolbars.
                     GlassGroup {
                         GlassGroupAction(
                             onClick = {
@@ -391,6 +484,10 @@ fun CloudMomentScreen(
                         onEdit = { editing = true },
                         onDelete = { confirmingDelete = true },
                         onAddPhotos = { addingPhotos = true },
+                        onSelect = {
+                            selecting = true
+                            selected = emptySet()
+                        },
                     )
                 }
             }
@@ -405,6 +502,38 @@ fun CloudMomentScreen(
                 editing = false
                 detail = updated
                 onChanged()
+            },
+        )
+    }
+
+    if (confirmingBulkRemoval) {
+        AlertDialog(
+            onDismissRequest = { confirmingBulkRemoval = false },
+            containerColor = DayTaleColors.Raised,
+            title = {
+                Text(
+                    "移除这 ${selected.size} 张照片？",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DayTaleColors.Ink,
+                )
+            },
+            text = {
+                Text(
+                    "照片会从瞬间里移出并进入回收站，保留 7 天。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DayTaleColors.Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingBulkRemoval = false
+                    removeSelected()
+                }) { Text("移除", color = DayTaleColors.Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingBulkRemoval = false }) {
+                    Text("取消", color = DayTaleColors.Muted)
+                }
             },
         )
     }

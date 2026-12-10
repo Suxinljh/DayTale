@@ -69,6 +69,8 @@ ICONS = [
     "info",  # 更多信息
     "x",  # 关闭
     "caret-down",  # 下拉
+    "circle",  # 多选：未选中
+    "fill:check-circle",  # 多选：已选中
 ]
 
 # Path command -> (absolute builder call, relative builder call, arg count).

@@ -1317,4 +1317,55 @@ object PhosphorIcons {
             }
         }.build()
     }
+
+    val Circle: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorCircle",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(128f, 24f)
+                arcTo(104f, 104f, 0f, true, false, 232f, 128f)
+                arcTo(104.11f, 104.11f, 0f, false, false, 128f, 24f)
+                close()
+                moveToRelative(0f, 192f)
+                arcToRelative(88f, 88f, 0f, true, true, 88f, -88f)
+                arcTo(88.1f, 88.1f, 0f, false, true, 128f, 216f)
+                close()
+            }
+        }.build()
+    }
+
+    val CheckCircleFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "PhosphorCheckCircleFill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 256f,
+            viewportHeight = 256f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+            ) {
+                moveTo(128f, 24f)
+                arcTo(104f, 104f, 0f, true, false, 232f, 128f)
+                arcTo(104.11f, 104.11f, 0f, false, false, 128f, 24f)
+                close()
+                moveToRelative(45.66f, 85.66f)
+                lineToRelative(-56f, 56f)
+                arcToRelative(8f, 8f, 0f, false, true, -11.32f, 0f)
+                lineToRelative(-24f, -24f)
+                arcToRelative(8f, 8f, 0f, false, true, 11.32f, -11.32f)
+                lineTo(112f, 148.69f)
+                lineToRelative(50.34f, -50.35f)
+                arcToRelative(8f, 8f, 0f, false, true, 11.32f, 11.32f)
+                close()
+            }
+        }.build()
+    }
 }

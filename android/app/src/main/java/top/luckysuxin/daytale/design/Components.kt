@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -641,4 +642,38 @@ fun OfflineBanner(savedAt: Long, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelSmall,
         color = DayTaleColors.Muted,
     )
+}
+
+/**
+ * The mark a photo wears while a page is picking photos (`PhotoSelectionMark`).
+ *
+ * Unpicked tiles dim, so the picked set still reads against a wall of photos;
+ * a picked one keeps its full brightness and wears a filled accent disc with a
+ * knock-out check. The white disc under the accent one is what the check shows
+ * through — the fill cut-out is transparent otherwise.
+ */
+@Composable
+fun PhotoSelectionMark(picked: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (picked) 0f else 0.35f)),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(if (picked) DayTaleColors.Ink else Color.Black.copy(alpha = 0.35f)),
+        ) {
+            Icon(
+                imageVector = if (picked) PhosphorIcons.CheckCircleFill else PhosphorIcons.Circle,
+                contentDescription = null,
+                tint = if (picked) DayTaleColors.Accent else DayTaleColors.Ink,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }

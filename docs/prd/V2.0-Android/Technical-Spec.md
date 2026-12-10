@@ -494,6 +494,7 @@ Settings → BackupSettings / Cache / Trash / Password / AccountDeletion
 | 布局捏合 | 宫格→胶片 ≥1.15；胶片→宫格 ≤0.85；仅手势结束判定；顶栏按钮一键切换；切换触感 |
 | 云端瞬间宫格 | 2 列瀑布流自然比例，间距 2dp 圆角 3dp |
 | 本地瞬间网格 | 3 列方格，间距 8dp 圆角 6dp；不可访问占位 |
+| 多选移除（两个瞬间详情页） | 「更多」→ 多选移除 → 顶栏换成「取消 / 移除 N」（空选禁用，危险色；执行中显示「移除中…」）→ 确认「移除这 N 张照片？」；选择态 tile 叠加 `PhotoSelectionMark`（未选 35% 黑蒙层 + 半透明黑底白圈，选中不压暗、白底 `CheckCircleFill` 染 accent），点击改为切换选中而非打开查看器；本地逐条 `removeRef`（仅删引用），云端逐张 `DELETE /api/assets/:id` + `invalidateAsset`，批量后统一失效瞬间详情与封面、校正 photoCount；部分失败汇总「有 N 张没有移除成功」，成功的不回滚 |
 | `PhotoViewer`（云端） | Pager + 缩放 + 双击 + 下拉关闭；左上关闭钮、右上 N/M 胶囊；底部四操作（分享/保存/信息/删除，46dp 圆钮黑 45%）；结果胶囊；删除确认；±1 预载 |
 | `PhotoViewer`（本地） | Pager + 缩放 + 关闭，无操作栏 |
 | 备份徽标 | 五态（running 脉冲 1.0↔1.06/0.8s；waiting 55% 静态；success/failure 单次弹跳 1.22→1/0.45s；off 静态）；单色白 18dp 图标 / 44dp 圆盘 |

@@ -49,6 +49,7 @@ fun MomentMenu(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onAddPhotos: (() -> Unit)? = null,
+    onSelect: (() -> Unit)? = null,
 ) {
     DayTaleMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DayTaleMenuItem(text = "编辑瞬间", icon = PhosphorIcons.PencilSimple) {
@@ -59,6 +60,12 @@ fun MomentMenu(
             DayTaleMenuItem(text = "添加照片", icon = PhosphorIcons.Plus) {
                 onDismiss()
                 onAddPhotos()
+            }
+        }
+        if (onSelect != null) {
+            DayTaleMenuItem(text = "多选移除", icon = PhosphorIcons.CheckCircleFill) {
+                onDismiss()
+                onSelect()
             }
         }
         DayTaleMenuDivider()
