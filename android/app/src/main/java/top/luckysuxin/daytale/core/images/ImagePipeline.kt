@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -25,7 +26,18 @@ import okhttp3.Request
  * 300 MB, 500 MB combined, LRU by mtime. Enforcement is throttled to one pass
  * every five seconds so a grid of thirty thumbnails costs one directory walk.
  */
-class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: File) {
+class ImagePipeline(
+    private val client: OkHttpClient,
+    private val cacheRoot: File,
+    // The API host, kept as a second address for the same object.
+    //
+    // `/img/*` is served by the same Worker on both hostnames — the signature
+    // covers the object key and the expiry, never the host — so a network where
+    // the image hostname is unreachable (mainland carriers do this to R2 and to
+    // some subdomains) can still read every image from the API host. It is only
+    // tried after the image host fails, so the normal path costs nothing.
+    private val fallbackHost: String? = null,
+) {
 
     data class DiskUsage(val thumbnails: Long, val originals: Long) {
         val total: Long get() = thumbnails + originals
@@ -158,7 +170,9 @@ class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: Fil
 
     private fun isThumbnailKey(name: String): Boolean = name.contains("thumbnails")
 
-    private fun download(url: String): ByteArray? = runCatching {
+    private fun download(url: String): ByteArray? = fetch(url) ?: fetchOnApiHost(url)
+
+    private fun fetch(url: String): ByteArray? = runCatching {
         val request = Request.Builder().url(url).get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
@@ -167,9 +181,18 @@ class ImagePipeline(private val client: OkHttpClient, private val cacheRoot: Fil
     }.onFailure { error ->
         // Silent in release; a missing thumbnail is not worth a crash report.
         if (top.luckysuxin.daytale.BuildConfig.DEBUG) {
-            android.util.Log.w("DayTaleImages", "download failed", error)
+            android.util.Log.w("DayTaleImages", "download failed: ${error.message}")
         }
     }.getOrNull()
+
+    /** The same signed URL, re-addressed to the API host; null when it cannot differ. */
+    private fun fetchOnApiHost(url: String): ByteArray? {
+        val host = fallbackHost ?: return null
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        if (parsed.host == host) return null
+        val alternate = parsed.newBuilder().host(host).build()
+        return fetch(alternate.toString())
+    }
 
     private fun decode(bytes: ByteArray, targetWidth: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

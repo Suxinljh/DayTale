@@ -62,6 +62,11 @@ class TimelineViewModel(
     /** The cache is per album: two albums must never overwrite each other. */
     private val cacheKey = "moments_$albumId"
 
+    private var inFlight = false
+
+    /** When the cloud page was last read — its thumbnail signatures start ageing. */
+    private var lastLoadedAt = 0L
+
     private val meta = MutableStateFlow(State())
     private val cloud = MutableStateFlow<List<MomentSummary>>(emptyList())
 
@@ -153,11 +158,28 @@ class TimelineViewModel(
     }
 
     fun refresh() {
-        if (meta.value.refreshing) return
-        meta.update { it.copy(refreshing = true) }
+        fetch(silent = false)
+    }
+
+    /**
+     * Moment cards inside this album draw the same short-lived signed thumbnails
+     * the wall does, and this view model is kept for the whole process, so the
+     * list is re-read when its signatures are about to lapse.
+     */
+    fun refreshIfStale() {
+        if (System.currentTimeMillis() - lastLoadedAt <= SIGNATURE_WINDOW_MILLIS) return
+        fetch(silent = true)
+    }
+
+    private fun fetch(silent: Boolean) {
+        if (inFlight) return
+        inFlight = true
+        if (!silent) meta.update { it.copy(refreshing = true) }
         viewModelScope.launch {
             runCatching { library.moments(albumId) }
                 .onSuccess { page ->
+                    inFlight = false
+                    lastLoadedAt = System.currentTimeMillis()
                     auditDrift(page.items.map { it.id }.toSet())
                     cloud.value = page.items
                     offline.save(cacheKey, page.items, ListSerializer(MomentSummary.serializer()))
@@ -172,6 +194,8 @@ class TimelineViewModel(
                     }
                 }
                 .onFailure { error ->
+                    inFlight = false
+                    lastLoadedAt = System.currentTimeMillis()
                     val hasRows = cloud.value.isNotEmpty()
                     meta.update {
                         it.copy(
@@ -215,4 +239,12 @@ class TimelineViewModel(
         coverWidth = covers.firstOrNull()?.pixelWidth,
         coverHeight = covers.firstOrNull()?.pixelHeight,
     )
+
+    private companion object {
+        /**
+         * Half the shortest a signed image URL can live (`ACCESS_URL_TTL` 300 s
+         * plus at most one 300 s bucket).
+         */
+        const val SIGNATURE_WINDOW_MILLIS = 150_000L
+    }
 }

@@ -39,6 +39,11 @@ class AlbumsViewModel(
     /** True once the cache has been consulted; the network pass runs afterwards. */
     private var restored = false
 
+    private var inFlight = false
+
+    /** When the current list was fetched — its signed cover URLs start ageing. */
+    private var lastLoadedAt = 0L
+
     init {
         restore()
         refresh()
@@ -53,11 +58,29 @@ class AlbumsViewModel(
     }
 
     fun refresh() {
-        if (_state.value.refreshing) return
-        _state.update { it.copy(refreshing = true, error = null) }
+        fetch(silent = false)
+    }
+
+    /**
+     * Cover art on this wall is a signed URL that lives five to ten minutes, and
+     * this screen — one view model for the whole process — outlives it easily.
+     * Coming back to the tab re-signs instead of repainting expired tiles that
+     * can only answer 403.
+     */
+    fun refreshIfStale() {
+        if (System.currentTimeMillis() - lastLoadedAt <= SIGNATURE_WINDOW_MILLIS) return
+        fetch(silent = true)
+    }
+
+    private fun fetch(silent: Boolean) {
+        if (inFlight) return
+        inFlight = true
+        if (!silent) _state.update { it.copy(refreshing = true, error = null) }
         viewModelScope.launch {
             runCatching { library.albums() }
                 .onSuccess { page ->
+                    inFlight = false
+                    lastLoadedAt = System.currentTimeMillis()
                     offline.save(CACHE_KEY, page.items, ListSerializer(AlbumSummary.serializer()))
                     _state.update {
                         it.copy(
@@ -71,6 +94,10 @@ class AlbumsViewModel(
                     }
                 }
                 .onFailure { error ->
+                    inFlight = false
+                    // Still stamped, so an offline spell retries on the next
+                    // window instead of on every recomposition.
+                    lastLoadedAt = System.currentTimeMillis()
                     _state.update {
                         it.copy(
                             loading = false,
@@ -109,5 +136,11 @@ class AlbumsViewModel(
 
     private companion object {
         const val CACHE_KEY = "albums"
+
+        /**
+         * Half the shortest a signed image URL can live (`ACCESS_URL_TTL` 300 s
+         * plus at most one 300 s bucket). Past this a cover may already be dead.
+         */
+        const val SIGNATURE_WINDOW_MILLIS = 150_000L
     }
 }

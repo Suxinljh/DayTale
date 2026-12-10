@@ -35,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.luckysuxin.daytale.core.model.AlbumSummary
 import top.luckysuxin.daytale.design.PhosphorIcons
@@ -75,6 +77,11 @@ fun AlbumsScreen(
         }
     }
     LaunchedEffect(reloadKey) { if (reloadKey > 0) viewModel.refresh() }
+
+    // The wall outlives its covers' signatures: entering the tab again, or
+    // coming back from the background, re-signs them before a tile can 403.
+    LaunchedEffect(Unit) { viewModel.refreshIfStale() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshIfStale() }
 
     LaunchedEffect(atEnd, state.nextCursor) {
         if (atEnd && state.nextCursor != null) viewModel.loadMore()

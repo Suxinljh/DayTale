@@ -5,6 +5,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import top.luckysuxin.daytale.BuildConfig
 import top.luckysuxin.daytale.core.auth.AuthService
 import top.luckysuxin.daytale.core.auth.SessionManager
@@ -68,6 +69,9 @@ class AppContainer(context: Context) {
     val images = ImagePipeline(
         client = client.http,
         cacheRoot = File(context.cacheDir, "images"),
+        // `/img/*` answers on the API host too, so an image host that a carrier
+        // cannot reach still has a second address.
+        fallbackHost = BuildConfig.API_BASE_URL.toHttpUrlOrNull()?.host,
     )
 
     /** Backup: settings, normalizer, one-moment coordinator and the pump. */

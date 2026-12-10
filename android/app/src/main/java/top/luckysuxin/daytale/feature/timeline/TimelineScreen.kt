@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.luckysuxin.daytale.core.library.TimelineEntry
 import top.luckysuxin.daytale.core.model.AlbumSummary
@@ -104,6 +106,12 @@ fun TimelineScreen(
             viewModel.refreshAlbum()
         }
     }
+
+    // Cover thumbnails here are signed for minutes while this view model lives
+    // for the process: re-enter or come back from the background and the page is
+    // re-signed instead of drawing blank tiles.
+    LaunchedEffect(Unit) { viewModel.refreshIfStale() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshIfStale() }
     val actionError by viewModel.actionError.collectAsStateWithLifecycle()
 
     // Deleting the album invalidates every route stacked above it.
