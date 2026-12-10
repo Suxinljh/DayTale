@@ -29,10 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -105,14 +108,16 @@ fun FilmStrip(
             SnapLayoutInfoProvider(state, SnapPosition.Center),
         )
 
-        val frameWidths = remember(moments, viewport, heightPx) {
-            moments.map { frameWidth(it, viewport, heightPx) }
-        }
+        // A row with no recorded cover size framed itself at a fixed 3:4 and
+        // cropped the photo; the decoded image is the real answer, so each frame
+        // reports its shape and the reel re-measures once per process.
+        val learned = remember { mutableStateMapOf<String, Float>() }
+        val frameSizes = moments.map { frameSize(learned[it.id] ?: it.ratio(), viewport, heightPx) }
         val slotWidth = heightPx * SLOT_RATIO
-        val firstWidth = frameWidths.firstOrNull() ?: slotWidth
+        val firstWidth = frameSizes.firstOrNull()?.width ?: slotWidth
         val lastWidth = when {
             insertAfterId != null -> slotWidth
-            frameWidths.isNotEmpty() -> frameWidths.last()
+            frameSizes.isNotEmpty() -> frameSizes.last().width
             else -> slotWidth
         }
         // Half the leftover on each side parks the first (and last) frame in the
@@ -121,8 +126,8 @@ fun FilmStrip(
         // viewport cannot scroll, and Compose collapses that padding, so it is
         // centred as a row instead (one moment would otherwise sit at the edge).
         val gap = with(density) { 10.dp.toPx() }
-        val contentWidth = frameWidths.sum() +
-            gap * (frameWidths.size - 1).coerceAtLeast(0) +
+        val contentWidth = frameSizes.fold(0f) { acc, size -> acc + size.width } +
+            gap * (frameSizes.size - 1).coerceAtLeast(0) +
             if (insertAfterId != null) slotWidth + gap else 0f
         val fits = contentWidth <= viewport
         val padding = PaddingValues(
@@ -231,12 +236,15 @@ fun FilmStrip(
                 contentType = { "frame" },
             ) { index ->
                 val moment = moments[index]
-                val width = frameWidths.getOrElse(index) { heightPx * 0.75f }
+                val frame = frameSizes.getOrElse(index) { frameSize(0.75f, viewport, heightPx) }
                 val distance = distances[moment.id] ?: heightPx
-                // One height for every frame, as on iOS: the width carries the
-                // cover's shape, so a portrait and a landscape still share the
-                // film's centre line instead of one hanging lower than the other.
-                val frameHeight = heightPx
+                // The frame is the photo's own shape, height included: a 16:9
+                // still is a short wide frame, a portrait is a tall one, and the
+                // strip's height is only the ceiling. Filling a fixed height with
+                // the width alone cropped every landscape cover to a square-ish
+                // box on a tall phone.
+                val width = frame.width
+                val frameHeight = frame.height
 
                 Box(
                     modifier = Modifier
@@ -257,12 +265,14 @@ fun FilmStrip(
                             localFile = cover.file,
                             width = with(density) { width.toDp() },
                             modifier = Modifier.fillMaxSize(),
+                            onIntrinsicSize = { w, h -> learned.record(moment.id, w, h) },
                         )
                         is CoverImage.Remote -> RemotePhoto(
                             url = cover.url,
                             width = with(density) { width.toDp() },
                             assetId = moment.coverAssetId,
                             modifier = Modifier.fillMaxSize(),
+                            onIntrinsicSize = { w, h -> learned.record(moment.id, w, h) },
                         )
                         null -> Unit
                     }
@@ -360,13 +370,15 @@ private fun StripMoment.ratio(): Float =
         0.75f
     }
 
-private fun frameWidth(moment: StripMoment, viewport: Float, heightPx: Float): Float {
-    val ratio = moment.ratio()
-    return if (ratio >= 1f) {
-        minOf(heightPx * ratio, viewport * 0.72f)
-    } else {
-        minOf(heightPx * ratio, viewport * 0.62f)
-    }.coerceAtLeast(heightPx * 0.42f)
+/**
+ * The frame a cover gets: its own ratio, inside the strip's height and a share of
+ * the viewport. When the viewport cap binds, the height shrinks with the width —
+ * capping only the width is what cropped a landscape still into a portrait box.
+ */
+private fun frameSize(ratio: Float, viewport: Float, heightPx: Float): Size {
+    val cap = if (ratio >= 1f) viewport * 0.72f else viewport * 0.62f
+    val width = minOf(heightPx * ratio, cap).coerceAtLeast(heightPx * 0.42f)
+    return Size(width, (width / ratio).coerceAtMost(heightPx))
 }
 
 /** The 添加 plus, in the outline set like every other top-bar and action glyph. */
@@ -389,6 +401,12 @@ fun EyeGlyph(modifier: Modifier = Modifier, glyphSize: Dp = 20.dp, color: Color 
         tint = color,
         modifier = modifier.size(glyphSize),
     )
+}
+
+/** Keeps the frame within the reel's usable band, whatever the photo claims. */
+private fun MutableMap<String, Float>.record(id: String, width: Int, height: Int) {
+    if (width <= 0 || height <= 0) return
+    this[id] = (width.toFloat() / height).coerceIn(0.45f, 2.4f)
 }
 
 private const val SLOT_PREFIX = "slot:"

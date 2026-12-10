@@ -40,6 +40,7 @@ fun LocalPhoto(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     background: Color = DayTaleColors.Raised,
+    onIntrinsicSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val container = (context.applicationContext as DayTaleApplication).container
@@ -59,6 +60,14 @@ fun LocalPhoto(
             }
         }
         attempted = true
+    }
+
+    // The decoded file is the authority on its own shape; a caller that frames by
+    // metadata (the reel) listens to this instead of trusting a stale column.
+    if (onIntrinsicSize != null) {
+        androidx.compose.runtime.LaunchedEffect(bitmap) {
+            bitmap?.let { onIntrinsicSize(it.width, it.height) }
+        }
     }
 
     Box(modifier = modifier.background(background), contentAlignment = Alignment.Center) {

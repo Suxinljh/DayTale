@@ -36,6 +36,7 @@ fun RemotePhoto(
     variant: ImageVariant = ImageVariant.THUMBNAIL,
     contentScale: ContentScale = ContentScale.Crop,
     background: Color = DayTaleColors.Raised,
+    onIntrinsicSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val container = (context.applicationContext as DayTaleApplication).container
@@ -52,6 +53,14 @@ fun RemotePhoto(
             loaded = target?.let { pipeline.load(it, targetPx) }
         }
         value = loaded
+    }
+
+    // Same contract as `LocalPhoto`: the frame learns the shape it is actually
+    // painting, so a row with no recorded dimensions still ends up right.
+    if (onIntrinsicSize != null) {
+        androidx.compose.runtime.LaunchedEffect(bitmap) {
+            bitmap?.let { onIntrinsicSize(it.width, it.height) }
+        }
     }
 
     Box(modifier = modifier.background(background)) {
