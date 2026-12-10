@@ -59,8 +59,10 @@ import top.luckysuxin.daytale.design.GlassDisc
 import top.luckysuxin.daytale.design.GlassGroup
 import top.luckysuxin.daytale.design.GlassGroupAction
 import top.luckysuxin.daytale.design.PhosphorIcons
+import top.luckysuxin.daytale.design.PhotoLayout
 import top.luckysuxin.daytale.design.PhotoSelectionMark
 import top.luckysuxin.daytale.design.RemotePhoto
+import top.luckysuxin.daytale.design.layoutPinch
 import top.luckysuxin.daytale.feature.common.appContainer
 import top.luckysuxin.daytale.glass.GlassBackdropHost
 import top.luckysuxin.daytale.feature.moment.PhotoExport
@@ -106,7 +108,7 @@ fun CloudMomentScreen(
     var showingInfo by remember { mutableStateOf(false) }
     var deletingAsset by remember { mutableStateOf<PhotoAsset?>(null) }
     var addingPhotos by remember { mutableStateOf(false) }
-    var layout by rememberSaveable(moment.id) { mutableStateOf(CloudLayout.GRID) }
+    var layout by rememberSaveable(moment.id) { mutableStateOf(PhotoLayout.GRID) }
     var refreshing by remember { mutableStateOf(false) }
     // Multi-select removal (`MomentView.swift`): the same flow the local page
     // runs, so the two detail pages behave like one.
@@ -269,7 +271,7 @@ fun CloudMomentScreen(
         }
     }
 
-    fun switchLayout(next: CloudLayout) {
+    fun switchLayout(next: PhotoLayout) {
         if (next == layout) return
         layout = next
         haptics.performHapticFeedback(
@@ -313,7 +315,7 @@ fun CloudMomentScreen(
                             message = "云端记录还在，但照片可能已被清理。",
                         )
                     }
-                    layout == CloudLayout.GRID -> LazyVerticalStaggeredGrid(
+                    layout == PhotoLayout.GRID -> LazyVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier
                             .fillMaxSize()
@@ -450,16 +452,16 @@ fun CloudMomentScreen(
                         GlassGroupAction(
                             onClick = {
                                 switchLayout(
-                                    if (layout == CloudLayout.GRID) {
-                                        CloudLayout.FILM
+                                    if (layout == PhotoLayout.GRID) {
+                                        PhotoLayout.FILM
                                     } else {
-                                        CloudLayout.GRID
+                                        PhotoLayout.GRID
                                     },
                                 )
                             },
                         ) {
                             Icon(
-                                imageVector = if (layout == CloudLayout.FILM) {
+                                imageVector = if (layout == PhotoLayout.FILM) {
                                     PhosphorIcons.SquaresFour
                                 } else {
                                     PhosphorIcons.Slideshow
