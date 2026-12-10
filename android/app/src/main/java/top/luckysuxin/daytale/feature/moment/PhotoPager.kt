@@ -210,17 +210,20 @@ fun PhotoPager(
                             // A dialog is its own window and does not always get the
                             // navigation-bar inset dispatched to it — on those devices
                             // the rail landed on the gesture pill. Prefer the activity's
-                            // inset (always correct), fall back to the dialog's, and keep
-                            // 32dp of air on top so the discs clear the pill itself rather
-                            // than merely clearing its inset (`PhotoViewerView.swift`:
-                            // safe area + 24). When nothing reports a number, the fallback
-                            // is a plain 64dp margin off the bottom edge.
+                            // inset (always correct) and fall back to the dialog's.
+                            //
+                            // The 76dp of air is deliberate and larger than iOS's 24:
+                            // the rail is the bottom-most thing on screen with nothing
+                            // under it, so it reads as floating only when the gap clearly
+                            // clears the system gesture region on every ROM, including the
+                            // ones that report a small or zero inset. Without any number
+                            // at all the margin is a flat 108dp.
                             val dialogInset = WindowInsets.navigationBars
                                 .asPaddingValues()
                                 .calculateBottomPadding()
                             val windowInset = rememberWindowNavigationBarInset()
                             val inset = if (windowInset > dialogInset) windowInset else dialogInset
-                            val clearance = if (inset > 0.dp) inset + 32.dp else 64.dp
+                            val clearance = if (inset > 0.dp) inset + 76.dp else 108.dp
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
