@@ -138,6 +138,25 @@ export interface SettingsPayload {
   storage: StorageStats;
 }
 
+/**
+ * `/app/latest` — the newest published Android build. Public and per-user-free:
+ * the side-load channel only ever exposes a version number and an installable
+ * package, both of which the whole world may read.
+ */
+export interface AppRelease {
+  versionCode: number;
+  versionName: string;
+  /** Changelog, plain text with newlines; null when the build shipped without one. */
+  notes: string | null;
+  size: number;
+  sha256: string;
+  /** Name the browser saves the APK under (`DayTale-Android-release-<version>.apk`). */
+  fileName: string;
+  /** Versioned download URL, so a cached link never points at another build. */
+  url: string;
+  publishedAt: number;
+}
+
 export interface ApiErrorBody {
   error: {
     code: string;

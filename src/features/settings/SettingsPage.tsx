@@ -21,6 +21,7 @@ import {
   requestPersistence,
 } from "@/features/image-cache/stats/cache-stats";
 
+import { AndroidDownloadCard } from "./AndroidDownloadCard";
 import { PasswordSection } from "./PasswordSection";
 
 /** Cards are label-left / value-right rows split by inset hairlines. */
@@ -441,9 +442,10 @@ export function SettingsPage() {
           ) : null}
 
           {active === "security" ? (
-            <section id="security">
+            <section id="security" className="space-y-5">
               <h2 className="sr-only">登录与安全</h2>
               <PasswordSection />
+              <AndroidDownloadCard />
             </section>
           ) : null}
 

@@ -1,6 +1,7 @@
 import type {
   AlbumPage,
   AlbumSummary,
+  AppRelease,
   AssetView,
   EmptyTrashResult,
   LibraryTotals,
@@ -215,5 +216,14 @@ export const api = {
         method: "POST",
         body: body(input),
       }),
+  },
+  /**
+   * The side-load channel lives outside `/api` and needs no session: the same
+   * endpoint the Android updater reads is what the settings page links to, so
+   * the browser always gets whatever build is currently published.
+   */
+  releases: {
+    latest: (options: RequestOptions = {}) =>
+      request<AppRelease | null>("/app/latest", { signal: options.signal }),
   },
 };
